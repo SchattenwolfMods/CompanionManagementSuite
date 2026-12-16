@@ -257,8 +257,14 @@
     <string id="CMS_Detail_SectionEquip" text="Ausrüstung" />
     <string id="CMS_Detail_SectionDev" text="Entwicklung" />
     <string id="CMS_Detail_SectionParty" text="Gruppenaufgabe" />
-    <string id="CMS_Detail_RolePinned" text="Kampfrolle: {ROLE} (von dir festgelegt)" />
-    <string id="CMS_Detail_RoleAuto" text="Kampfrolle: {ROLE} (automatisch)" />
+    <string id="CMS_Detail_RoleStatePinned" text="Von dir festgelegt. Der Vorschlag wäre {ROLE}." />
+    <string id="CMS_Detail_RoleStateAuto" text="Automatisch: folgt dem Vorschlag." />
+    <string id="CMS_Detail_Level" text="Stufe {LEVEL}" />
+    <string id="CMS_Detail_SectionSkills" text="Fertigkeiten" />
+    <string id="CMS_Skill_LearningRate" text="Lernrate: x{RATE}" />
+    <string id="CMS_Skill_Xp" text="{HAVE} / {NEED} Erfahrung bis zur nächsten Stufe" />
+    <string id="CMS_Skill_ExtraTag" text="SEE" />
+    <string id="CMS_Skill_RoleSkill" text="Zählt für den Kampfrollen-Vorschlag." />
     <string id="CMS_Detail_RoleReset" text="Automatisch" />
     <string id="CMS_Detail_Suggested" text="Vorschlag: {ROLE} - beste Fertigkeit {SKILL} {VALUE}" />
     <string id="CMS_Detail_SuggestedMounted" text="Vorschlag: {ROLE} - beste Fertigkeit {SKILL} {VALUE}, guter Reiter" />

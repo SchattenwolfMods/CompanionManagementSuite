@@ -37,6 +37,7 @@
     <Compile Include="..\..\src\Persistence\CompanionProfileData.cs" Link="Persistence\CompanionProfileData.cs" />
     <!-- Only the engine-free part of UI: the rest of that folder talks to TaleWorlds/UIExtenderEx. -->
     <Compile Include="..\..\src\UI\RoleBadge.cs" Link="UI\RoleBadge.cs" />
+    <Compile Include="..\..\src\UI\SkillSheet.cs" Link="UI\SkillSheet.cs" />
   </ItemGroup>
 
 </Project>

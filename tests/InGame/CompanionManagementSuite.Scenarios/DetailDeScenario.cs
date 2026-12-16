@@ -225,6 +225,10 @@ namespace CompanionManagementSuite.Scenarios
 
                 RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-normal", o.Root, "normal state");
 
+                // ==== BEGIN T-0670 R2 (de.sheet.*): skills overview and three-column layout in German ====
+                RosterWindowScenario.CheckSkillSheet(ctx, "de.sheet", o.Root, vm);
+                // ==== END T-0670 R2 ====
+
                 // ---- T-0672: the Mounted Skirmisher role button carries the German name; one screenshot of the role grid.
                 Widget roleGrid = detail == null ? null : detail.FindChild("DetailRoleGrid", true);
                 int skirmisherAt = -1;

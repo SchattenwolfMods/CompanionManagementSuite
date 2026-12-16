@@ -8,6 +8,7 @@ using CompanionSuite.Integration;
 using CompanionSuite.PartyRoles;
 using CompanionSuite.Persistence;
 using CompanionSuite.Shopping;
+using CompanionSuite.Suitability;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.ViewModelCollection;
 using TaleWorlds.Core.ViewModelCollection.ImageIdentifiers;
@@ -66,6 +67,10 @@ namespace CompanionSuite.UI.Gauntlet
         private bool _isPartyRoleAutomationOn;
         private CharacterImageIdentifierVM _visual;
         private MBBindingList<HeroRoleOptionVM> _roleOptions = new MBBindingList<HeroRoleOptionVM>();
+        private MBBindingList<SkillRowVM> _skillRows = new MBBindingList<SkillRowVM>();
+        private string _levelText = string.Empty;
+        private string _roleStateText = string.Empty;
+        private bool _partyReasonBlocks;
 
         public HeroDetailVM(Func<Hero, bool> onOpenMuster, Action onBack)
         {
@@ -75,6 +80,7 @@ namespace CompanionSuite.UI.Gauntlet
             SectionEquipText = new TextObject("{=CMS_Detail_SectionEquip}Equipment").ToString();
             SectionDevText = new TextObject("{=CMS_Detail_SectionDev}Development").ToString();
             SectionPartyText = new TextObject("{=CMS_Detail_SectionParty}Party job").ToString();
+            SectionSkillsText = new TextObject("{=CMS_Detail_SectionSkills}Skills").ToString();
             EquipNowText = new TextObject("{=CMS_Detail_EquipNow}Equip now").ToString();
             DevelopWarningText = new TextObject("{=CMS_Detail_DevWarning}This cannot be undone in a save. The suite will apply:").ToString();
             DevelopCancelText = new TextObject("{=CMS_Detail_DevCancel}Cancel").ToString();
@@ -98,6 +104,7 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public string SectionEquipText { get; }
         [DataSourceProperty] public string SectionDevText { get; }
         [DataSourceProperty] public string SectionPartyText { get; }
+        [DataSourceProperty] public string SectionSkillsText { get; }
         [DataSourceProperty] public string EquipNowText { get; }
         [DataSourceProperty] public string DevelopWarningText { get; }
         [DataSourceProperty] public string DevelopCancelText { get; }
@@ -108,6 +115,10 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public HintViewModel AllowanceStepHint { get; } = new HintViewModel();
         [DataSourceProperty] public HintViewModel CycleHint { get; }
         [DataSourceProperty] public HintViewModel PartyAutoHint { get; }
+
+        /// <summary>The former help lines, now tooltips: the suggestion behind the role, what is ready to develop (the party button's tooltip also carries the plan).</summary>
+        [DataSourceProperty] public HintViewModel RoleStateHint { get; } = new HintViewModel();
+        [DataSourceProperty] public HintViewModel DevelopReadyHint { get; } = new HintViewModel();
         [DataSourceProperty] public string MusterText { get; }
         [DataSourceProperty] public string BackText { get; }
 
@@ -124,6 +135,24 @@ namespace CompanionSuite.UI.Gauntlet
                 }
             }
         }
+
+        /// <summary>Skills overview: one row per attribute (plus the attribute-less skills), built from the game's own lists.</summary>
+        [DataSourceProperty]
+        public MBBindingList<SkillRowVM> SkillRows
+        {
+            get { return _skillRows; }
+            private set
+            {
+                if (value != _skillRows)
+                {
+                    _skillRows = value;
+                    OnPropertyChangedWithValue(value, "SkillRows");
+                }
+            }
+        }
+
+        [DataSourceProperty] public string LevelText { get { return _levelText; } private set { SetText(ref _levelText, value, "LevelText"); } }
+        [DataSourceProperty] public string RoleStateText { get { return _roleStateText; } private set { SetText(ref _roleStateText, value, "RoleStateText"); } }
 
         [DataSourceProperty]
         public MBBindingList<HeroRoleOptionVM> RoleOptions
@@ -147,7 +176,7 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public string PartyReasonText { get { return _partyReasonText; } private set { SetText(ref _partyReasonText, value, "PartyReasonText"); } }
 
         /// <summary>The reason line is a Party-section widget: hidden with the section while the development is armed.</summary>
-        [DataSourceProperty] public bool ShowPartyReason { get { return _partyReasonText.Length > 0 && !_isDevelopArmed; } }
+        [DataSourceProperty] public bool ShowPartyReason { get { return _partyReasonBlocks && _partyReasonText.Length > 0 && !_isDevelopArmed; } }
         [DataSourceProperty] public string ResultText { get { return _resultText; } private set { SetText(ref _resultText, value, "ResultText"); } }
         [DataSourceProperty] public string AutoEquipText { get { return _autoEquipText; } private set { SetText(ref _autoEquipText, value, "AutoEquipText"); } }
         [DataSourceProperty] public string EquipNote { get { return _equipNote; } private set { SetText(ref _equipNote, value, "EquipNote"); } }
@@ -306,6 +335,7 @@ namespace CompanionSuite.UI.Gauntlet
             Visual?.OnFinalize();
             Visual = null;
             _hero = null;
+            FinalizeSkillRows();
         }
 
         public override void OnFinalize()
@@ -317,6 +347,17 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             Visual?.OnFinalize();
+            FinalizeSkillRows();
+        }
+
+        private void FinalizeSkillRows()
+        {
+            foreach (SkillRowVM row in SkillRows)
+            {
+                row.OnFinalize();
+            }
+
+            SkillRows.Clear();
         }
 
         /// <summary>Re-read the profile and services into texts and flags (after every action).</summary>
@@ -334,10 +375,16 @@ namespace CompanionSuite.UI.Gauntlet
 
             // Role.
             bool pinned = profile.ArchetypeSource == ValueSource.ManualOverride;
-            RoleText = pinned
-                ? new TextObject("{=CMS_Detail_RolePinned}Combat role: {ROLE} (pinned by you)").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString()
-                : new TextObject("{=CMS_Detail_RoleAuto}Combat role: {ROLE} (automatic)").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString();
-            SuggestionText = SuggestionDisplay.Text(behavior.SuggestArchetype(_hero));
+            ArchetypeSuggestion suggestion = behavior.SuggestArchetype(_hero);
+            RoleText = ArchetypeDisplay.Label(profile.Archetype);
+            LevelText = new TextObject("{=CMS_Detail_Level}Level {LEVEL}").SetTextVariable("LEVEL", _hero.Level).ToString();
+            RoleStateText = pinned
+                ? new TextObject("{=CMS_Detail_RoleStatePinned}Pinned by you. The suggestion would be {ROLE}.")
+                    .SetTextVariable("ROLE", ArchetypeDisplay.Label(suggestion.Archetype)).ToString()
+                : new TextObject("{=CMS_Detail_RoleStateAuto}Automatic: follows the suggestion.").ToString();
+            SuggestionText = SuggestionDisplay.Text(suggestion);
+            RoleStateHint.HintText = new TextObject("{=!}" + SuggestionText);
+            RebuildSkills(suggestion, profile.Archetype);
             foreach (HeroRoleOptionVM option in RoleOptions)
             {
                 option.IsSelected = option.IsReset ? !pinned : pinned && option.Archetype == profile.Archetype;
@@ -387,6 +434,7 @@ namespace CompanionSuite.UI.Gauntlet
                     break;
             }
 
+            DevelopReadyHint.HintText = new TextObject("{=!}" + DevelopHint);
             IsDevelopArmed = _confirm.IsArmed;
             PreviewText = _confirm.IsArmed ? string.Join("\n", _preview.Select(line => "- " + line).ToArray()) : string.Empty;
             IsDevelopmentAutomationOn = profile.DevelopmentAutomation != AutomationLevel.Off;
@@ -499,6 +547,16 @@ namespace CompanionSuite.UI.Gauntlet
             }
         }
 
+        /// <summary>Re-read the skills overview (values, focus and the highlight follow the current and the suggested role).</summary>
+        private void RebuildSkills(ArchetypeSuggestion suggestion, CombatArchetype current)
+        {
+            FinalizeSkillRows();
+            foreach (SkillRowVM row in SkillSheetReader.Read(_hero, suggestion, current))
+            {
+                SkillRows.Add(row);
+            }
+        }
+
         /// <summary>The four per-role lines (what the automation would do now) and why this hero has or lacks a role.</summary>
         private void BuildPartyTexts(CompanionProfile profile, List<PartySupportRole> jobs)
         {
@@ -515,15 +573,22 @@ namespace CompanionSuite.UI.Gauntlet
                 }
 
                 PartyRoleLinesText = string.Join("\n", lines.ToArray());
-                PartyReasonText = PartyReason(
-                    PartyJobStatus.Evaluate(preview != null ? preview.Plan : null, _hero.StringId, HeroEligibility.IsInMainParty(_hero), profile.PartyRoleAutomation, jobs),
-                    preview);
+                PartyJobInfo info = PartyJobStatus.Evaluate(preview != null ? preview.Plan : null, _hero.StringId, HeroEligibility.IsInMainParty(_hero), profile.PartyRoleAutomation, jobs);
+                PartyReasonText = PartyReason(info, preview);
+
+                // Only "not travelling with the party" blocks something and stays a visible line; the plan and every other reason are a tooltip.
+                _partyReasonBlocks = info.State == PartyJobState.NotInParty;
+                OnPropertyChanged("ShowPartyReason");
+                string plan = _partyReasonBlocks || PartyReasonText.Length == 0 ? PartyRoleLinesText : PartyRoleLinesText + "\n" + PartyReasonText;
+                PartyAutoHint.HintText = new TextObject("{=!}" + new TextObject("{=CMS_Detail_PartyAutoHint}Auto: the daily pass may give this hero a free party role. Off: this hero's party roles are left untouched.")
+                    + (plan.Length > 0 ? "\n\n" + plan : string.Empty));
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("hero detail party texts", ex);
                 PartyRoleLinesText = string.Empty;
                 PartyReasonText = string.Empty;
+                _partyReasonBlocks = false;
             }
         }
 
@@ -591,6 +656,10 @@ namespace CompanionSuite.UI.Gauntlet
         {
             TitleText = string.Empty;
             RoleText = string.Empty;
+            LevelText = string.Empty;
+            RoleStateText = string.Empty;
+            _partyReasonBlocks = false;
+            FinalizeSkillRows();
             SuggestionText = string.Empty;
             PartyJobText = string.Empty;
             PartyRoleLinesText = string.Empty;

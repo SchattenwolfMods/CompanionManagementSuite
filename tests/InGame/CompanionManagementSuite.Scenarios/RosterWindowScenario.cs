@@ -889,6 +889,7 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 CheckDetailGeometry(ctx, r.Id("geometry.detail-normal"), r.O.Root, "normal state");
+                CheckSkillSheet(ctx, r.Id("sheet"), r.O.Root, r.O.Vm.HeroDetail);
 
                 // ---- Suggestion text: the skill is named in the game language, never by its raw StringId (T-0670).
                 string rawInSuggestion = CompanionFixture.RawSkillIdsIn(r.Vm.SuggestionText);
@@ -2058,10 +2059,10 @@ namespace CompanionManagementSuite.Scenarios
                 return "HeroDetail visible " + (detail != null) + ", RosterCloseFooter present " + (footer != null);
             }
 
-            Widget column = detail.GetAllChildrenOfTypeRecursive<ListPanel>(p => System.Math.Abs(p.MarginLeft - 270f) < 0.5f).FirstOrDefault();
+            Widget column = detail.FindChild("DetailControls", true);
             if (column == null)
             {
-                return "controls column (ListPanel, MarginLeft 270) not found under HeroDetail";
+                return "controls column (DetailControls) not found under HeroDetail";
             }
 
             float footerTop = footer.GlobalPosition.Y;
@@ -2199,6 +2200,172 @@ namespace CompanionManagementSuite.Scenarios
         private static string DescribeBounds(Widget w)
         {
             return "x " + w.GlobalPosition.X + ".." + (w.GlobalPosition.X + w.Size.X) + " y " + w.GlobalPosition.Y + ".." + (w.GlobalPosition.Y + w.Size.Y);
+        }
+
+        /// <summary>
+        /// T-0670 R2: the skills overview and the three-column layout of the open hero detail. Ids are &lt;prefix&gt;.panel, .rows,
+        /// .groups, .highlight, .columns, .inside, .names-fit and .role-one-line. The skill count is taken from the game's own
+        /// object lists, so skills added by a DLC (War Sails) are expected too.
+        /// </summary>
+        internal static void CheckSkillSheet(IScenarioContext ctx, string prefix, Widget root, HeroDetailVM vm)
+        {
+            Widget detail = FindVisible(root, "HeroDetail");
+            Widget skills = detail == null ? null : FindVisible(detail, "DetailSkills");
+            Widget left = detail == null ? null : FindVisible(detail, "DetailLeftColumn");
+            Widget middle = detail == null ? null : FindVisible(detail, "DetailControls");
+            Widget window = root == null ? null : root.FindChild("RosterContainer", true);
+            Widget footer = root == null ? null : root.FindChild("RosterCloseFooter", true);
+            bool panel = skills != null && skills.Size.X > 0f && skills.Size.Y > 0f && left != null && middle != null;
+            ctx.Check(prefix + ".panel", panel, "the detail view shows the left column, the controls column and the skills panel",
+                "skills " + (skills != null) + ", left " + (left != null) + ", controls " + (middle != null));
+            if (!panel || window == null || footer == null)
+            {
+                return;
+            }
+
+            List<Widget> tiles = skills.GetAllChildrenOfTypeRecursive<Widget>(w => w.Id == "DetailSkillTile" && w.IsRecursivelyVisible()).ToList();
+            List<SkillObject> gameSkills = TaleWorlds.ObjectSystem.MBObjectManager.Instance.GetObjectTypeList<SkillObject>().ToList();
+            int vmTiles = vm.SkillRows.Sum(row => row.Skills.Count);
+            ctx.Check(prefix + ".rows", tiles.Count == gameSkills.Count && vmTiles == gameSkills.Count && gameSkills.Count > 0,
+                "one visible skill card per skill of the game (" + gameSkills.Count + ")",
+                "cards " + tiles.Count + ", view model " + vmTiles + ", game " + gameSkills.Count);
+
+            // Skills that are not vanilla DefaultSkills (War Sails) get one card-less row of their own, even when the game lists them under an attribute.
+            var baseSkills = new HashSet<SkillObject>();
+            foreach (PropertyInfo property in typeof(DefaultSkills).GetProperties(BindingFlags.Public | BindingFlags.Static))
+            {
+                SkillObject baseSkill = property.PropertyType == typeof(SkillObject) ? property.GetValue(null, null) as SkillObject : null;
+                if (baseSkill != null)
+                {
+                    baseSkills.Add(baseSkill);
+                }
+            }
+
+            bool extraSkills = gameSkills.Any(s => !baseSkills.Contains(s));
+            List<CharacterAttribute> attributes = TaleWorlds.ObjectSystem.MBObjectManager.Instance.GetObjectTypeList<CharacterAttribute>()
+                .Where(a => gameSkills.Any(s => baseSkills.Contains(s) && s.Attributes != null && s.Attributes.Contains(a))).ToList();
+            int expectedRows = attributes.Count + (extraSkills ? 1 : 0);
+            List<Widget> rows = skills.GetAllChildrenOfTypeRecursive<Widget>(w => w.Id == "DetailSkillRow" && w.IsRecursivelyVisible()).ToList();
+            List<Widget> cards = skills.GetAllChildrenOfTypeRecursive<Widget>(w => w.Id == "DetailAttributeCard" && w.IsRecursivelyVisible()).ToList();
+            ctx.Check(prefix + ".groups", rows.Count == expectedRows && cards.Count == expectedRows,
+                "every attribute shows one row with its card (" + attributes.Count + "), plus one tagged card for the extra (DLC) skills row: " + extraSkills,
+                "rows " + rows.Count + " (expected " + expectedRows + "), cards " + cards.Count + " (expected " + expectedRows + ")");
+            if (extraSkills && vm.SkillRows.Count > 0)
+            {
+                ctx.Log(prefix + ": extra row = " + string.Join(", ", vm.SkillRows[vm.SkillRows.Count - 1].Skills.Select(t => t.NameText).ToArray()));
+            }
+
+            CompanionSuiteBehavior behavior = Campaign.Current.GetCampaignBehavior<CompanionSuiteBehavior>();
+            string driverId = null;
+            if (behavior != null && vm.Hero != null)
+            {
+                string driver = behavior.SuggestArchetype(vm.Hero).SkillId;
+                SkillObject driverSkill = HeroStatsAdapter.SkillFor(driver);
+                driverId = driverSkill == null ? null : driverSkill.StringId;
+            }
+
+            List<SkillTileVM> lit = vm.SkillRows.SelectMany(row => row.Skills).Where(t => t.IsHighlighted).ToList();
+            int litWidgets = tiles.Count(t => t.ChildCount > 0 && t.GetChild(0) is ButtonWidget && ((ButtonWidget)t.GetChild(0)).IsSelected);
+            bool driverLit = driverId == null || lit.Any(t => t.SkillId == driverId);
+            ctx.Check(prefix + ".highlight", lit.Count > 0 && driverLit && litWidgets == lit.Count,
+                "the suggestion's skill (" + (driverId ?? "none: no weapon skills") + ") and the role's development skills are highlighted",
+                "highlighted in view model " + lit.Count + " [" + string.Join(", ", lit.Select(t => t.SkillId).ToArray()) + "], selected card frames " + litWidgets);
+
+            // Geometry: the three columns side by side, everything inside the window, the skills clear of the Close footer.
+            Rect l = RectOf(left), m = RectOf(middle), s2 = RectOf(skills), w2 = RectOf(window);
+            var problems = new List<string>();
+            if (l.Right > m.Left + 0.5f)
+            {
+                problems.Add("left column ends x " + l.Right + " > controls start x " + m.Left);
+            }
+
+            if (m.Right > s2.Left + 0.5f)
+            {
+                problems.Add("controls column ends x " + m.Right + " > skills start x " + s2.Left);
+            }
+
+            ctx.Check(prefix + ".columns", problems.Count == 0,
+                "left, controls and skills columns do not overlap (left " + l.Describe() + ", controls " + m.Describe() + ", skills " + s2.Describe() + ")",
+                problems.Count == 0 ? "ok" : string.Join("; ", problems.ToArray()));
+
+            float footerTop = footer.GlobalPosition.Y;
+            foreach (Widget tile in tiles)
+            {
+                Rect t = RectOf(tile);
+                if (t.Left < s2.Left - 0.5f || t.Right > s2.Right + 0.5f || t.Left < w2.Left || t.Right > w2.Right || t.Top < w2.Top || t.Bottom > footerTop + 0.5f)
+                {
+                    problems.Add("card outside: " + t.Describe() + " (skills " + s2.Describe() + ", footer top " + footerTop + ")");
+                    break;
+                }
+            }
+
+            foreach (Rect c in new[] { l, m, s2 })
+            {
+                if (c.Left < w2.Left || c.Right > w2.Right || c.Top < w2.Top || c.Bottom > w2.Bottom)
+                {
+                    problems.Add("column outside the window " + w2.Describe() + ": " + c.Describe());
+                }
+            }
+
+            if (s2.Bottom > footerTop + 0.5f)
+            {
+                problems.Add("skills panel bottom y " + s2.Bottom + " > footer top y " + footerTop);
+            }
+
+            ctx.Check(prefix + ".inside", problems.Count == 0, "all skill cards and the three columns lie inside the window and above the Close footer",
+                problems.Count == 0 ? "ok" : string.Join("; ", problems.ToArray()));
+
+            var nameProblems = new List<string>();
+            foreach (Widget tile in tiles)
+            {
+                TextWidget name = tile.GetAllChildrenOfTypeRecursive<TextWidget>(t => !string.IsNullOrEmpty(t.Text) && t.IntText == 0 && t.Brush != null).FirstOrDefault();
+                string fit = name == null ? null : DetailDeScenario.TextFitProblem(name);
+                if (fit != null)
+                {
+                    nameProblems.Add("'" + name.Text + "' " + fit);
+                }
+            }
+
+            ctx.Check(prefix + ".names-fit", nameProblems.Count == 0, "every skill name is one line inside its card",
+                nameProblems.Count == 0 ? "ok" : string.Join("; ", nameProblems.ToArray()));
+
+            var roleProblems = new List<string>();
+            Widget roleGrid = middle.FindChild("DetailRoleGrid", true);
+            for (int i = 0; roleGrid != null && i < roleGrid.ChildCount; i++)
+            {
+                TextWidget label = roleGrid.GetChild(i).GetAllChildrenOfTypeRecursive<TextWidget>().FirstOrDefault();
+                string fit = label == null ? "label missing" : DetailDeScenario.TextFitProblem(label);
+                if (fit != null)
+                {
+                    roleProblems.Add((label == null ? "button " + i : "'" + label.Text + "'") + " " + fit);
+                }
+            }
+
+            TextWidget leftRole = left.FindChild("DetailRole", true) as TextWidget;
+            string leftFit = leftRole == null ? "left role label missing" : DetailDeScenario.TextFitProblem(leftRole);
+            if (leftFit != null)
+            {
+                roleProblems.Add("left column role '" + (leftRole == null ? string.Empty : leftRole.Text) + "' " + leftFit);
+            }
+
+            ctx.Check(prefix + ".role-one-line", roleProblems.Count == 0 && roleGrid != null,
+                "every role button label and the role line in the left column are one line and not wider than their widget",
+                roleGrid == null ? "role grid missing" : roleProblems.Count == 0 ? "ok" : string.Join("; ", roleProblems.ToArray()));
+        }
+
+        private static Rect RectOf(Widget w)
+        {
+            return new Rect { Left = w.GlobalPosition.X, Top = w.GlobalPosition.Y, Right = w.GlobalPosition.X + w.Size.X, Bottom = w.GlobalPosition.Y + w.Size.Y };
+        }
+
+        private struct Rect
+        {
+            public float Left, Top, Right, Bottom;
+
+            public string Describe()
+            {
+                return "x " + Left + ".." + Right + ", y " + Top + ".." + Bottom;
+            }
         }
 
         private static string DescribeWidget(Widget w)

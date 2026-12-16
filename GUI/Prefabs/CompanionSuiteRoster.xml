@@ -157,17 +157,20 @@
                       </Children>
                     </Widget>
 
-                    <!--Hero detail (view C), in place of the grid: portrait, name, roles, result line, Muster plan and Back on the left;
-                        combat role, equipment, development and party job on the right. Binding context of the inner widget: HeroDetailVM.
-                        The outer widget carries the visibility (a widget with a DataSource binds that source, not RosterVM).
-                        Every display widget takes no events; the only click targets are the buttons.-->
+                    <!--Hero detail (view C), in place of the grid: a character sheet in three columns inside the 1200x860 window.
+                        Left (210): portrait, name, level, one-line role, party job, result line, Muster plan and Back.
+                        Middle (405): combat role (state line + 2x4 role buttons), equipment, development, party job; the help sentences are tooltips.
+                        Right (450): the skills overview in the layout of the vanilla character screen (attribute card + 3 skill cards per row),
+                        built from the vanilla card brushes and widgets at 0.7 scale (card 125x78): name, icon, value, focus pips, perk badge, tooltip.
+                        Binding context of the inner widget: HeroDetailVM. The outer widget carries the visibility (a widget with a DataSource
+                        binds that source, not RosterVM). Every display widget takes no events; the only click targets are the buttons.-->
                     <Widget Id="HeroDetail" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@IsHeroDetailOpen">
                       <Children>
                         <Widget DataSource="{HeroDetail}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
                           <Children>
 
                             <!--Left column-->
-                            <Widget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="240" HorizontalAlignment="Left" MarginLeft="10">
+                            <Widget Id="DetailLeftColumn" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="210" HorizontalAlignment="Left" MarginLeft="10">
                               <Children>
                                 <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" VerticalAlignment="Top" StackLayout.LayoutMethod="VerticalTopToBottom">
                                   <Children>
@@ -177,9 +180,10 @@
                                       </Children>
                                     </Widget>
                                     <TextWidget Id="DetailName" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="34" MarginTop="8" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Center" Text="@TitleText" />
-                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" Text="@RoleText" />
-                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" Text="@PartyJobText" />
-                                    <TextWidget Id="DetailResult" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="10" Brush="Clan.Tuple.Location.Text" Brush.TextHorizontalAlignment="Center" IsVisible="@HasResult" Text="@ResultText" />
+                                    <TextWidget Id="DetailLevel" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" Brush="Clan.Tuple.Location.Text" Brush.TextHorizontalAlignment="Center" Text="@LevelText" />
+                                    <TextWidget Id="DetailRole" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="18" Brush.TextHorizontalAlignment="Center" Text="@RoleText" />
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="18" Brush.TextHorizontalAlignment="Center" Text="@PartyJobText" />
+                                    <TextWidget Id="DetailResult" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="10" Brush="Clan.Tuple.Location.Text" Brush.FontSize="18" Brush.TextHorizontalAlignment="Center" IsVisible="@HasResult" Text="@ResultText" />
                                   </Children>
                                 </ListPanel>
 
@@ -187,7 +191,7 @@
                                   <Children>
                                     <ButtonWidget Id="DetailMusterButton" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" MarginBottom="10" Brush="ButtonBrush1" IsVisible="@CanMuster" Command.Click="ExecuteMuster" UpdateChildrenStates="true">
                                       <Children>
-                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@MusterText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Brush.FontSize="20" Text="@MusterText" />
                                       </Children>
                                     </ButtonWidget>
                                     <ButtonWidget Id="DetailBackButton" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" Brush="ButtonBrush1" Command.Click="ExecuteBack" UpdateChildrenStates="true">
@@ -200,95 +204,102 @@
                               </Children>
                             </Widget>
 
-                            <!--Right column: the four sections-->
-                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" VerticalAlignment="Top" MarginLeft="270" MarginRight="10" StackLayout.LayoutMethod="VerticalTopToBottom">
+                            <!--Middle column: combat role, equipment, development, party job-->
+                            <ListPanel Id="DetailControls" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="405" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="240" StackLayout.LayoutMethod="VerticalTopToBottom">
                               <Children>
 
-                                <!--Combat role: seven roles and Automatic, two full rows of four; 16 px text keeps the longest German names on one line-->
-                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionRoleText" />
-                                <GridWidget Id="DetailRoleGrid" DataSource="{RoleOptions}" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="800" HorizontalAlignment="Left" DefaultCellWidth="200" DefaultCellHeight="46" ColumnCount="4">
+                                <!--Combat role: seven roles and Automatic, two columns of four; 16 px text keeps the longest German names on one line.
+                                    The state line explains automatic/pinned; the suggestion behind it is its tooltip.-->
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionRoleText" />
+                                <GridWidget Id="DetailRoleGrid" DataSource="{RoleOptions}" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" DefaultCellWidth="200" DefaultCellHeight="42" ColumnCount="2">
                                   <ItemTemplate>
-                                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="196" SuggestedHeight="40" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="ButtonBrush2" IsSelected="@IsSelected" Command.Click="ExecutePick" UpdateChildrenStates="true">
+                                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="196" SuggestedHeight="38" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="ButtonBrush2" IsSelected="@IsSelected" Command.Click="ExecutePick" UpdateChildrenStates="true">
                                       <Children>
                                         <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="16" Text="@Text" />
                                       </Children>
                                     </ButtonWidget>
                                   </ItemTemplate>
                                 </GridWidget>
-                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@SuggestionText" />
+                                <Widget Id="DetailRoleState" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" MarginTop="4">
+                                  <Children>
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Top" Text="@RoleStateText" />
+                                    <HintWidget DataSource="{RoleStateHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                  </Children>
+                                </Widget>
 
                                 <!--Equipment-->
-                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="10" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@IsDevelopNotArmed" Text="@SectionEquipText" />
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginTop="4" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@IsDevelopNotArmed" Text="@SectionEquipText" />
                                 <ListPanel Id="DetailEquipRow" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" IsVisible="@IsDevelopNotArmed" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                   <Children>
-                                    <ButtonWidget Id="DetailEquipNowButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="42" Brush="ButtonBrush1" IsEnabled="@EquipNowEnabled" Command.Click="ExecuteEquipNow" UpdateChildrenStates="true">
+                                    <ButtonWidget Id="DetailEquipNowButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="196" SuggestedHeight="38" Brush="ButtonBrush1" IsEnabled="@EquipNowEnabled" Command.Click="ExecuteEquipNow" UpdateChildrenStates="true">
                                       <Children>
-                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@EquipNowText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="18" Text="@EquipNowText" />
                                         <HintWidget DataSource="{EquipHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                       </Children>
                                     </ButtonWidget>
-                                    <ButtonWidget Id="DetailAutoEquipButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="42" MarginLeft="14" Brush="ButtonBrush2" IsSelected="@IsAutoEquipOn" Command.Click="ExecuteToggleAutoEquip" UpdateChildrenStates="true">
+                                    <ButtonWidget Id="DetailAutoEquipButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="196" SuggestedHeight="38" MarginLeft="8" Brush="ButtonBrush2" IsSelected="@IsAutoEquipOn" Command.Click="ExecuteToggleAutoEquip" UpdateChildrenStates="true">
                                       <Children>
-                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@AutoEquipText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="18" Text="@AutoEquipText" />
                                       </Children>
                                     </ButtonWidget>
                                   </Children>
                                 </ListPanel>
-                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@HasEquipNote" Text="@EquipNote" />
-                                <!--Shopping row (D19, main-party companions only): toggle, weekly amount with minus/plus, and a note line when something blocks buying-->
-                                <ListPanel Id="DetailAllowanceRow" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="6" IsVisible="@ShowShoppingRow" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@HasEquipNote" Text="@EquipNote" />
+                                <!--Shopping row (D19, main-party companions only): toggle, weekly amount with minus/plus, and a note line when something blocks buying.
+                                    Fitted to the 405 px controls column: the toggle on its own line, then minus / amount / plus (38 + 8 + 316 + 8 + 38 = 408 incl. margins, text 308).-->
+                                <ListPanel Id="DetailAllowanceRow" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" MarginTop="4" IsVisible="@ShowShoppingRow" StackLayout.LayoutMethod="VerticalTopToBottom">
                                   <Children>
-                                    <ButtonWidget Id="DetailShoppingButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="42" Brush="ButtonBrush2" IsSelected="@IsShoppingOn" Command.Click="ExecuteToggleShopping" UpdateChildrenStates="true">
+                                    <ButtonWidget Id="DetailShoppingButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="38" Brush="ButtonBrush2" IsSelected="@IsShoppingOn" Command.Click="ExecuteToggleShopping" UpdateChildrenStates="true">
                                       <Children>
-                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@ShoppingText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Brush.FontSize="20" Text="@ShoppingText" />
                                         <HintWidget DataSource="{ShoppingHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                       </Children>
                                     </ButtonWidget>
-                                    <ButtonWidget Id="DetailAllowanceMinusButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="42" SuggestedHeight="42" MarginLeft="14" Brush="ButtonBrush1" IsEnabled="@ShoppingMinusEnabled" Command.Click="ExecuteAllowanceMinus" UpdateChildrenStates="true">
+                                    <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="4" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                       <Children>
-                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="-" />
-                                        <HintWidget DataSource="{AllowanceStepHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
-                                      </Children>
-                                    </ButtonWidget>
-                                    <TextWidget Id="DetailAllowanceText" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" Text="@AllowanceText" />
-                                    <ButtonWidget Id="DetailAllowancePlusButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="42" SuggestedHeight="42" Brush="ButtonBrush1" IsEnabled="@ShoppingPlusEnabled" Command.Click="ExecuteAllowancePlus" UpdateChildrenStates="true">
-                                      <Children>
-                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="+" />
-                                        <HintWidget DataSource="{AllowanceStepHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
-                                      </Children>
-                                    </ButtonWidget>
-                                  </Children>
-                                </ListPanel>
-                                <TextWidget Id="DetailShoppingNote" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@ShowShoppingNote" Text="@ShoppingNoteText" />
-
-                                <!--Development: not armed = Develop now + hint; armed = warning, preview lines, Confirm and Cancel-->
-                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="10" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionDevText" />
-                                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" IsVisible="@IsDevelopNotArmed" StackLayout.LayoutMethod="VerticalTopToBottom">
-                                  <Children>
-                                    <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="HorizontalLeftToRight">
-                                      <Children>
-                                        <ButtonWidget Id="DetailDevelopButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="42" Brush="ButtonBrush1" IsEnabled="@DevelopEnabled" Command.Click="ExecuteDevelop" UpdateChildrenStates="true">
+                                        <ButtonWidget Id="DetailAllowanceMinusButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="38" SuggestedHeight="38" Brush="ButtonBrush1" IsEnabled="@ShoppingMinusEnabled" Command.Click="ExecuteAllowanceMinus" UpdateChildrenStates="true">
                                           <Children>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@DevelopText" />
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="-" />
+                                            <HintWidget DataSource="{AllowanceStepHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                           </Children>
                                         </ButtonWidget>
-                                        <ButtonWidget Id="DetailCycleDevelopmentButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42" MarginLeft="14" Brush="ButtonBrush2" IsSelected="@IsDevelopmentAutomationOn" IsEnabled="@CycleEnabled" Command.Click="ExecuteCycleDevelopment" UpdateChildrenStates="true">
+                                        <TextWidget Id="DetailAllowanceText" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="308" SuggestedHeight="38" MarginLeft="4" MarginRight="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Text="@AllowanceText" />
+                                        <ButtonWidget Id="DetailAllowancePlusButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="38" SuggestedHeight="38" Brush="ButtonBrush1" IsEnabled="@ShoppingPlusEnabled" Command.Click="ExecuteAllowancePlus" UpdateChildrenStates="true">
                                           <Children>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@CycleText" />
-                                            <HintWidget DataSource="{CycleHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="+" />
+                                            <HintWidget DataSource="{AllowanceStepHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                           </Children>
                                         </ButtonWidget>
                                       </Children>
                                     </ListPanel>
-                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@DevelopHint" />
-                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Tuple.Location.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@HasAutoNote" Text="@AutoNoteText" />
+                                  </Children>
+                                </ListPanel>
+                                <TextWidget Id="DetailShoppingNote" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@ShowShoppingNote" Text="@ShoppingNoteText" />
+
+                                <!--Development: not armed = Develop now (the "N ready" sentence is its tooltip) + cycle button; armed = warning, preview lines, Confirm and Cancel-->
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginTop="4" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionDevText" />
+                                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" IsVisible="@IsDevelopNotArmed" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                  <Children>
+                                    <ButtonWidget Id="DetailDevelopButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="38" HorizontalAlignment="Left" Brush="ButtonBrush1" IsEnabled="@DevelopEnabled" Command.Click="ExecuteDevelop" UpdateChildrenStates="true">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Brush.FontSize="20" Text="@DevelopText" />
+                                        <HintWidget DataSource="{DevelopReadyHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                      </Children>
+                                    </ButtonWidget>
+                                    <ButtonWidget Id="DetailCycleDevelopmentButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="38" MarginTop="4" HorizontalAlignment="Left" Brush="ButtonBrush2" IsSelected="@IsDevelopmentAutomationOn" IsEnabled="@CycleEnabled" Command.Click="ExecuteCycleDevelopment" UpdateChildrenStates="true">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Brush.FontSize="20" Text="@CycleText" />
+                                        <HintWidget DataSource="{CycleHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                      </Children>
+                                    </ButtonWidget>
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Clan.Tuple.Location.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@HasAutoNote" Text="@AutoNoteText" />
                                   </Children>
                                 </ListPanel>
                                 <ListPanel Id="DetailDevelopArmed" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" IsVisible="@IsDevelopArmed" StackLayout.LayoutMethod="VerticalTopToBottom">
                                   <Children>
-                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Tuple.Location.Text" Brush.TextHorizontalAlignment="Left" Text="@DevelopWarningText" />
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Tuple.Location.Text" Brush.FontSize="18" Brush.TextHorizontalAlignment="Left" Text="@DevelopWarningText" />
                                     <!--Preview lines: fixed height, scrolls when there are more lines than fit, so Confirm/Cancel stay inside the window-->
-                                    <Widget Id="DetailPreviewArea" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="240" MarginTop="4">
+                                    <Widget Id="DetailPreviewArea" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="130" MarginTop="4">
                                       <Children>
                                         <ScrollablePanel Id="DetailPreviewScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="PreviewClip" InnerPanel="PreviewClip\PreviewInner" VerticalScrollbar="..\PreviewScrollbarArea\PreviewScrollbar">
                                           <Children>
@@ -296,7 +307,7 @@
                                               <Children>
                                                 <ListPanel Id="PreviewInner" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
                                                   <Children>
-                                                    <TextWidget Id="DetailPreviewText" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginLeft="14" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Left" Text="@PreviewText" />
+                                                    <TextWidget Id="DetailPreviewText" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginLeft="8" Brush="Popup.Description.Text" Brush.FontSize="18" Brush.TextHorizontalAlignment="Left" Text="@PreviewText" />
                                                   </Children>
                                                 </ListPanel>
                                               </Children>
@@ -316,14 +327,14 @@
                                     </Widget>
                                     <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="8" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                       <Children>
-                                        <ButtonWidget Id="DetailDevelopConfirmButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="440" SuggestedHeight="42" Brush="ButtonBrush1" Command.Click="ExecuteDevelopConfirm" UpdateChildrenStates="true">
+                                        <ButtonWidget Id="DetailDevelopConfirmButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="286" SuggestedHeight="38" Brush="ButtonBrush1" Command.Click="ExecuteDevelopConfirm" UpdateChildrenStates="true">
                                           <Children>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@DevelopConfirmText" />
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="16" Text="@DevelopConfirmText" />
                                           </Children>
                                         </ButtonWidget>
-                                        <ButtonWidget Id="DetailDevelopCancelButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="200" SuggestedHeight="42" MarginLeft="14" Brush="ButtonBrush1" Command.Click="ExecuteDevelopCancel" UpdateChildrenStates="true">
+                                        <ButtonWidget Id="DetailDevelopCancelButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="106" SuggestedHeight="38" MarginLeft="8" Brush="ButtonBrush1" Command.Click="ExecuteDevelopCancel" UpdateChildrenStates="true">
                                           <Children>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@DevelopCancelText" />
+                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="18" Text="@DevelopCancelText" />
                                           </Children>
                                         </ButtonWidget>
                                       </Children>
@@ -331,17 +342,73 @@
                                   </Children>
                                 </ListPanel>
 
-                                <!--Party job: the role held, and whether the suite may assign roles to this hero on its own-->
-                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="28" MarginTop="10" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@IsDevelopNotArmed" Text="@SectionPartyText" />
-                                <ButtonWidget Id="DetailPartyAutoButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42" HorizontalAlignment="Left" Brush="ButtonBrush2" IsVisible="@IsDevelopNotArmed" IsSelected="@IsPartyRoleAutomationOn" Command.Click="ExecuteTogglePartyRole" UpdateChildrenStates="true">
+                                <!--Party job: the automation toggle; its tooltip carries the help sentence, the per-role plan and the reasons. Only "not travelling with the party" stays a visible line.-->
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginTop="4" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" IsVisible="@IsDevelopNotArmed" Text="@SectionPartyText" />
+                                <ButtonWidget Id="DetailPartyAutoButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="38" HorizontalAlignment="Left" Brush="ButtonBrush2" IsVisible="@IsDevelopNotArmed" IsSelected="@IsPartyRoleAutomationOn" Command.Click="ExecuteTogglePartyRole" UpdateChildrenStates="true">
                                   <Children>
-                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Text="@PartyAutoText" />
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" Brush="Popup.Button.Text" Brush.FontSize="20" Text="@PartyAutoText" />
                                     <HintWidget DataSource="{PartyAutoHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                   </Children>
                                 </ButtonWidget>
-                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@IsDevelopNotArmed" Text="@PartyRoleLinesText" />
                                 <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@ShowPartyReason" Text="@PartyReasonText" />
 
+                              </Children>
+                            </ListPanel>
+
+                            <!--Right column: skills overview. One row per attribute (card + 3 skill cards); the extra row (skills of a DLC, e.g. War Sails) carries a short tag instead of an attribute name and shows no value.
+                                Card 125x78 = vanilla card scaled by 0.7. A highlighted card (carries the role suggestion) uses the vanilla "selected" frame (a ButtonWidget, only to get the Selected state).-->
+                            <ListPanel Id="DetailSkills" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="450" HorizontalAlignment="Right" VerticalAlignment="Top" MarginRight="10" StackLayout.LayoutMethod="VerticalTopToBottom">
+                              <Children>
+                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="24" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionSkillsText" />
+                                <ListPanel Id="DetailSkillRows" DataSource="{SkillRows}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                  <ItemTemplate>
+                                    <ListPanel Id="DetailSkillRow" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="78" MarginBottom="2" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                      <Children>
+                                        <Widget Id="DetailAttributeSlot" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="52" SuggestedHeight="78" MarginRight="4">
+                                          <Children>
+                                            <BrushWidget Id="DetailAttributeCard" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="CharacterDeveloper.AttributeButtonBackground">
+                                              <Children>
+                                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" VerticalAlignment="Top" MarginTop="9" Brush="CharacterDeveloper.GridAttributeName.Text" Brush.FontSize="16" Text="@AttributeName" />
+                                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="32" VerticalAlignment="Bottom" MarginBottom="8" Brush="CharacterDeveloper.GridAttributeLevel.Text" Brush.FontSize="28" IsVisible="@HasValue" IntText="@AttributeValue" />
+                                              </Children>
+                                            </BrushWidget>
+                                          </Children>
+                                        </Widget>
+                                        <ListPanel Id="DetailSkillTiles" DataSource="{Skills}" DoNotAcceptEvents="true" WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="78" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                          <ItemTemplate>
+                                            <Widget Id="DetailSkillTile" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="125" SuggestedHeight="78" MarginRight="3">
+                                              <Children>
+                                                <ButtonWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="CharacterDeveloper.SkillButtonBackground" IsSelected="@IsHighlighted" />
+                                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="19" VerticalAlignment="Top" MarginLeft="7" MarginTop="1" Brush="CharacterDeveloper.GridSkillName.Text" Brush.FontSize="15" Text="@NameText" />
+                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="55" SuggestedHeight="56" HorizontalAlignment="Left" MarginLeft="3" MarginTop="19" Sprite="CharacterDeveloper\skills_icon_shadow">
+                                                  <Children>
+                                                    <SkillIconVisualWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="46" SuggestedHeight="46" HorizontalAlignment="Center" VerticalAlignment="Center" SkillId="@SkillId" UseSmallVariation="true" />
+                                                  </Children>
+                                                </Widget>
+                                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="56" SuggestedHeight="30" HorizontalAlignment="Right" VerticalAlignment="Bottom" MarginRight="4" MarginBottom="26" Brush="CharacterDeveloper.GridSkillLevel.Text" Brush.FontSize="26" IntText="@Level" />
+                                                <SkillPointsContainerListPanel DoNotAcceptEvents="true" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Right" VerticalAlignment="Bottom" MarginBottom="7" MarginRight="4" CurrentFocusLevel="@CurrentFocusLevel" IsEnabled="false">
+                                                  <Children>
+                                                    <BrushWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="8" SuggestedHeight="21" Brush="Skill.Point.Small" MarginRight="3" />
+                                                    <BrushWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="8" SuggestedHeight="21" Brush="Skill.Point.Small" MarginRight="3" />
+                                                    <BrushWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="8" SuggestedHeight="21" Brush="Skill.Point.Small" MarginRight="3" />
+                                                    <BrushWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="8" SuggestedHeight="21" Brush="Skill.Point.Small" MarginRight="3" />
+                                                    <BrushWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="8" SuggestedHeight="21" Brush="Skill.Point.Small" MarginRight="1" />
+                                                  </Children>
+                                                </SkillPointsContainerListPanel>
+                                                <BrushWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="23" SuggestedHeight="25" HorizontalAlignment="Right" VerticalAlignment="Top" PositionYOffset="-3" Brush="CharacterDeveloper.PerkNotificationBrush" IsVisible="@HasOpenPerks">
+                                                  <Children>
+                                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" VerticalAlignment="Center" Brush.FontSize="13" IntText="@OpenPerks" ClipContents="false" />
+                                                  </Children>
+                                                </BrushWidget>
+                                                <HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                              </Children>
+                                            </Widget>
+                                          </ItemTemplate>
+                                        </ListPanel>
+                                      </Children>
+                                    </ListPanel>
+                                  </ItemTemplate>
+                                </ListPanel>
                               </Children>
                             </ListPanel>
 

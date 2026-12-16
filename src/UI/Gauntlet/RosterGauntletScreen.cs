@@ -28,12 +28,15 @@ namespace CompanionSuite.UI.Gauntlet
     {
         // The hero tiles use the Clan screen tuple sprite (Clan.Item.Tuple) and portrait frame, which live in this category.
         private const string ClanSpriteCategory = "ui_clan";
+        private const string DeveloperSpriteCategory = "ui_characterdeveloper";
 
         private readonly RosterState _state;
         private GauntletLayer _layer;
         private RosterVM _dataSource;
         private SpriteCategory _clanCategory;
         private bool _loadedClanCategory;
+        private SpriteCategory _developerCategory;
+        private bool _loadedDeveloperCategory;
         private bool _layerAdded;
         private bool _failed;
         private bool _windowClosingDone;
@@ -177,6 +180,14 @@ namespace CompanionSuite.UI.Gauntlet
                     _loadedClanCategory = true;
                 }
 
+                // Skill cards, attribute cards and the perk badge of the hero detail's skills overview (same rule: only unload what this screen loaded).
+                _developerCategory = UIResourceManager.GetSpriteCategory(DeveloperSpriteCategory);
+                if (_developerCategory != null && !_developerCategory.IsLoaded)
+                {
+                    _developerCategory = UIResourceManager.LoadSpriteCategory(DeveloperSpriteCategory);
+                    _loadedDeveloperCategory = true;
+                }
+
                 _dataSource = new RosterVM(Close, OnMusterSelected, OpenCharacterScreen);
 
                 _layer = new GauntletLayer("GauntletLayer", 4000, false);
@@ -301,6 +312,13 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             _clanCategory = null;
+
+            if (_loadedDeveloperCategory && _developerCategory != null)
+            {
+                _developerCategory.Unload();
+            }
+
+            _developerCategory = null;
 
             base.OnFinalize();
         }
