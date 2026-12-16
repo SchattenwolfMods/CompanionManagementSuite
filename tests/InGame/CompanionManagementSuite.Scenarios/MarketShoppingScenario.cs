@@ -83,6 +83,7 @@ namespace CompanionManagementSuite.Scenarios
 
             Settlement town = null;
             int townGoldOriginal = -1;
+            int wornMainBefore = -1;
             ItemRoster townRoster = null;
             Dictionary<string, int> townBaseline = null;
             Dictionary<string, EquipmentElement> townElements = new Dictionary<string, EquipmentElement>();
@@ -474,6 +475,7 @@ namespace CompanionManagementSuite.Scenarios
                 // ---- Check D: the leader wears a player-forged piece that the loot replaces. It is never sold and never stays
                 // in the leader's party roster (vanilla sells that on the next town entry): it goes to the player's inventory.
                 SetupLootCase(leader, party, town, better, worn, settings, payingGold);
+                wornMainBefore = CountOfMain(worn);
                 Dictionary<string, int> mainBeforeD = Snapshot(MobileParty.MainParty.ItemRoster, null);
                 Dictionary<string, int> townBeforeD = Snapshot(townRoster, townElements);
                 int playerBeforeD = Hero.MainHero.Gold;
@@ -504,12 +506,17 @@ namespace CompanionManagementSuite.Scenarios
                 int keptLinesD = CompanionFixture.KeptCraftedLines(CompanionFixture.ReadLogSince(craftedOffset), worn);
                 ctx.Check("crafted.proof-line", keptLinesD == 1, "exactly one 'kept crafted item' line in the mod log", keptLinesD + " line(s)");
 
-                MobileParty.MainParty.ItemRoster.AddToCounts(worn, -(Get(Snapshot(MobileParty.MainParty.ItemRoster, null), wornKey) - Get(mainBeforeD, wornKey)));
                 ClearRoster(party.ItemRoster);
             }
             finally
             {
                 CompanionFixture.SetCrafted(worn, false);
+                int wornExtra = wornMainBefore < 0 ? 0 : CountOfMain(worn) - wornMainBefore;
+                if (wornExtra > 0)
+                {
+                    MobileParty.MainParty.ItemRoster.AddToCounts(worn, -wornExtra);
+                }
+
                 settings.Enabled = enabled;
 
                 if (town != null && townGoldOriginal >= 0)
@@ -556,6 +563,11 @@ namespace CompanionManagementSuite.Scenarios
                     DestroyPartyAction.Apply(null, leaderParty);
                 }
             }
+        }
+
+        private static int CountOfMain(ItemObject item)
+        {
+            return Get(Snapshot(MobileParty.MainParty.ItemRoster, null), Key(new EquipmentElement(item)));
         }
 
         /// <summary>

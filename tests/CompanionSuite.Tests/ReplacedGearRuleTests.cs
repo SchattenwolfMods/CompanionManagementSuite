@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CompanionSuite.Shopping;
 using Xunit;
 
@@ -34,6 +36,27 @@ namespace CompanionSuite.Tests
         {
             Assert.Equal(0, ReplacedGearRule.ResaleValue(true, 1200));
             Assert.Equal(1200, ReplacedGearRule.ResaleValue(false, 1200));
+        }
+
+        [Theory]
+        [InlineData("sword", "", "sword")]
+        [InlineData("sword", "sword", "")]
+        [InlineData("sword,axe", "axe,sword", "")]
+        [InlineData("sword,sword", "sword", "sword")]
+        [InlineData("sword,sword", "", "sword,sword")]
+        [InlineData("sword+fine,sword", "sword", "sword+fine")]
+        [InlineData("sword", "sword+fine", "sword")]
+        [InlineData("", "sword", "")]
+        public void NoLongerWornCountsPerUnitAndIgnoresTheSlot(string before, string after, string expected)
+        {
+            List<string> missing = ReplacedGearRule.NoLongerWorn(Pieces(before), Pieces(after), (x, y) => x == y);
+
+            Assert.Equal(Pieces(expected), missing);
+        }
+
+        private static string[] Pieces(string list)
+        {
+            return list.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
         }
     }
 }

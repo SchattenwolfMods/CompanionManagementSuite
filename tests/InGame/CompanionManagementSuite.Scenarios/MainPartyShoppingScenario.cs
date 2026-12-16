@@ -471,6 +471,9 @@ namespace CompanionManagementSuite.Scenarios
                 int craftedPrice = PriceOf(town, party, seedHead);
                 int craftedTownBefore = Get(SnapshotGear(townRoster), Key(poorHead));
                 Snap beforeCrafted = Take(a, b, service, townRoster, main);
+                int craftedMainBefore = Get(SnapshotGear(main), Key(poorHead));
+                Action removeCrafted = () => main.AddToCounts(poorHead, craftedMainBefore - Get(SnapshotGear(main), Key(poorHead)));
+                undo.Add(Step("forged piece in the main inventory", removeCrafted));
                 long craftedOffset = CompanionFixture.LogLength();
                 undo.Add(Step("player-forged flag", () => CompanionFixture.SetCrafted(poorHead, false)));
                 MainPartyVisitResult crafted;
@@ -489,8 +492,9 @@ namespace CompanionManagementSuite.Scenarios
                 MainPartyHeroResult craftedA = crafted.Heroes.Find(h => h.HeroId == a.StringId);
                 ctx.Check("crafted.bought", ItemAt(a, EquipmentIndex.Head) == seedHead.StringId && craftedA != null && craftedA.BoughtItemIds.Contains(seedHead.StringId),
                     "A bought " + seedHead.StringId + " and wears it in place of the forged " + poorHead.StringId, ItemAt(a, EquipmentIndex.Head));
-                ctx.Check("crafted.in-inventory", Get(SnapshotGear(main), Key(poorHead)) == 1,
-                    "the forged " + poorHead.StringId + " is in the main party's inventory exactly once", Get(SnapshotGear(main), Key(poorHead)) + " unit(s)");
+                ctx.Check("crafted.in-inventory", Get(SnapshotGear(main), Key(poorHead)) - craftedMainBefore == 1,
+                    "the forged " + poorHead.StringId + " is in the main party's inventory exactly +1",
+                    (Get(SnapshotGear(main), Key(poorHead)) - craftedMainBefore).ToString("+0;-0;0"));
                 ctx.Check("crafted.not-in-town", Get(SnapshotGear(townRoster), Key(poorHead)) == craftedTownBefore,
                     "the town's stock of " + poorHead.StringId + " did not change (" + craftedTownBefore + ")", Get(SnapshotGear(townRoster), Key(poorHead)).ToString());
                 ctx.Check("crafted.not-sold", craftedA != null && craftedA.SoldItemIds.Count == 0,
@@ -505,7 +509,7 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check("crafted.no-could-not-pay", crafted.TotalMovedToInventory == 0,
                     "no unit counted as 'the town could not pay' (the chat text claims nothing about it)", crafted.TotalMovedToInventory + " unit(s)");
 
-                main.AddToCounts(poorHead, -Get(SnapshotGear(main), Key(poorHead)));
+                removeCrafted();
 
                 // ---- off.*: heads cleared, two seeded head pieces in the market, self-shopping off for both.
                 ParkTownGear(townRoster);

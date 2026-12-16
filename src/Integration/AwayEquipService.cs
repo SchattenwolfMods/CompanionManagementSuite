@@ -4,6 +4,7 @@ using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Equip;
 using CompanionSuite.Persistence;
+using CompanionSuite.Shopping;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Roster;
@@ -224,17 +225,20 @@ namespace CompanionSuite.Integration
                 return;
             }
 
-            List<EquipmentElement> stillWorn = WornCrafted(hero);
-            foreach (EquipmentElement element in craftedBefore)
+            foreach (EquipmentElement element in ReplacedGearRule.NoLongerWorn(craftedBefore, WornCrafted(hero), (x, y) => x.IsEqualTo(y)))
             {
-                int index = stillWorn.FindIndex(w => w.IsEqualTo(element));
-                if (index >= 0)
+                // Guarded per piece: this runs in a finally and must neither hide the pass's own error nor skip the next piece.
+                try
                 {
-                    stillWorn.RemoveAt(index);
+                    if (!MarketGateway.KeepCrafted(hero, element))
+                    {
+                        SuiteLog.Warn("    " + MarketGateway.Describe(element) + " is player-forged but not in the party roster - nothing moved");
+                    }
                 }
-                else if (!MarketGateway.KeepCrafted(hero, element))
+                catch (Exception ex)
                 {
-                    SuiteLog.Warn("    " + MarketGateway.Describe(element) + " is player-forged but not in the party roster - nothing moved");
+                    SuiteLog.Error("keep player-forged " + MarketGateway.Describe(element) + " of " + hero.Name, ex);
+                    SuiteLog.Count("equip", ProofOutcome.Failed);
                 }
             }
         }

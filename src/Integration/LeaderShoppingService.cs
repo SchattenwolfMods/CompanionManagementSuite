@@ -424,7 +424,10 @@ namespace CompanionSuite.Integration
                     if (element.Item.IsCraftedByPlayer)
                     {
                         // Never sold: it goes to the player's inventory.
-                        MarketGateway.KeepCrafted(leader, element);
+                        if (!MarketGateway.KeepCrafted(leader, element))
+                        {
+                            SuiteLog.Warn("recovery: " + MarketGateway.Describe(element) + " is player-forged but not in the roster - nothing moved");
+                        }
                     }
                     else if (_gateway.TrySellUnit(settlement, leader, element, out received))
                     {
@@ -811,8 +814,12 @@ namespace CompanionSuite.Integration
                 ReplacedGearFate fate = ReplacedGearRule.Decide(locked.Contains(old.Item.StringId), old.Item.IsCraftedByPlayer);
                 if (fate == ReplacedGearFate.KeepCrafted)
                 {
-                    inFlight.Remove(old);
-                    if (!MarketGateway.KeepCrafted(leader, old))
+                    // In flight until it has arrived: if the move throws, the recovery must try again.
+                    if (MarketGateway.KeepCrafted(leader, old))
+                    {
+                        inFlight.Remove(old);
+                    }
+                    else
                     {
                         SuiteLog.Warn("    " + MarketGateway.Describe(old) + " is player-forged but not in the roster - nothing moved");
                     }
@@ -854,6 +861,10 @@ namespace CompanionSuite.Integration
                     {
                         inFlight.Remove(bought[i]);
                         SuiteLog.Warn("    rollback: kept player-forged " + MarketGateway.Describe(bought[i]) + " (paid " + paidFor[i] + ")");
+                    }
+                    else
+                    {
+                        SuiteLog.Warn("    rollback: " + MarketGateway.Describe(bought[i]) + " is player-forged but not in the roster - nothing moved");
                     }
                 }
                 else if (_gateway.TrySellUnit(settlement, leader, bought[i], out refunded))

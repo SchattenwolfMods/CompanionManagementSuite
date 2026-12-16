@@ -321,8 +321,8 @@ namespace CompanionManagementSuite.Scenarios
 
                     EquipmentIndex slotAfter = SlotOf(leader, craftedSword);
                     bool moved = slotAfter != EquipmentIndex.None && slotAfter != slotBefore;
-                    ctx.Log("crafted.slot-move: slot " + slotBefore + " -> " + slotAfter + (moved ? string.Empty
-                        : " (the current slot logic did not move the kept weapon; only 'still worn' is checked)"));
+                    // Without a move the checks below prove nothing. If the slot logic changes, pick another start slot here.
+                    ctx.Check("crafted.slot-move.moved", moved, "the pass moved the forged weapon to another slot", slotBefore + " -> " + slotAfter);
                     ctx.Check("crafted.slot-move.still-worn", slotAfter != EquipmentIndex.None, craftedSword.StringId + " is still worn by the leader",
                         slotAfter.ToString());
                     ctx.Check("crafted.slot-move.not-in-rosters", CountOf(partyRoster, craftedSword) == 0 && CountOf(mainRoster, craftedSword) == swordMainBefore,

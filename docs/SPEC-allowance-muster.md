@@ -579,6 +579,7 @@ line per town visit, inventory first, purchases straight onto the hero, no coupl
   `PartiesSellLootCampaignBehavior` sells a lord party's whole roster on town entry. A replaced forged piece therefore goes
   to the player's inventory (`ReplacedGearRule`, `MarketGateway.KeepCrafted`, one proof line "kept crafted item ...");
   it wins over a lock as the reason, and its resale value counts as 0 in the plan.
+  Out of scope: a forged piece that lies unworn in a lord party's roster is still sold by vanilla on town entry.
   **Role and rating (review fixes):** the role is the one Auto-Equip uses (`AutoEquipService.ResolveArchetype`: pinned only when set by
   hand, else the live suggestion), for leaders and governors too. Because the equip pass ignores modifiers, the market snapshot of
   a main-party companion rates an offer with `min(1, modifier factor)` and a worn item with `max(1, factor)`

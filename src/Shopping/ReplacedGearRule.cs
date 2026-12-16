@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CompanionSuite.Shopping
 {
     /// <summary>Where a piece of gear goes once a purchase has replaced it.</summary>
@@ -34,6 +37,30 @@ namespace CompanionSuite.Shopping
         public static int ResaleValue(bool playerCrafted, int price)
         {
             return playerCrafted ? 0 : price;
+        }
+
+        /// <summary>
+        /// The pieces worn before a pass that are no longer worn after it, counted per unit: of two equal pieces of which
+        /// one is still worn, one is returned. The slot does not matter, so a piece that only moved is not returned.
+        /// </summary>
+        public static List<T> NoLongerWorn<T>(IEnumerable<T> before, IEnumerable<T> after, Func<T, T, bool> same)
+        {
+            var stillWorn = new List<T>(after);
+            var missing = new List<T>();
+            foreach (T piece in before)
+            {
+                int index = stillWorn.FindIndex(w => same(w, piece));
+                if (index >= 0)
+                {
+                    stillWorn.RemoveAt(index);
+                }
+                else
+                {
+                    missing.Add(piece);
+                }
+            }
+
+            return missing;
         }
     }
 }

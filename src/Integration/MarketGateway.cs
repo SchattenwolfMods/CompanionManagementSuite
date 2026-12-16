@@ -233,8 +233,8 @@ namespace CompanionSuite.Integration
         /// <summary>The one proof line for a forged piece that went to the player's inventory.</summary>
         public static void LogKeptCrafted(Hero hero, EquipmentElement element)
         {
-            SuiteLog.Notice("kept crafted item " + element.Item.Name + ": player-forged, " + hero.Name
-                + " no longer wears it, it went to the player's inventory");
+            SuiteLog.Notice("kept crafted item " + element.Item.Name + ": player-forged, not sold, moved from "
+                + hero.Name + " to the player's inventory");
         }
 
         /// <summary>Current price of one unit the leader would pay the town.</summary>
