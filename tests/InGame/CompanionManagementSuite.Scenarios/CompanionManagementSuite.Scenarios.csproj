@@ -139,6 +139,7 @@
     <Compile Include="DevelopmentGuardScenario.cs" />
     <Compile Include="AllowancePaydayScenario.cs" />
     <Compile Include="AllowancePanelScenario.cs" />
+    <Compile Include="AllowancePanelLayout.cs" />
     <Compile Include="MarketShoppingScenario.cs" />
     <Compile Include="ShoppingTripScenario.cs" />
     <Compile Include="MusterWindowScenario.cs" />

@@ -16,6 +16,7 @@ using TaleWorlds.Engine.GauntletUI;
 using TaleWorlds.GauntletUI.BaseTypes;
 using TaleWorlds.Library;
 using TaleWorlds.ScreenSystem;
+using TestRig.Harness.Fixtures;
 using TestRig.Harness.Logic;
 
 namespace CompanionManagementSuite.Scenarios
@@ -195,6 +196,33 @@ namespace CompanionManagementSuite.Scenarios
                 bool written = have && stored.WeeklyAmount == ExpectedWeekly;
                 ctx.Check("panel.write", written, "WeeklyAmount == " + ExpectedWeekly + " after CmsAllowanceStep = " + Step,
                     have ? stored.WeeklyAmount.ToString() : "no account");
+
+                // allowance.*: layout of the block (balance row visible = the tallest state) at the rig's resolution.
+                yield return ScenarioStep.Ticks(3);
+                AllowancePanelLayout.Check(ctx, "allowance.", layer?.UIContext?.Root, "Fully autonomous (shopping and development)");
+                foreach (ScenarioStep step in ctx.Screenshot("allowance-panel-1080"))
+                {
+                    yield return step;
+                }
+
+                // allowance.treasury-on: the treasury option disables the slider and replaces the balance line.
+                ((ViewModel)row).SetPropertyValue("CmsAllowanceUnlimited", true);
+                yield return ScenarioStep.Ticks(3);
+                Widget treasuryPanel = layer?.UIContext?.Root?.FindChild(PanelId, true);
+                SliderWidget treasurySlider = treasuryPanel?.FindChild("CmsAllowanceSlider", true) as SliderWidget;
+                Widget balanceRow = treasuryPanel?.FindChild("CmsBalanceRow", true);
+                bool treasuryOk = treasurySlider != null && treasurySlider.IsDisabled && balanceRow != null && !balanceRow.IsRecursivelyVisible();
+                ctx.Check("allowance.treasury-on", treasuryOk, "slider disabled and balance row hidden while the treasury option is on",
+                    "slider " + (treasurySlider == null ? "missing" : "disabled " + treasurySlider.IsDisabled)
+                    + ", balance row " + (balanceRow == null ? "missing" : "visible " + balanceRow.IsRecursivelyVisible()));
+                AllowancePanelLayout.Check(ctx, "allowance.treasury-on.", layer?.UIContext?.Root, "Fully autonomous (shopping and development)");
+                foreach (ScenarioStep step in ctx.Screenshot("allowance-panel-treasury"))
+                {
+                    yield return step;
+                }
+
+                ((ViewModel)row).SetPropertyValue("CmsAllowanceUnlimited", false);
+                yield return ScenarioStep.Ticks(3);
 
                 // panel.hidden-for-player: the player's own party row hides the panel.
                 clan.SelectParty(PartyBase.MainParty);

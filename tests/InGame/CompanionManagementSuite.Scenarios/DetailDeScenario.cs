@@ -5,10 +5,18 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Xml;
+using CompanionSuite.Allowance;
+using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
+using CompanionSuite.UI;
 using CompanionSuite.UI.Gauntlet;
+using SandBox.GauntletUI;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.GameState;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.Core;
+using TaleWorlds.Engine.GauntletUI;
 using TaleWorlds.GauntletUI.BaseTypes;
 using TaleWorlds.Localization;
 using TaleWorlds.MountAndBlade.GauntletUI.Widgets;
@@ -355,6 +363,11 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 ctx.Check("de.closed", closed, "Close pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
+
+                foreach (ScenarioStep step in AllowancePanelDe(ctx, german))
+                {
+                    yield return step;
+                }
             }
             finally
             {
@@ -422,6 +435,118 @@ namespace CompanionManagementSuite.Scenarios
                 bool gone = hero.Clan != Clan.PlayerClan && !behavior.ManagedHeroes().Contains(hero);
                 ctx.Check("cleanup.companion-removed", gone, "the hired companion is no longer in the clan or managed", gone ? "ok" : "still there");
             }
+        }
+
+        /// <summary>
+        /// The allowance panel of Clan > Parties in German: a party leader's row is selected on the real Clan screen, the geometry
+        /// checks of <see cref="AllowancePanelLayout"/> run with prefix "de.allowance." and one screenshot is taken. The Clan
+        /// screen, the party and the account are removed again in the finally.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> AllowancePanelDe(IScenarioContext ctx, Dictionary<string, string> german)
+        {
+            AllowanceService service = SuiteServices.AllowanceService;
+            ClanPartyService parties = SuiteServices.ClanPartyService;
+            string expectedAutonomous = Lookup(german, "CMS_Allowance_AutonomousLabel");
+            bool wired = service != null && parties != null && expectedAutonomous != null;
+            ctx.Check("de.allowance.setup", wired, "allowance services and the German autonomous label available",
+                wired ? "ok" : "services " + (service != null && parties != null) + ", label " + (expectedAutonomous != null));
+            if (!wired)
+            {
+                yield break;
+            }
+
+            AllowanceSettings settings = AllowanceSettings.Current;
+            bool enabled = settings.Enabled;
+            int defaultWeekly = settings.DefaultWeeklyAmount;
+            Hero leader = CompanionFixture.Hire(ctx, "DE2");
+            try
+            {
+                if (!CompanionFixture.CheckJoined(ctx, leader, "DE2"))
+                {
+                    yield break;
+                }
+
+                bool created = parties.CreatePartyFor(leader);
+                ctx.Check("de.allowance.party-created", created, "CreatePartyFor returns true", created ? "ok" : "false");
+                if (!created)
+                {
+                    yield break;
+                }
+
+                yield return ScenarioStep.Ticks(1);
+                PartyBase leaderParty = leader.PartyBelongedTo?.Party;
+                if (leaderParty == null || !HeroEligibility.IsOwnPartyLeader(leader))
+                {
+                    ctx.Check("de.allowance.eligible", false, "the companion leads an own party", "no party or not eligible");
+                    yield break;
+                }
+
+                settings.Enabled = true;
+                settings.DefaultWeeklyAmount = 1000;
+                Game.Current.GameStateManager.PushState(Game.Current.GameStateManager.CreateState<ClanState>(), 0);
+                GauntletClanScreen screen = null;
+                GauntletLayer layer = null;
+                for (int tick = 0; tick < 60 && screen == null; tick++)
+                {
+                    yield return ScenarioStep.Ticks(1);
+                    GauntletClanScreen top = ScreenManager.TopScreen as GauntletClanScreen;
+                    layer = top == null ? null : top.Layers.OfType<GauntletLayer>().FirstOrDefault(l => l.UIContext != null && l.UIContext.Root != null);
+                    if (top != null && top._dataSource != null && layer != null)
+                    {
+                        screen = top;
+                    }
+                }
+
+                ctx.Check("de.allowance.clan-screen", screen != null, "GauntletClanScreen on top with a data source and layer",
+                    screen != null ? "ok" : "top " + ScreenManager.TopScreen);
+                if (screen == null)
+                {
+                    yield break;
+                }
+
+                screen._dataSource.SelectParty(leaderParty);
+                Widget root = layer.UIContext.Root;
+                for (int tick = 0; tick < 15 && root.FindChild(AllowancePanelLayout.PanelId, true) == null; tick++)
+                {
+                    yield return ScenarioStep.Ticks(1);
+                }
+
+                yield return ScenarioStep.Ticks(3);
+                AllowancePanelLayout.Check(ctx, "de.allowance.", root, expectedAutonomous);
+                foreach (ScenarioStep step in ctx.Screenshot("de-allowance-panel"))
+                {
+                    yield return step;
+                }
+            }
+            finally
+            {
+                if (Game.Current != null && Game.Current.GameStateManager.ActiveState is ClanState)
+                {
+                    Game.Current.GameStateManager.PopState(0);
+                }
+
+                settings.Enabled = enabled;
+                settings.DefaultWeeklyAmount = defaultWeekly;
+                if (leader != null)
+                {
+                    service.RemoveAccount(leader);
+                    MobileParty party = leader.PartyBelongedTo;
+                    if (party != null && party != MobileParty.MainParty)
+                    {
+                        DestroyPartyAction.Apply(null, party);
+                    }
+
+                    // The companion itself is removed by the caller's finally only for its own hero; this one goes here.
+                    if (leader.Clan == Clan.PlayerClan)
+                    {
+                        RemoveCompanionAction.ApplyByFire(Clan.PlayerClan, leader);
+                    }
+                }
+            }
+
+            bool cleaned = leader == null || (leader.Clan != Clan.PlayerClan && leader.PartyBelongedTo == null);
+            ctx.Check("de.allowance.cleanup", cleaned, "the hired companion is no longer in the clan and its party is gone",
+                cleaned ? "ok" : "clan " + leader.Clan + ", party " + leader.PartyBelongedTo);
         }
 
         private static string Lookup(Dictionary<string, string> map, string key)

@@ -76,7 +76,7 @@ namespace CompanionSuite.UI
                 OnPropertyChangedWithValue(CmsAllowanceStep, nameof(CmsAllowanceStep));
                 OnPropertyChangedWithValue(CmsAllowanceAmountText, nameof(CmsAllowanceAmountText));
                 OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
-                OnPropertyChangedWithValue(CmsAllowanceUnlimited, nameof(CmsAllowanceUnlimited));
+                RefreshTreasuryState();
                 OnPropertyChangedWithValue(CmsAllowanceShopsOnOwn, nameof(CmsAllowanceShopsOnOwn));
                 RefreshAutonomous();
                 RefreshSendButton();
@@ -255,15 +255,22 @@ namespace CompanionSuite.UI
                 .SetTextVariable("AMOUNT", Read().WeeklyAmount)
                 .ToString();
 
+        /// <summary>"Set aside: X"; shown only while the treasury option is off (with it on, its checkbox row says it all).</summary>
         [DataSourceProperty]
-        public string CmsAllowanceBalanceText => Read().Unlimited
-            ? new TextObject("{=CMS_Allowance_Treasury}Draws from the clan treasury").ToString()
-            : new TextObject("{=CMS_Allowance_SetAside}Set aside: {BALANCE}")
+        public string CmsAllowanceBalanceText =>
+            new TextObject("{=CMS_Allowance_SetAside}Set aside: {BALANCE}")
                 .SetTextVariable("BALANCE", Read().Balance)
                 .ToString();
 
         [DataSourceProperty]
-        public string CmsAllowanceUnlimitedLabel => new TextObject("{=CMS_Allowance_UnlimitedLabel}Draw from the treasury").ToString();
+        public bool CmsAllowanceBalanceVisible => !Read().Unlimited;
+
+        /// <summary>The slider is disabled while the treasury option is on (prefab); the amount text is dimmed with it.</summary>
+        [DataSourceProperty]
+        public float CmsAllowanceAmountAlpha => Read().Unlimited ? 0.45f : 1f;
+
+        [DataSourceProperty]
+        public string CmsAllowanceUnlimitedLabel => new TextObject("{=CMS_Allowance_TreasuryLabel}Clan treasury").ToString();
 
         [DataSourceProperty]
         public string CmsAllowanceShopsLabel => new TextObject("{=CMS_Allowance_ShopsLabel}Shops on their own").ToString();
@@ -279,6 +286,8 @@ namespace CompanionSuite.UI
             set
             {
                 int step = value < 0 ? 0 : (value > CmsAllowanceMaxStep ? CmsAllowanceMaxStep : value);
+                // Equal position = no change: this also keeps an amount between two steps (set elsewhere) untouched
+                // when the slider echoes its first bound value.
                 if (step == CmsAllowanceStep)
                 {
                     return;
@@ -286,11 +295,12 @@ namespace CompanionSuite.UI
 
                 if (_sliderFromAmount == null)
                 {
-                    _sliderFromAmount = CmsAllowanceStep * GoldPerStep;
+                    _sliderFromAmount = Read().WeeklyAmount;
                 }
 
-                Change(account => account.SetWeeklyAmount(step * GoldPerStep));
-                _sliderLastAmount = step * GoldPerStep;
+                int amount = step * GoldPerStep;
+                Change(account => account.SetWeeklyAmount(amount));
+                _sliderLastAmount = amount;
                 _sliderLeaderName = ViewModel?.Leader != null ? ViewModel.Leader.Name.ToString() : _sliderLeaderName;
                 OnPropertyChangedWithValue(CmsAllowanceStep, nameof(CmsAllowanceStep));
                 OnPropertyChangedWithValue(CmsAllowanceAmountText, nameof(CmsAllowanceAmountText));
@@ -311,8 +321,7 @@ namespace CompanionSuite.UI
 
                 SuiteLog.UiClick("clan panel", "Draw from the treasury checkbox of " + LeaderName() + " -> " + (value ? "on" : "off"));
                 Change(account => account.SetUnlimited(value));
-                OnPropertyChangedWithValue(CmsAllowanceUnlimited, nameof(CmsAllowanceUnlimited));
-                OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
+                RefreshTreasuryState();
                 RefreshAutonomous();
             }
         }
@@ -337,7 +346,7 @@ namespace CompanionSuite.UI
         }
 
         [DataSourceProperty]
-        public string CmsAutonomousLabel => new TextObject("{=CMS_Setup_AutonomousLabel}Autonomous").ToString();
+        public string CmsAutonomousLabel => new TextObject("{=CMS_Allowance_AutonomousLabel}Fully autonomous (shopping and development)").ToString();
 
         /// <summary>Allowance, development Auto and shopping on their own all set; writing applies all of them (or none).</summary>
         [DataSourceProperty]
@@ -420,6 +429,15 @@ namespace CompanionSuite.UI
             {
                 SuiteLog.Error("clan panel: slider result", ex);
             }
+        }
+
+        /// <summary>Everything that follows the treasury option: its checkbox, the balance line, the dimmed amount and (through the checkbox binding) the slider state.</summary>
+        private void RefreshTreasuryState()
+        {
+            OnPropertyChangedWithValue(CmsAllowanceUnlimited, nameof(CmsAllowanceUnlimited));
+            OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
+            OnPropertyChangedWithValue(CmsAllowanceBalanceVisible, nameof(CmsAllowanceBalanceVisible));
+            OnPropertyChangedWithValue(CmsAllowanceAmountAlpha, nameof(CmsAllowanceAmountAlpha));
         }
 
         /// <summary>The computed toggle depends on the amount and the shopping toggle too, so every edit refreshes it.</summary>
