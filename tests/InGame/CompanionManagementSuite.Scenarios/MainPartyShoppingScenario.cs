@@ -461,6 +461,52 @@ namespace CompanionManagementSuite.Scenarios
                     "one 'town-visit' decision line saying 'nothing changed', no chat line shown",
                     secondLog == null ? "no mod log file" : secondLines.Count + " line(s); " + (secondLines.Count > 0 ? secondLines[0] : SkipDiagnosis(secondLog)));
 
+                // ---- crafted.*: A wears a player-forged head piece that the planned purchase replaces (flag set and reset in one tick, no yield).
+                ParkTownGear(townRoster);
+                townRoster.AddToCounts(seedHead, 1);
+                a.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Head, new EquipmentElement(poorHead));
+                SetPlayerGold(ReserveMin + GoldAboveReserve);
+                SetAccount(service, a, Balance, true);
+                SetAccount(service, b, Balance, false);
+                int craftedPrice = PriceOf(town, party, seedHead);
+                int craftedTownBefore = Get(SnapshotGear(townRoster), Key(poorHead));
+                Snap beforeCrafted = Take(a, b, service, townRoster, main);
+                long craftedOffset = CompanionFixture.LogLength();
+                undo.Add(Step("player-forged flag", () => CompanionFixture.SetCrafted(poorHead, false)));
+                MainPartyVisitResult crafted;
+                CompanionFixture.SetCrafted(poorHead, true);
+                try
+                {
+                    crafted = visits.RunTownVisit(town);
+                }
+                finally
+                {
+                    CompanionFixture.SetCrafted(poorHead, false);
+                }
+
+                Snap afterCrafted = Take(a, b, service, townRoster, main);
+                string craftedLog = CompanionFixture.ReadLogSince(craftedOffset);
+                MainPartyHeroResult craftedA = crafted.Heroes.Find(h => h.HeroId == a.StringId);
+                ctx.Check("crafted.bought", ItemAt(a, EquipmentIndex.Head) == seedHead.StringId && craftedA != null && craftedA.BoughtItemIds.Contains(seedHead.StringId),
+                    "A bought " + seedHead.StringId + " and wears it in place of the forged " + poorHead.StringId, ItemAt(a, EquipmentIndex.Head));
+                ctx.Check("crafted.in-inventory", Get(SnapshotGear(main), Key(poorHead)) == 1,
+                    "the forged " + poorHead.StringId + " is in the main party's inventory exactly once", Get(SnapshotGear(main), Key(poorHead)) + " unit(s)");
+                ctx.Check("crafted.not-in-town", Get(SnapshotGear(townRoster), Key(poorHead)) == craftedTownBefore,
+                    "the town's stock of " + poorHead.StringId + " did not change (" + craftedTownBefore + ")", Get(SnapshotGear(townRoster), Key(poorHead)).ToString());
+                ctx.Check("crafted.not-sold", craftedA != null && craftedA.SoldItemIds.Count == 0,
+                    "SoldItemIds of A is empty", craftedA == null ? "(no entry)" : string.Join(", ", craftedA.SoldItemIds));
+                int craftedDelta = beforeCrafted.Gold - afterCrafted.Gold;
+                ctx.Check("crafted.gold", craftedDelta == craftedPrice && crafted.NetCost == craftedPrice,
+                    "player gold fell by the price paid (" + craftedPrice + ") with no sale proceeds, NetCost the same",
+                    "delta " + craftedDelta + ", net " + crafted.NetCost);
+                int keptLines = CompanionFixture.KeptCraftedLines(craftedLog, poorHead);
+                ctx.Check("crafted.proof-line", keptLines == 1, "exactly one 'kept crafted item " + poorHead.Name + ": player-forged' line in the mod log",
+                    craftedLog == null ? "no mod log file" : keptLines + " line(s)");
+                ctx.Check("crafted.no-could-not-pay", crafted.TotalMovedToInventory == 0,
+                    "no unit counted as 'the town could not pay' (the chat text claims nothing about it)", crafted.TotalMovedToInventory + " unit(s)");
+
+                main.AddToCounts(poorHead, -Get(SnapshotGear(main), Key(poorHead)));
+
                 // ---- off.*: heads cleared, two seeded head pieces in the market, self-shopping off for both.
                 ParkTownGear(townRoster);
                 townRoster.AddToCounts(seedHead, 2);

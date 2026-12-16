@@ -471,10 +471,45 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check("loot-only.d17-main-roster", Same(mainBefore, Snapshot(MobileParty.MainParty.ItemRoster, null)),
                     "MobileParty.MainParty.ItemRoster identical after the loot case", "compared");
 
+                // ---- Check D: the leader wears a player-forged piece that the loot replaces. It is never sold and never stays
+                // in the leader's party roster (vanilla sells that on the next town entry): it goes to the player's inventory.
+                SetupLootCase(leader, party, town, better, worn, settings, payingGold);
+                Dictionary<string, int> mainBeforeD = Snapshot(MobileParty.MainParty.ItemRoster, null);
+                Dictionary<string, int> townBeforeD = Snapshot(townRoster, townElements);
+                int playerBeforeD = Hero.MainHero.Gold;
+                long craftedOffset = CompanionFixture.LogLength();
+                ShoppingResult craftedResult;
+                CompanionFixture.SetCrafted(worn, true);
+                try
+                {
+                    craftedResult = shopping.ShopNow(leader, town);
+                }
+                finally
+                {
+                    CompanionFixture.SetCrafted(worn, false);
+                }
+
+                ItemObject bodyD = leader.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Body).Item;
+                ctx.Check("crafted.ran", craftedResult != null && craftedResult.Ran && bodyD == better,
+                    "ShopNow ran and " + BetterItemId + " is worn", bodyD != null ? bodyD.StringId : "(empty)");
+                ctx.Check("crafted.in-main-inventory",
+                    Get(Snapshot(MobileParty.MainParty.ItemRoster, null), wornKey) - Get(mainBeforeD, wornKey) == 1,
+                    "the forged " + WornItemId + " is in the main party's inventory (+1)", "compared");
+                ctx.Check("crafted.not-in-leader-roster", Get(Snapshot(party.ItemRoster, null), wornKey) == 0,
+                    "the forged piece is not in the leader's party roster", Get(Snapshot(party.ItemRoster, null), wornKey) + " unit(s)");
+                ctx.Check("crafted.not-in-town", Get(Snapshot(townRoster, townElements), wornKey) == Get(townBeforeD, wornKey)
+                    && craftedResult != null && craftedResult.SoldItemIds.Count == 0 && Hero.MainHero.Gold == playerBeforeD,
+                    "the town's stock did not change, nothing sold, player gold unchanged",
+                    "gold " + (Hero.MainHero.Gold - playerBeforeD).ToString("+0;-0;0"));
+                int keptLinesD = CompanionFixture.KeptCraftedLines(CompanionFixture.ReadLogSince(craftedOffset), worn);
+                ctx.Check("crafted.proof-line", keptLinesD == 1, "exactly one 'kept crafted item' line in the mod log", keptLinesD + " line(s)");
+
+                MobileParty.MainParty.ItemRoster.AddToCounts(worn, -(Get(Snapshot(MobileParty.MainParty.ItemRoster, null), wornKey) - Get(mainBeforeD, wornKey)));
                 ClearRoster(party.ItemRoster);
             }
             finally
             {
+                CompanionFixture.SetCrafted(worn, false);
                 settings.Enabled = enabled;
 
                 if (town != null && townGoldOriginal >= 0)

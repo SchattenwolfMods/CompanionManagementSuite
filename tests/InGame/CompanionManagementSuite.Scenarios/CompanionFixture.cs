@@ -166,6 +166,30 @@ namespace CompanionManagementSuite.Scenarios
             }
         }
 
+        /// <summary>
+        /// Marks an existing item as player-forged (vanilla <c>InitAsPlayerCraftedItem</c>) or resets the flag through the property's
+        /// private setter. Callers set it and reset it in the same tick, with no yield in between, and register the reset as an undo step.
+        /// </summary>
+        public static void SetCrafted(ItemObject item, bool crafted)
+        {
+            if (crafted)
+            {
+                ItemObject target = item;
+                ItemObject.InitAsPlayerCraftedItem(ref target);
+                return;
+            }
+
+            typeof(ItemObject).GetProperty("IsCraftedByPlayer", BindingFlags.Instance | BindingFlags.Public)
+                .GetSetMethod(true).Invoke(item, new object[] { false });
+        }
+
+        /// <summary>Number of mod log lines in <paramref name="log"/> that say the player-forged <paramref name="item"/> was kept for the player.</summary>
+        public static int KeptCraftedLines(string log, ItemObject item)
+        {
+            string marker = "kept crafted item " + item.Name + ": player-forged";
+            return log == null ? 0 : log.Split('\n').Count(l => l.Contains(marker));
+        }
+
         /// <summary>Length of the mod log now, or 0 when it is not open.</summary>
         public static long LogLength()
         {

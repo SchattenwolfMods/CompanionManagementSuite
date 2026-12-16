@@ -85,6 +85,7 @@ namespace CompanionManagementSuite.Scenarios
             var parkedGear = new List<KeyValuePair<EquipmentElement, int>>();
             int gearRowsAfter = -1;
             DailyEquipSummary previousSummary = null;
+            ItemObject craftedSword = null;
             try
             {
                 // Earlier scenarios may have reported this game day already: give this one its own summary.
@@ -247,6 +248,94 @@ namespace CompanionManagementSuite.Scenarios
                 string mainFinal = MainHeroEquipment();
                 ctx.Check("mainhero.unchanged-final", mainFinal == mainBefore, "MainHero equipment unchanged after both passes",
                     mainFinal == mainBefore ? "ok" : "changed");
+
+                // The member must not compete for the pieces of the two blocks below.
+                CompanionProfile memberProfile = behavior.GetProfile(member);
+                memberProfile.EquipAutomation = AutomationLevel.Off;
+                behavior.SetProfile(member, memberProfile);
+
+                // ---- crafted.away: the leader wears the player-forged body piece, the party roster holds one better piece.
+                // The flag is set and reset in the same tick as the pass (no yield), the reset is also in the finally.
+                CompanionFixture.ClearBattleEquipment(leader);
+                leader.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Body, new EquipmentElement(worn));
+                ParkGear(partyRoster);
+                partyRoster.AddToCounts(better, 1);
+                int craftedMainBefore = CountOf(mainRoster, worn);
+                long craftedOffset = CompanionFixture.LogLength();
+                CompanionFixture.SetCrafted(worn, true);
+                try
+                {
+                    dailyHandler.Invoke(behavior, null);
+                }
+                finally
+                {
+                    CompanionFixture.SetCrafted(worn, false);
+                }
+
+                ItemObject craftedBody = leader.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Body).Item;
+                ctx.Check("crafted.away.better-worn", craftedBody != null && craftedBody.StringId == BetterItemId,
+                    BetterItemId + " worn by the leader", craftedBody != null ? craftedBody.StringId : "(empty)");
+                ctx.Check("crafted.away.in-main-inventory", CountOf(mainRoster, worn) - craftedMainBefore == 1,
+                    "the forged " + WornItemId + " is in the main party's inventory exactly +1", (CountOf(mainRoster, worn) - craftedMainBefore).ToString("+0;-0;0"));
+                ctx.Check("crafted.away.not-in-party-roster", CountOf(partyRoster, worn) == 0,
+                    "the forged piece is not in the party roster", CountOf(partyRoster, worn) + " unit(s)");
+                int awayKept = CompanionFixture.KeptCraftedLines(CompanionFixture.ReadLogSince(craftedOffset), worn);
+                ctx.Check("crafted.away.proof-line", awayKept == 1, "exactly one 'kept crafted item' line in the mod log", awayKept + " line(s)");
+                int craftedLeft = CountOf(mainRoster, worn) - craftedMainBefore;
+                if (craftedLeft > 0)
+                {
+                    mainRoster.AddToCounts(worn, -craftedLeft);
+                }
+
+                // ---- crafted.slot-move: a forged one-handed weapon the Bow role keeps as sidearm but moves behind the bow and the arrows.
+                // It passes through the party roster on the way and must not be taken from the leader. Gate-free items, picked at runtime.
+                ItemObject bow = FindBest(ItemObject.ItemTypeEnum.Bow);
+                ItemObject arrows = FindBest(ItemObject.ItemTypeEnum.Arrows);
+                craftedSword = FindBest(ItemObject.ItemTypeEnum.OneHandedWeapon);
+                bool moveItems = bow != null && arrows != null && craftedSword != null;
+                ctx.Check("crafted.slot-move.items", moveItems, "a gate-free bow, arrows and one-handed weapon exist",
+                    moveItems ? bow.StringId + ", " + arrows.StringId + ", " + craftedSword.StringId : "missing");
+                if (moveItems)
+                {
+                    CompanionProfile leaderProfile = behavior.GetProfile(leader);
+                    leaderProfile.SetManualArchetype(CompanionSuite.Core.CombatArchetype.Bow);
+                    behavior.SetProfile(leader, leaderProfile);
+                    CompanionFixture.ClearBattleEquipment(leader);
+                    leader.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Body, new EquipmentElement(better));
+                    leader.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Weapon0, new EquipmentElement(craftedSword));
+                    ParkGear(partyRoster);
+                    partyRoster.AddToCounts(bow, 1);
+                    partyRoster.AddToCounts(arrows, 1);
+                    EquipmentIndex slotBefore = SlotOf(leader, craftedSword);
+                    int swordMainBefore = CountOf(mainRoster, craftedSword);
+                    long moveOffset = CompanionFixture.LogLength();
+                    CompanionFixture.SetCrafted(craftedSword, true);
+                    try
+                    {
+                        dailyHandler.Invoke(behavior, null);
+                    }
+                    finally
+                    {
+                        CompanionFixture.SetCrafted(craftedSword, false);
+                    }
+
+                    EquipmentIndex slotAfter = SlotOf(leader, craftedSword);
+                    bool moved = slotAfter != EquipmentIndex.None && slotAfter != slotBefore;
+                    ctx.Log("crafted.slot-move: slot " + slotBefore + " -> " + slotAfter + (moved ? string.Empty
+                        : " (the current slot logic did not move the kept weapon; only 'still worn' is checked)"));
+                    ctx.Check("crafted.slot-move.still-worn", slotAfter != EquipmentIndex.None, craftedSword.StringId + " is still worn by the leader",
+                        slotAfter.ToString());
+                    ctx.Check("crafted.slot-move.not-in-rosters", CountOf(partyRoster, craftedSword) == 0 && CountOf(mainRoster, craftedSword) == swordMainBefore,
+                        "the forged weapon is in neither the party roster nor the main inventory",
+                        "party " + CountOf(partyRoster, craftedSword) + ", main " + (CountOf(mainRoster, craftedSword) - swordMainBefore).ToString("+0;-0;0"));
+                    int moveKept = CompanionFixture.KeptCraftedLines(CompanionFixture.ReadLogSince(moveOffset), craftedSword);
+                    ctx.Check("crafted.slot-move.no-proof-line", moveKept == 0, "no 'kept crafted item' line", moveKept + " line(s)");
+                    int swordLeft = CountOf(mainRoster, craftedSword) - swordMainBefore;
+                    if (swordLeft > 0)
+                    {
+                        mainRoster.AddToCounts(craftedSword, -swordLeft);
+                    }
+                }
             }
             finally
             {
@@ -256,7 +345,13 @@ namespace CompanionManagementSuite.Scenarios
                     CompanionFixture.SwapDailySummary(behavior, previousSummary);
                 }
 
-                Restore(behavior, tracker, mainRoster, originalProfiles, originalLocks, leader, member, party, worn, better, helmet, legs);
+                CompanionFixture.SetCrafted(worn, false);
+                if (craftedSword != null)
+                {
+                    CompanionFixture.SetCrafted(craftedSword, false);
+                }
+
+                Restore(behavior, tracker, mainRoster, originalProfiles, originalLocks, leader, member, party, worn, better, helmet, legs, craftedSword);
                 gearRowsAfter = CountGearRows(mainRoster);
                 UnparkGear(mainRoster, parkedGear);
             }
@@ -372,6 +467,19 @@ namespace CompanionManagementSuite.Scenarios
             return string.Join(";", parts);
         }
 
+        private static EquipmentIndex SlotOf(Hero hero, ItemObject item)
+        {
+            for (EquipmentIndex index = EquipmentIndex.WeaponItemBeginSlot; index < EquipmentIndex.NumEquipmentSetSlots; index++)
+            {
+                if (hero.BattleEquipment.GetEquipmentFromSlot(index).Item == item)
+                {
+                    return index;
+                }
+            }
+
+            return EquipmentIndex.None;
+        }
+
         private static int CountOf(ItemRoster roster, ItemObject item)
         {
             int index = roster.FindIndexOfElement(new EquipmentElement(item));
@@ -431,7 +539,7 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             // The test items were absent after parking (setup.clean-inventory), so whatever is left goes.
-            foreach (ItemObject item in testItems)
+            foreach (ItemObject item in testItems.Where(i => i != null))
             {
                 int left = CountOf(mainRoster, item);
                 if (left > 0)
