@@ -207,6 +207,36 @@ namespace CompanionSuite.Integration
             return moved;
         }
 
+        /// <summary>
+        /// Moves one unit of a player-forged piece from the hero's roster to the player's inventory (target first, then
+        /// source: it must never be lost). False if the piece is not forged or the source does not hold it.
+        /// </summary>
+        public static bool KeepCrafted(Hero hero, EquipmentElement element)
+        {
+            if (element.Item == null || !element.Item.IsCraftedByPlayer)
+            {
+                return false;
+            }
+
+            ItemRoster source = RosterOf(hero);
+            if (!InStock(source, element))
+            {
+                return false;
+            }
+
+            MobileParty.MainParty.ItemRoster.AddToCounts(element, 1);
+            source.AddToCounts(element, -1);
+            LogKeptCrafted(hero, element);
+            return true;
+        }
+
+        /// <summary>The one proof line for a forged piece that went to the player's inventory.</summary>
+        public static void LogKeptCrafted(Hero hero, EquipmentElement element)
+        {
+            SuiteLog.Notice("kept crafted item " + element.Item.Name + ": player-forged, " + hero.Name
+                + " no longer wears it, it went to the player's inventory");
+        }
+
         /// <summary>Current price of one unit the leader would pay the town.</summary>
         public int CurrentBuyPrice(Settlement settlement, Hero leader, EquipmentElement element)
         {
@@ -289,6 +319,13 @@ namespace CompanionSuite.Integration
         public bool TrySellUnit(Settlement settlement, Hero leader, EquipmentElement element, out int received)
         {
             received = 0;
+            if (element.Item != null && element.Item.IsCraftedByPlayer)
+            {
+                // Central guard: a forged piece is never sold (vanilla deletes it from the town's stock daily).
+                SuiteLog.Trace("not sold: " + Describe(element) + " is player-forged");
+                return false;
+            }
+
             MobileParty party = leader.PartyBelongedTo;
             if (!InStock(RosterOf(leader), element))
             {
@@ -495,7 +532,8 @@ namespace CompanionSuite.Integration
 
         private static WornItem ToWorn(Town town, MobileParty party, EquipmentElement worn, Func<double, double> factorRule)
         {
-            return new WornItem(ItemViewMapper.ToView(worn, factorRule), town.GetItemPrice(worn, party, true));
+            return new WornItem(ItemViewMapper.ToView(worn, factorRule),
+                ReplacedGearRule.ResaleValue(worn.Item.IsCraftedByPlayer, town.GetItemPrice(worn, party, true)));
         }
 
         /// <summary>Armor, weapons, ammo, shields, riding mounts and harness; no trade goods, pack animals or livestock.</summary>

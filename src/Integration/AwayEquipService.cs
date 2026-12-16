@@ -185,7 +185,58 @@ namespace CompanionSuite.Integration
             string tag = path == AwayPath.Leader ? "loot" : "away";
             SuiteLog.Trace(hero.Name + ": archetype " + archetype + " from " + source + ", " + tag
                 + " pass from the roster of " + party.Name);
-            return _applier.EquipHero(hero, archetype, tag, party.ItemRoster, locked);
+
+            List<EquipmentElement> craftedBefore = WornCrafted(hero);
+            try
+            {
+                return _applier.EquipHero(hero, archetype, tag, party.ItemRoster, locked);
+            }
+            finally
+            {
+                KeepReplacedCrafted(hero, craftedBefore);
+            }
+        }
+
+        /// <summary>The player-forged pieces the hero wears in the battle equipment, one entry per slot.</summary>
+        private static List<EquipmentElement> WornCrafted(Hero hero)
+        {
+            var worn = new List<EquipmentElement>();
+            for (EquipmentIndex index = EquipmentIndex.WeaponItemBeginSlot; index < EquipmentIndex.NumEquipmentSetSlots; index++)
+            {
+                EquipmentElement element = hero.BattleEquipment.GetEquipmentFromSlot(index);
+                if (element.Item != null && element.Item.IsCraftedByPlayer)
+                {
+                    worn.Add(element);
+                }
+            }
+
+            return worn;
+        }
+
+        /// <summary>
+        /// Vanilla sells a lord party's roster on town entry, so a player-forged piece the pass took off goes to the player's
+        /// inventory (T-0687). Done after the whole pass: a weapon that only moved to another slot passes through the roster.
+        /// </summary>
+        private static void KeepReplacedCrafted(Hero hero, List<EquipmentElement> craftedBefore)
+        {
+            if (craftedBefore.Count == 0)
+            {
+                return;
+            }
+
+            List<EquipmentElement> stillWorn = WornCrafted(hero);
+            foreach (EquipmentElement element in craftedBefore)
+            {
+                int index = stillWorn.FindIndex(w => w.IsEqualTo(element));
+                if (index >= 0)
+                {
+                    stillWorn.RemoveAt(index);
+                }
+                else if (!MarketGateway.KeepCrafted(hero, element))
+                {
+                    SuiteLog.Warn("    " + MarketGateway.Describe(element) + " is player-forged but not in the party roster - nothing moved");
+                }
+            }
         }
 
         private static bool HasTakeableGear(ItemRoster roster, HashSet<string> locked)

@@ -421,7 +421,12 @@ namespace CompanionSuite.Integration
                 try
                 {
                     int received;
-                    if (_gateway.TrySellUnit(settlement, leader, element, out received))
+                    if (element.Item.IsCraftedByPlayer)
+                    {
+                        // Never sold: it goes to the player's inventory.
+                        MarketGateway.KeepCrafted(leader, element);
+                    }
+                    else if (_gateway.TrySellUnit(settlement, leader, element, out received))
                     {
                         SuiteLog.Notice("shopping recovery: sold " + MarketGateway.Describe(element) + " back (" + received + " gold)");
                     }
@@ -798,12 +803,21 @@ namespace CompanionSuite.Integration
             // 3. Sell what the leader no longer wears straight back to the town; proceeds go to the player.
             //    A town without the gold keeps nothing of ours: the old item stays in the leader's roster (a
             //    governor has none: it is handed to the player's inventory when the visit ends).
-            //    A locked item is never sold.
+            //    A locked item is never sold; a player-forged one goes to the player's inventory (never sold, D19).
             HashSet<string> locked = InventoryLocks.Ids();
             foreach (EquipmentElement old in toSell)
             {
                 int received;
-                if (locked.Contains(old.Item.StringId))
+                ReplacedGearFate fate = ReplacedGearRule.Decide(locked.Contains(old.Item.StringId), old.Item.IsCraftedByPlayer);
+                if (fate == ReplacedGearFate.KeepCrafted)
+                {
+                    inFlight.Remove(old);
+                    if (!MarketGateway.KeepCrafted(leader, old))
+                    {
+                        SuiteLog.Warn("    " + MarketGateway.Describe(old) + " is player-forged but not in the roster - nothing moved");
+                    }
+                }
+                else if (fate == ReplacedGearFate.KeepLocked)
                 {
                     inFlight.Remove(old);
                     SuiteLog.Warn("    " + MarketGateway.Describe(old) + " is locked - not sold");
@@ -833,7 +847,16 @@ namespace CompanionSuite.Integration
             for (int i = 0; i < bought.Count; i++)
             {
                 int refunded;
-                if (_gateway.TrySellUnit(settlement, leader, bought[i], out refunded))
+                if (bought[i].Item.IsCraftedByPlayer)
+                {
+                    // Cannot be sold back: keep it for the player, the price paid stays spent.
+                    if (MarketGateway.KeepCrafted(leader, bought[i]))
+                    {
+                        inFlight.Remove(bought[i]);
+                        SuiteLog.Warn("    rollback: kept player-forged " + MarketGateway.Describe(bought[i]) + " (paid " + paidFor[i] + ")");
+                    }
+                }
+                else if (_gateway.TrySellUnit(settlement, leader, bought[i], out refunded))
                 {
                     inFlight.Remove(bought[i]);
                     spreadLoss += paidFor[i] - refunded;

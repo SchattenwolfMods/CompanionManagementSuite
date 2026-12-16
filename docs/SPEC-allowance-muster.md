@@ -571,8 +571,14 @@ line per town visit, inventory first, purchases straight onto the hero, no coupl
   rules as leaders. **D17:** a main-party hero's `PartyBelongedTo.ItemRoster` is the player's inventory, so this path
   uses the governor mechanics (direct trade against the town through a per-visit scratch roster). Loot is not offered to
   the planner here, the inventory step already took it. The replaced piece is sold to the town and credited to the
-  allowance; if the town cannot pay, it goes to the party inventory instead of being lost. A budget of 0 ends the hero's
+  allowance (a forged piece never, see below); if the town cannot pay, it goes to the party inventory instead of being lost. A budget of 0 ends the hero's
   visit before the market is read, also when a sale alone could have paid for a swap.
+  **Forged gear (T-0687):** a piece the player forged (`ItemObject.IsCraftedByPlayer`, set by vanilla when forging and after
+  each load; not `IsCraftedWeapon`) is never sold, in all three shopping modes, in recovery/rollback and in the away pass.
+  Reason: vanilla deletes player-crafted items from town stock daily, so a sale is final, and
+  `PartiesSellLootCampaignBehavior` sells a lord party's whole roster on town entry. A replaced forged piece therefore goes
+  to the player's inventory (`ReplacedGearRule`, `MarketGateway.KeepCrafted`, one proof line "kept crafted item ...");
+  it wins over a lock as the reason, and its resale value counts as 0 in the plan.
   **Role and rating (review fixes):** the role is the one Auto-Equip uses (`AutoEquipService.ResolveArchetype`: pinned only when set by
   hand, else the live suggestion), for leaders and governors too. Because the equip pass ignores modifiers, the market snapshot of
   a main-party companion rates an offer with `min(1, modifier factor)` and a worn item with `max(1, factor)`
