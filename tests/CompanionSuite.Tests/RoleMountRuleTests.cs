@@ -425,6 +425,16 @@ namespace CompanionSuite.Tests
             Assert.Equal(RoleMountAction.Skip, RoleMountRule.Decide(done).Action);
         }
 
+        [Theory]
+        [InlineData(CombatArchetype.Crossbow, true, CombatArchetype.Crossbow, true, false)]
+        [InlineData(CombatArchetype.Crossbow, true, CombatArchetype.Skirmisher, true, true)]
+        [InlineData(CombatArchetype.Infantry, false, CombatArchetype.Infantry, true, true)]
+        [InlineData(CombatArchetype.Infantry, false, CombatArchetype.Cavalry, true, true)]
+        public void MusterCancel_RestoresWhenRoleOrPinChanged(CombatArchetype start, bool startPinned, CombatArchetype now, bool nowPinned, bool expected)
+        {
+            Assert.Equal(expected, RoleMountRule.NeedsMusterRoleRestore(start, startPinned, now, nowPinned));
+        }
+
         [Fact]
         public void WarnDecision_IsASkip_ForOwnPartyGovernorPlayerGearOffAndQuestHorse()
         {

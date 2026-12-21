@@ -26,6 +26,8 @@ namespace CompanionSuite.UI.Gauntlet
 
         // The role when the window opened: the stepper stores each step but moves no horse; Done moves once, for the final role.
         private readonly CombatArchetype? _roleAtOpen;
+        private readonly bool _pinnedAtOpen;
+        private bool _done;
         private readonly MusterService _service;
         private readonly MusterPlanner _planner;
         private readonly Action _onClose;
@@ -66,7 +68,7 @@ namespace CompanionSuite.UI.Gauntlet
         {
             _leader = leader;
             _onClose = onClose;
-            _roleAtOpen = CurrentRole();
+            _roleAtOpen = CurrentRole(out _pinnedAtOpen);
             _service = SuiteServices.MusterService;
             _planner = new MusterPlanner(_service.Tree);
             _cultureIds = _service.CultureIds;
@@ -79,7 +81,7 @@ namespace CompanionSuite.UI.Gauntlet
             HintAllowance = new HintViewModel(new TextObject(
                 "{=CMS_Muster_HintAllowance}Gold the leader may spend on gear. Change it in Clan > Parties."));
             HintArchetype = new HintViewModel(new TextObject(
-                "{=CMS_Setup_HintArchetype}Combat role of this leader: it steers equipment and training. Automatic follows the suggestion. Changes apply at once and are shared with the roster. Foot roles (Infantry, Archer, Crossbow, Skirmisher) put the horse and its harness into the party inventory; a hero leading their own party keeps them worn, because towns sell horses stored there, and your own character only when 'Auto-equip armor for the player' is on. Picking a foot role again also takes off a horse you put on by hand. Mounted roles take the best horse from the inventory again. The horse moves once, when you press Done, for the final role. Nothing is sold or lost."));
+                "{=CMS_Setup_HintArchetype}Combat role of this leader: it steers equipment and training. Automatic follows the suggestion. Changes apply at once and are shared with the roster. A leader of their own party keeps the horse worn for foot roles (Infantry, Archer, Crossbow, Skirmisher), because towns sell horses stored there. A mounted role takes the best horse from the party inventory when you press Done. Cancel and Esc restore the role you opened the window with. Nothing is sold or lost."));
             HintDevelopment = new HintViewModel(new TextObject(
                 "{=CMS_Setup_HintDevelopment}Off: untouched. Suggest: proposals only. Auto: focus and attribute points are spent automatically, which cannot be undone in a save. Changes apply at once."));
             HintAutonomous = new HintViewModel(new TextObject(
@@ -639,6 +641,7 @@ namespace CompanionSuite.UI.Gauntlet
         public void ExecuteDone()
         {
             SuiteLog.UiClick(Surface(), "Done");
+            _done = true;
             ApplyRoleMount();
             if (!_dirty || !HasRows)
             {
@@ -685,8 +688,9 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>The effective role of the leader now, or null when it cannot be read (no setup service, not setup-able).</summary>
-        private CombatArchetype? CurrentRole()
+        private CombatArchetype? CurrentRole(out bool pinned)
         {
+            pinned = false;
             LeaderSetupService setup = SuiteServices.LeaderSetupService;
             if (setup == null || _leader == null || !setup.CanSetup(_leader))
             {
@@ -695,7 +699,6 @@ namespace CompanionSuite.UI.Gauntlet
 
             try
             {
-                bool pinned;
                 return setup.GetArchetype(_leader, out pinned);
             }
             catch (Exception ex)
@@ -713,7 +716,8 @@ namespace CompanionSuite.UI.Gauntlet
         {
             try
             {
-                CombatArchetype? now = CurrentRole();
+                bool pinnedNow;
+                CombatArchetype? now = CurrentRole(out pinnedNow);
                 if (!_roleAtOpen.HasValue || !now.HasValue || !RoleMountRule.MovesOnMusterDone(_roleAtOpen.Value, now.Value))
                 {
                     return;
@@ -721,6 +725,16 @@ namespace CompanionSuite.UI.Gauntlet
 
                 RoleMountMove move = RoleMountService.ApplyRoleChange(_leader, now.Value, _roleAtOpen.Value, RoleMountTrigger.PlayerMuster);
                 SuiteLog.UiResult(Surface(), "role horse", _roleAtOpen.Value + " -> " + now.Value + ": " + move);
+                if (move == RoleMountMove.ToInventory)
+                {
+                    InformationManager.DisplayMessage(new InformationMessage(new TextObject("{=CMS_Detail_ResRoleHorseOut}Horse and harness moved to the party inventory.").ToString()));
+                }
+                else if (move == RoleMountMove.FromInventory)
+                {
+                    InformationManager.DisplayMessage(new InformationMessage(new TextObject("{=CMS_Detail_ResRoleHorseIn}A horse from the party inventory was put on.").ToString()));
+                }
+
+                LeaderSetupService.NotifyChanged(_leader);
             }
             catch (Exception ex)
             {
@@ -732,7 +746,35 @@ namespace CompanionSuite.UI.Gauntlet
         public void ExecuteCancel()
         {
             SuiteLog.UiClick(Surface(), "Cancel");
+            RestoreRole();
             _onClose?.Invoke();
+        }
+
+        /// <summary>
+        /// Cancel and Esc: the role and its pin go back to the state of the opening, so role and horse cannot drift apart
+        /// (the stepper stored every step but moved nothing). After Done nothing is restored. Safe to call twice.
+        /// </summary>
+        private void RestoreRole()
+        {
+            try
+            {
+                LeaderSetupService setup = SuiteServices.LeaderSetupService;
+                bool pinnedNow;
+                CombatArchetype? now = CurrentRole(out pinnedNow);
+                if (_done || setup == null || !_roleAtOpen.HasValue || !now.HasValue
+                    || !RoleMountRule.NeedsMusterRoleRestore(_roleAtOpen.Value, _pinnedAtOpen, now.Value, pinnedNow))
+                {
+                    return;
+                }
+
+                bool restored = setup.SetArchetype(_leader, _pinnedAtOpen ? _roleAtOpen : null, RoleMountTrigger.PlayerMusterStep);
+                SuiteLog.UiResult(Surface(), "role restored", now.Value + (pinnedNow ? " (pinned)" : " (auto)") + " -> " + _roleAtOpen.Value
+                    + (_pinnedAtOpen ? " (pinned)" : " (auto)") + ": " + (restored ? "ok" : "failed"));
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("muster: restore the role on close", ex);
+            }
         }
 
         /// <summary>The plan the window would store now: troops of the shown culture with a target.</summary>
@@ -753,6 +795,7 @@ namespace CompanionSuite.UI.Gauntlet
         public override void OnFinalize()
         {
             base.OnFinalize();
+            RestoreRole();
             _rows.Clear();
         }
 

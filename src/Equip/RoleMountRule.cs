@@ -310,6 +310,12 @@ namespace CompanionSuite.Equip
             return roleAtOpen != roleNow;
         }
 
+        /// <summary>Cancel and Esc put the role and its pin back to the state of the opening when either changed.</summary>
+        public static bool NeedsMusterRoleRestore(CombatArchetype roleAtOpen, bool pinnedAtOpen, CombatArchetype roleNow, bool pinnedNow)
+        {
+            return roleAtOpen != roleNow || pinnedAtOpen != pinnedNow;
+        }
+
         private static RoleMountRoster RosterFor(AwayPartyKind kind)
         {
             switch (kind)

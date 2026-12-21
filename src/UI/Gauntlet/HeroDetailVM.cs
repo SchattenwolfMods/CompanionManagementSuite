@@ -122,7 +122,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         /// <summary>Tooltip of the role section title: foot roles put the horse down, mounted roles take it up (T-0705).</summary>
         [DataSourceProperty] public HintViewModel RoleMountHint { get; } = new HintViewModel(new TextObject(
-            "{=CMS_Detail_HintRoleMount}Foot roles (Infantry, Archer, Crossbow, Skirmisher) put the horse and its harness into the party inventory; a hero leading their own party keeps them worn, because towns sell horses stored there, and your own character only when 'Auto-equip armor for the player' is on. Picking a foot role again also takes off a horse you put on by hand. Mounted roles take the best horse from the inventory again. Nothing is sold or lost."));
+            "{=CMS_Detail_HintRoleMount}Foot roles (Infantry, Archer, Crossbow, Skirmisher) put the horse and its harness into the party inventory; a hero leading their own party keeps them worn, because towns sell horses stored there. Your own character's horse moves only when 'Auto-equip armor for the player' is on. Picking a foot role again also takes off a horse you put on by hand. Mounted roles take the best horse from the inventory again. Nothing is sold or lost."));
         [DataSourceProperty] public HintViewModel DevelopReadyHint { get; } = new HintViewModel();
         [DataSourceProperty] public string MusterText { get; }
         [DataSourceProperty] public string BackText { get; }

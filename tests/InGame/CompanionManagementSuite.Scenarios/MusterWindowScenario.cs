@@ -69,7 +69,7 @@ namespace CompanionManagementSuite.Scenarios
 
         public string Id => "companion.muster-window";
 
-        private sealed class Opened
+        internal sealed class Opened
         {
             public MusterGauntletScreen Screen;
             public MusterVM Vm;
@@ -592,7 +592,7 @@ namespace CompanionManagementSuite.Scenarios
             }
         }
 
-        private static IEnumerable<ScenarioStep> OpenWindow(Hero leader, Opened result)
+        internal static IEnumerable<ScenarioStep> OpenWindow(Hero leader, Opened result)
         {
             MusterGauntletScreen.Open(leader);
             for (int tick = 0; tick < ScreenWaitTicks; tick++)

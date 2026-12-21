@@ -444,6 +444,7 @@ namespace CompanionManagementSuite.Scenarios
 
                 // Own party leader.
                 leader = CompanionFixture.Hire(ctx, "SKP");
+                CompanionFixture.ClearBattleEquipment(leader);
                 bool created = CompanionFixture.CheckJoined(ctx, leader, "SKP") && parties.CreatePartyFor(leader);
                 yield return ScenarioStep.Ticks(1);
                 party = leader.PartyBelongedTo;
@@ -451,7 +452,6 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check("rolehorse.ownparty.setup", leads, "the hero leads an own clan party other than the main party", leads ? "ok" : "no");
                 if (leads)
                 {
-                    CompanionFixture.ClearBattleEquipment(leader);
                     WearHorse(leader, roster, horse, harness);
                     CheckFormation(ctx, "rolehorse.ownparty.start.formation", leader, FormationClass.Cavalry);
                     bool ok = setup.SetArchetype(leader, CombatArchetype.Infantry, RoleMountTrigger.PlayerDetail);
@@ -464,6 +464,61 @@ namespace CompanionManagementSuite.Scenarios
                     ctx.Check("rolehorse.ownparty.roster-untouched", CountOf(party.ItemRoster, horse) == 0 && CountOf(party.ItemRoster, harness) == 0,
                         "nothing was stored in the party's roster",
                         "horse " + CountOf(party.ItemRoster, horse) + ", harness " + CountOf(party.ItemRoster, harness));
+
+                    // K1: the Muster stepper moves nothing, Cancel restores the opening role, Done moves exactly once.
+                    ReturnGear(leader, roster);
+                    setup.SetArchetype(leader, CombatArchetype.Crossbow, RoleMountTrigger.PlayerMusterStep);
+                    party.ItemRoster.AddToCounts(horse, 1);
+                    string leaderName = leader.Name.ToString();
+                    bool pinned;
+                    var first = new MusterWindowScenario.Opened();
+                    foreach (ScenarioStep step in MusterWindowScenario.OpenWindow(leader, first))
+                    {
+                        yield return step;
+                    }
+
+                    bool stepNoMove = false;
+                    if (first.Vm != null)
+                    {
+                        first.Vm.ExecuteNextArchetype();
+                        CombatArchetype stepped = setup.GetArchetype(leader, out pinned);
+                        stepNoMove = stepped == CombatArchetype.Cavalry && leader.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty;
+                        first.Vm.ExecuteCancel();
+                    }
+
+                    yield return ScenarioStep.Ticks(3);
+                    CombatArchetype afterCancel = setup.GetArchetype(leader, out pinned);
+                    bool cancelOk = first.Vm != null && stepNoMove && afterCancel == CombatArchetype.Crossbow && pinned
+                        && leader.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty;
+                    ctx.Check("rolehorse.muster.cancel", cancelOk,
+                        "stepper to Cavalry moves no horse; Cancel restores Crossbow (pinned) and the Horse slot stays empty",
+                        "window " + (first.Vm != null) + ", step no move " + stepNoMove + ", after cancel " + afterCancel + " pinned " + pinned);
+
+                    var second = new MusterWindowScenario.Opened();
+                    foreach (ScenarioStep step in MusterWindowScenario.OpenWindow(leader, second))
+                    {
+                        yield return step;
+                    }
+
+                    long doneOffset = CompanionFixture.LogLength();
+                    bool slotEmptyBeforeDone = false;
+                    if (second.Vm != null)
+                    {
+                        second.Vm.ExecuteNextArchetype();
+                        second.Vm.ExecuteNextArchetype();
+                        second.Vm.ExecutePreviousArchetype();
+                        slotEmptyBeforeDone = leader.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty;
+                        second.Vm.ExecuteDone();
+                    }
+
+                    yield return ScenarioStep.Ticks(3);
+                    string doneLog = CompanionFixture.ReadLogSince(doneOffset);
+                    int moves = doneLog == null ? -1 : doneLog.Split('\n').Count(l => l.Contains("equip Horse") && l.Contains(leaderName));
+                    ItemObject doneHorse = leader.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).Item;
+                    ctx.Check("rolehorse.muster.done", second.Vm != null && slotEmptyBeforeDone && doneHorse == horse && moves == 1 && CountOf(party.ItemRoster, horse) == 0,
+                        "three stepper clicks move nothing; Done puts " + HorseId + " on exactly once (one 'equip Horse' log line)",
+                        "window " + (second.Vm != null) + ", empty before Done " + slotEmptyBeforeDone + ", worn " + (doneHorse == null ? "empty" : doneHorse.StringId)
+                        + ", log lines " + moves + ", party roster " + CountOf(party.ItemRoster, horse));
                 }
 
                 // The player's own character with the player-gear switch off.

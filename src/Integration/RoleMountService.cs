@@ -318,6 +318,12 @@ namespace CompanionSuite.Integration
 
         private static bool MoveToSlot(Equipment equipment, ItemRoster roster, EquipmentIndex index, EquipmentElement element, List<string> put)
         {
+            // Never take from a quest row (the engine keys rows by item and modifier only): nothing moves.
+            if (HasQuestRow(roster, element))
+            {
+                return false;
+            }
+
             roster.AddToCounts(element, -1);
             try
             {
