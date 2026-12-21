@@ -37,6 +37,12 @@ namespace CompanionSuite.Integration
 
         private readonly HashSet<string> _loggedDecisions = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> _warned = new HashSet<string>(StringComparer.Ordinal);
+        // Last blocked reason per leader+troop: a blocked line is written only when this changes.
+        private readonly Dictionary<string, string> _blocked = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        [ThreadStatic]
+        private static bool _inUpgradeCheck;
+
         private MusterPlanner _planner;
         private ITroopTree _plannerTree;
 
@@ -97,6 +103,25 @@ namespace CompanionSuite.Integration
 
         public override bool IsTroopUpgradeable(PartyBase party, CharacterObject character)
         {
+            // Safety net: a re-entrant call (something below us asking the model chain again) gets the plain base answer.
+            if (_inUpgradeCheck)
+            {
+                return BaseModel.IsTroopUpgradeable(party, character);
+            }
+
+            _inUpgradeCheck = true;
+            try
+            {
+                return CheckUpgradeable(party, character);
+            }
+            finally
+            {
+                _inUpgradeCheck = false;
+            }
+        }
+
+        private bool CheckUpgradeable(PartyBase party, CharacterObject character)
+        {
             bool upgradeable = BaseModel.IsTroopUpgradeable(party, character);
             if (!upgradeable)
             {
@@ -115,6 +140,7 @@ namespace CompanionSuite.Integration
                 CharacterObject[] targets = character != null ? character.UpgradeTargets : null;
                 if (targets == null || targets.Length == 0 || PlannerFor(plan) == null || PlannerFor(plan).Tree.Get(character.StringId) == null)
                 {
+                    ClearBlocked(leader, character);
                     return true; // not a tree troop: nothing the plan can say about it
                 }
 
@@ -134,6 +160,7 @@ namespace CompanionSuite.Integration
 
                 if (targets.Length < 2)
                 {
+                    ClearBlocked(leader, character);
                     return true; // a single candidate is always taken by vanilla, whatever the filters say
                 }
 
@@ -143,6 +170,7 @@ namespace CompanionSuite.Integration
                     return false;
                 }
 
+                ClearBlocked(leader, character);
                 return true;
             }
             catch (Exception ex)
@@ -265,7 +293,7 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>How many units vanilla would upgrade to the target (0 = candidate dropped). Mirrors the AI filters; public so the rig can compare it with vanilla.</summary>
-        public static int FeasibleUnits(PartyBase party, CharacterObject character, CharacterObject target, int targetIndex)
+        public int FeasibleUnits(PartyBase party, CharacterObject character, CharacterObject target, int targetIndex)
         {
             TroopRosterElement element = default(TroopRosterElement);
             bool found = false;
@@ -289,7 +317,7 @@ namespace CompanionSuite.Integration
             MobileParty mobile = party.MobileParty;
             // Vanilla's fourth filter, same expression: bandit parties stay bandit, bandit troops need permission.
             bool allowed = (!party.Culture.IsBandit || target.Culture.IsBandit)
-                && (character.Occupation != Occupation.Bandit || Campaign.Current.Models.PartyTroopUpgradeModel.CanPartyUpgradeTroopToTarget(party, character, target));
+                && (character.Occupation != Occupation.Bandit || BaseAllowsUpgrade(party, character, target));
             var wageModel = Campaign.Current.Models.PartyWageModel;
             return UpgradeFeasibility.MaxUpgradable(
                 element.Number,
@@ -308,16 +336,52 @@ namespace CompanionSuite.Integration
                 allowed);
         }
 
+        /// <summary>
+        /// What <c>CanPartyUpgradeTroopToTarget</c> decides in vanilla, evaluated on BaseModel's members one by one.
+        /// Calling the model chain instead would re-enter this decorator (vanilla's version asks
+        /// <c>Models.PartyTroopUpgradeModel.IsTroopUpgradeable</c>, which asks <see cref="FeasibleUnits"/> again).
+        /// </summary>
+        private bool BaseAllowsUpgrade(PartyBase party, CharacterObject character, CharacterObject target)
+        {
+            PerkObject requiredPerk;
+            return BaseModel.DoesPartyHaveRequiredItemsForUpgrade(party, target)
+                && BaseModel.DoesPartyHaveRequiredPerksForUpgrade(party, character, target, out requiredPerk)
+                && BaseModel.IsTroopUpgradeable(party, character)
+                && IndexOf(character.UpgradeTargets, target.StringId) >= 0;
+        }
+
+        /// <summary>A blocked line is written when the reason for (leader, troop) differs from the last one written.</summary>
         private void LogBlocked(Hero leader, CharacterObject character, CharacterObject target, string reason)
         {
-            if (LogOnce("blocked", leader, character, target, reason, character.StringId, "blocked"))
+            string key = leader.StringId + "|" + character.StringId;
+            string last;
+            if (_blocked.TryGetValue(key, out last) && last == reason)
             {
-                SuiteLog.Count("muster", ProofOutcome.Skipped);
+                return;
+            }
+
+            if (_blocked.Count >= MaxRememberedLines)
+            {
+                _blocked.Clear();
+            }
+
+            _blocked[key] = reason;
+            SuiteLog.Decision("muster", leader.Name != null ? leader.Name.ToString() : leader.StringId,
+                "troop " + character.StringId, reason, character.StringId, "blocked");
+            SuiteLog.Count("muster", ProofOutcome.Skipped);
+        }
+
+        /// <summary>The troop is no longer blocked: forget the reason so a later block is written again.</summary>
+        private void ClearBlocked(Hero leader, CharacterObject character)
+        {
+            if (_blocked.Count > 0)
+            {
+                _blocked.Remove(leader.StringId + "|" + character.StringId);
             }
         }
 
         /// <summary>
-        /// One proof line per decision, party+troop and campaign day; a re-check the same day stays silent.
+        /// One proof line per redirect decision, party+troop and campaign day; a re-check the same day stays silent.
         /// Returns true when the line was written (the caller counts only then).
         /// </summary>
         private bool LogOnce(string kind, Hero leader, CharacterObject character, CharacterObject target, string decision, string before, string after)

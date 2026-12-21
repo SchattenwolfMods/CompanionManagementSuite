@@ -11,7 +11,6 @@ using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.CampaignBehaviors;
 using TaleWorlds.CampaignSystem.ComponentInterfaces;
-using TaleWorlds.CampaignSystem.GameComponents;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.ObjectSystem;
@@ -87,7 +86,7 @@ namespace CompanionManagementSuite.Scenarios
             {
                 source = TroopLines.Collect(service.Tree, culture)
                     .Where(n => n.UpgradeTargetIds.Count >= 2 && Branches(Troop(n.Id)) != null)
-                    .OrderBy(n => n.Tier).ThenBy(n => n.Id, StringComparer.Ordinal)
+                    .OrderBy(n => WageSpread(Troop(n.Id)) ? 0 : 1).ThenBy(n => n.Tier).ThenBy(n => n.Id, StringComparer.Ordinal)
                     .FirstOrDefault();
                 if (source != null)
                 {
@@ -97,7 +96,8 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             ctx.Check("setup.branching-troop", source != null, "a troop with two upgrade branches exists in the tree",
-                source != null ? source.Id + " (tier " + source.Tier + ") -> " + string.Join(", ", source.UpgradeTargetIds) : "none");
+                source != null ? source.Id + " (tier " + source.Tier + ") -> " + string.Join(", ", source.UpgradeTargetIds)
+                    + "; wage spread between branches " + WageSpread(Troop(source.Id)) : "none");
             if (source == null)
             {
                 yield break;
@@ -136,8 +136,15 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 // Everything below runs synchronously, so no vanilla daily tick can upgrade between setup and the calls.
-                // W1: plan the branch vanilla's own weights rate LOWEST (ties: the last), so vanilla alone would not pick it.
+                // Plan the branch vanilla's own weights rate LOWEST (ties: the last), so vanilla alone would not pick it.
                 PartyTroopUpgradeModel realBase = RealBase(planAware);
+                ctx.Check("setup.base-model-resolved", realBase != null, "the decorator's BaseModel is found by reflection",
+                    realBase != null ? realBase.GetType().FullName : "BaseModel property not found");
+                if (realBase == null)
+                {
+                    goto cleanupChecks;
+                }
+
                 float[] baseWeights = new float[branches.Length];
                 int plannedIdx = branches.Length - 1;
                 for (int i = 0; i < branches.Length; i++)
@@ -172,6 +179,8 @@ namespace CompanionManagementSuite.Scenarios
                     goto cleanupChecks;
                 }
 
+                // The first chance query of the day writes the redirect line, so the offset is taken before these probes.
+                long logOffset = CompanionFixture.LogLength();
                 float plannedChance = planAware.GetUpgradeChanceForTroopUpgrade(party.Party, sourceTroop, plannedIdx);
                 var otherChances = new List<string>();
                 bool othersZero = true;
@@ -207,7 +216,6 @@ namespace CompanionManagementSuite.Scenarios
                 int sourceBefore = party.MemberRoster.GetTroopCount(sourceTroop);
                 int plannedBefore = party.MemberRoster.GetTroopCount(plannedTroop);
                 int othersBefore = OtherBranchUnits(party, branches, plannedIdx);
-                long logOffset = CompanionFixture.LogLength();
 
                 for (int i = 0; i < 3; i++)
                 {
@@ -250,48 +258,60 @@ namespace CompanionManagementSuite.Scenarios
                 ProbeBlockPath(ctx, "gold", party, sourceTroop, branches, plannedIdx, planAware, possibleTargets, upgrader);
                 GiveGoldAction.ApplyBetweenCharacters(null, leader, GoldGrant, true);
 
-                // --- phase w: a wage limit that fits one branch but not the other ---
+                // --- phase w: a wage limit that drops the planned branch while a cheaper sibling survives ---
+                // The plan moves to the branch with the largest wage delta; the limit leaves room for less than one unit of it
+                // but for at least one unit of a cheaper sibling. This is the state the gate exists for: without it vanilla
+                // would draw the surviving, unplanned sibling by default.
                 party.MemberRoster.AddToCounts(sourceTroop, UnitCount, false, 0, UnitCount * XpPerUnit);
                 PartyWageModel wages = Campaign.Current.Models.PartyWageModel;
                 int total = party.TotalWage;
                 int wageSource = wages.GetCharacterWage(sourceTroop);
                 int[] delta = branches.Select(b => wages.GetCharacterWage(b) - wageSource).ToArray();
                 bool higher = branches.All(b => b.Tier > sourceTroop.Tier);
-                bool siblingCheaper = false;
-                bool siblingDearer = false;
-                int dearest = -1;
-                for (int i = 0; i < branches.Length; i++)
+                int dearest = 0;
+                for (int i = 1; i < branches.Length; i++)
                 {
-                    if (i == plannedIdx)
+                    if (delta[i] > delta[dearest])
                     {
-                        continue;
-                    }
-
-                    siblingCheaper |= delta[i] > 0 && delta[i] < delta[plannedIdx];
-                    if (delta[plannedIdx] > 0 && delta[i] > delta[plannedIdx] && (dearest < 0 || delta[i] > delta[dearest]))
-                    {
-                        siblingDearer = true;
                         dearest = i;
                     }
                 }
 
+                int cheapest = -1;
+                for (int i = 0; i < branches.Length; i++)
+                {
+                    if (i != dearest && delta[i] > 0 && delta[i] < delta[dearest] && (cheapest < 0 || delta[i] < delta[cheapest]))
+                    {
+                        cheapest = i;
+                    }
+                }
+
+                int constructedStates = 0;
                 ctx.Log("wage phase: total " + total + ", wage " + wageSource + ", delta per branch "
                     + string.Join(", ", branches.Select((b, i) => b.StringId + "=" + delta[i])) + ", all higher tier " + higher);
-                if (higher && siblingCheaper)
+                if (higher && cheapest >= 0)
                 {
-                    // Limit leaves room for less than one unit of the planned branch but for at least one of the cheaper sibling.
-                    party.SetWagePaymentLimit(total + delta[plannedIdx] - 1);
-                    ProbeBlockPath(ctx, "wage-planned-dropped", party, sourceTroop, branches, plannedIdx, planAware, possibleTargets, upgrader);
+                    service.SetPlan(leader, new MusterPlan(cultureId, new Dictionary<string, int> { { branches[dearest].StringId, 30 } }));
+                    party.SetWagePaymentLimit(total + delta[dearest] - 1);
+                    if (ProbeBlockPath(ctx, "wage-planned-dropped", party, sourceTroop, branches, dearest, planAware, possibleTargets, upgrader))
+                    {
+                        constructedStates++;
+                    }
+
+                    // The other way round: plan the cheaper branch under the same limit; it survives, so the troop stays upgradeable.
+                    service.SetPlan(leader, new MusterPlan(cultureId, new Dictionary<string, int> { { branches[cheapest].StringId, 30 } }));
+                    ProbeBlockPath(ctx, "wage-planned-survives", party, sourceTroop, branches, cheapest, planAware, possibleTargets, upgrader);
+                    bool stillUpgradeable = model.IsTroopUpgradeable(party.Party, sourceTroop);
+                    ctx.Check("wage-planned-survives.upgradeable", stillUpgradeable,
+                        "planned branch fits the wage limit: IsTroopUpgradeable true", "upgradeable " + stillUpgradeable);
+                    ctx.Check("wage.block-state-constructed", constructedStates >= 1,
+                        "the state 'planned branch dropped, a sibling survives' was reached at least once",
+                        constructedStates + " time(s)");
+                    service.SetPlan(leader, plan);
                 }
                 else
                 {
-                    ctx.Log("wage phase: no unplanned branch is cheaper than the planned one, so the 'planned dropped, sibling survives' state cannot be built from this troop's wages");
-                }
-
-                if (higher && siblingDearer)
-                {
-                    party.SetWagePaymentLimit(total + delta[dearest] - 1);
-                    ProbeBlockPath(ctx, "wage-sibling-dropped", party, sourceTroop, branches, plannedIdx, planAware, possibleTargets, upgrader);
+                    ctx.Log("wage phase: " + source.Id + " has no branch pair with 0 < delta < the dearest delta; the block state could not be built (logged, not asserted)");
                 }
 
                 party.SetWagePaymentLimit(Campaign.Current.Models.PartyWageModel.MaxWagePaymentLimit);
@@ -342,8 +362,9 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("cleanup.companion-removed", gone, "the hired companion left the clan and has no profile", gone ? "ok" : "still present");
             bool partyGone = party == null || !party.IsActive;
             ctx.Check("cleanup.party-gone", partyGone, "the second party is destroyed", partyGone ? "ok" : "still active");
+            // The raw store, not MusterService: that one needs an eligible leader, which a removed hero never is.
             MusterPlan leftover;
-            bool planGone = !service.TryGetStoredPlan(leader, out leftover) || leftover == null;
+            bool planGone = !allowance.TryGetPlan(leader, out leftover) || leftover == null;
             ctx.Check("cleanup.plan-removed", planGone, "no plan stored for the removed leader", planGone ? "ok" : "still stored");
         }
 
@@ -353,7 +374,7 @@ namespace CompanionManagementSuite.Scenarios
         /// be in vanilla's list (else an unplanned sibling would win by default); when the planned branch is dropped
         /// while a sibling survives, it must call the troop not upgradeable.
         /// </summary>
-        private static void ProbeBlockPath(
+        private static bool ProbeBlockPath(
             IScenarioContext ctx,
             string label,
             MobileParty party,
@@ -377,7 +398,7 @@ namespace CompanionManagementSuite.Scenarios
             var states = new List<string>();
             for (int i = 0; i < branches.Length; i++)
             {
-                int feasible = PlanAwareTroopUpgradeModel.FeasibleUnits(party.Party, source, branches[i], i);
+                int feasible = model.FeasibleUnits(party.Party, source, branches[i], i);
                 bool inVanilla = present.Contains(branches[i].StringId);
                 states.Add(branches[i].StringId + ": vanilla " + (inVanilla ? "keeps" : "drops") + ", mirror " + feasible);
                 if (inVanilla != (feasible > 0))
@@ -407,9 +428,11 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Log(label + ": state 'planned dropped, sibling survives' not reached (planned in list " + plannedPresent
                     + ", sibling in list " + siblingPresent + ")");
             }
+
+            return constructed;
         }
 
-        /// <summary>The model this decorator wraps (vanilla's or NavalDLC's), read from its protected BaseModel; falls back to vanilla's default model.</summary>
+        /// <summary>The model this decorator wraps (vanilla's or NavalDLC's), read from its protected BaseModel; null when the property is not found.</summary>
         private static PartyTroopUpgradeModel RealBase(PlanAwareTroopUpgradeModel model)
         {
             for (Type t = model.GetType(); t != null; t = t.BaseType)
@@ -422,7 +445,25 @@ namespace CompanionManagementSuite.Scenarios
                 }
             }
 
-            return new DefaultPartyTroopUpgradeModel();
+            return null;
+        }
+
+        /// <summary>
+        /// True when the troop's branches differ in wage so that one is dearer than a cheaper (still positive) sibling,
+        /// all of a higher tier: the precondition for a wage limit that drops one branch and keeps another.
+        /// </summary>
+        private static bool WageSpread(CharacterObject troop)
+        {
+            CharacterObject[] branches = Branches(troop);
+            if (branches == null || branches.Any(b => b.Tier <= troop.Tier))
+            {
+                return false;
+            }
+
+            PartyWageModel wages = Campaign.Current.Models.PartyWageModel;
+            int[] delta = branches.Select(b => wages.GetCharacterWage(b) - wages.GetCharacterWage(troop)).ToArray();
+            int max = delta.Max();
+            return delta.Any(d => d > 0 && d < max);
         }
 
         private static int OtherBranchUnits(MobileParty party, CharacterObject[] branches, int plannedIdx)

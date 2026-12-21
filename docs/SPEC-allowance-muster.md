@@ -198,7 +198,7 @@ muster plan. Every hook passes through unchanged for the main party, `Hero.MainH
   - Main party: `IsTroopUpgradeable`/`CanPartyUpgradeTroopToTarget` are also used by the player's party screen, so they
     pass through for `PartyBase.MainParty`.
   - Known limits: vanilla moves all ready units of a troop into the chosen branch at once, so a deficit can be overshot
-    (the extra units are still the planned branch). The proof log writes one line per decision per party+troop per day.
+    (the extra units are still the planned branch). The proof log writes one redirect line per party+troop per day (they match real upgrades) and one blocked line per party+troop only when the blocking reason changes (the entry is forgotten once the troop is no longer blocked).
 - **Recruit control (D8, `PlanAwareVolunteerModel`).** `MaximumIndexHeroCanRecruitFromHero` returns -1 when the buyer is
   the leader of a plan-managed party, so vanilla `RecruitVolunteersFromNotable` takes nobody; the player's recruitment
   screen (buyer `Hero.MainHero`) is unaffected. Tavern mercenaries are not gated by this model; steering them needs a
