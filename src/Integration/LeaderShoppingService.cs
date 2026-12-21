@@ -772,6 +772,7 @@ namespace CompanionSuite.Integration
             // 1. Buy every market unit of the step into the leader's party roster; both-or-neither for weapon + ammo.
             var bought = new List<EquipmentElement>();
             var paidFor = new List<int>();
+            var paidByIndex = new int[acquired.Count]; // gold paid per acquired item (0 for loot), for the per-slot proof line
             for (int i = 0; i < acquired.Count; i++)
             {
                 if (purchase.Acquired[i].Source != OfferSource.TownMarket)
@@ -798,6 +799,7 @@ namespace CompanionSuite.Integration
 
                 bought.Add(acquired[i]);
                 paidFor.Add(paid);
+                paidByIndex[i] = paid;
                 inFlight.Add(acquired[i]);
             }
 
@@ -826,15 +828,17 @@ namespace CompanionSuite.Integration
                 }
 
                 inFlight.Remove(acquired[i]);
+                // One proof line per filled slot in every mode: hero, slot, item, source and the gold paid (loot: 0).
+                bool fromMarket = purchase.Acquired[i].Source == OfferSource.TownMarket;
+                string modeLabel = mode == ShopMode.MainParty ? "main party, " : mode == ShopMode.Governor ? "governor, " : "party leader, ";
+                SuiteLog.Decision("equip", leader.Name.ToString(),
+                    modeLabel + (fromMarket ? "bought" : "loot") + " in " + settlement.Name + " (" + purchase.Step + "), paid " + paidByIndex[i] + " gold",
+                    "swap " + ItemViewMapper.SlotName(targets[i]),
+                    displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced),
+                    MarketGateway.Describe(acquired[i]));
                 if (MarketGateway.TradesDirectly(leader))
                 {
-                    // One equip decision per change (governor and main-party path); leaders keep their own shopping decisions.
-                    SuiteLog.Decision("equip", leader.Name.ToString(),
-                        (mode == ShopMode.MainParty ? "main party, " : "governor, ") + (purchase.Acquired[i].Source == OfferSource.TownMarket ? "bought" : "loot")
-                            + " in " + settlement.Name + " (" + purchase.Step + ")",
-                        "swap " + ItemViewMapper.SlotName(targets[i]),
-                        displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced),
-                        MarketGateway.Describe(acquired[i]));
+                    // Party leaders are counted by their per-visit "shopping" decision instead.
                     SuiteLog.Count("equip", ProofOutcome.Changed);
                 }
 

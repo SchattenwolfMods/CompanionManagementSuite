@@ -96,14 +96,7 @@ namespace CompanionSuite.Integration
                 displaced = current;
             }
 
-            // A change of a directly trading hero (governor, main-party companion) is logged by the shopping service
-            // as an "equip" decision with its trigger.
-            if (!MarketGateway.TradesDirectly(leader))
-            {
-                SuiteLog.Decision("shopping", leader.Name.ToString(), "slot " + ItemViewMapper.SlotName(index), "equip bought/looted item",
-                    MarketGateway.Describe(current), MarketGateway.Describe(element));
-            }
-
+            // The per-slot proof line (with source and price) is written by the shopping service.
             return true;
         }
 
