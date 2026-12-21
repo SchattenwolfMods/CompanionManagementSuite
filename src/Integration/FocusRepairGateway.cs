@@ -19,14 +19,32 @@ namespace CompanionSuite.Integration
     /// </summary>
     public static class FocusRepairGateway
     {
+        /// <summary>What one <see cref="Run"/> did; the same numbers as the summary line.</summary>
+        public sealed class RepairResult
+        {
+            public int Checked { get; internal set; }
+
+            public int Repaired { get; internal set; }
+
+            public int Skipped { get; internal set; }
+
+            public int FocusRefunded { get; internal set; }
+
+            public int AttributeRefunded { get; internal set; }
+
+            /// <summary>Why the whole repair was skipped, or null when it ran.</summary>
+            public string GlobalSkipReason { get; internal set; }
+        }
+
         private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
-        /// <summary>Runs the repair once; writes one summary line, plus one line per orphan or skip.</summary>
-        public static void Run()
+        /// <summary>Runs the repair once; always writes one summary line, plus one line per orphan or skip.</summary>
+        public static RepairResult Run()
         {
-            if (!TryResolveFields(out FieldInfo focusField, out FieldInfo attributeField))
+            string fieldReason;
+            if (!TryResolveFields(out FieldInfo focusField, out FieldInfo attributeField, out fieldReason))
             {
-                return;
+                return SkipAll(fieldReason);
             }
 
             // Own skill ids and the attributes they map to, from the live game objects.
@@ -43,8 +61,7 @@ namespace CompanionSuite.Integration
                 // Game guard: a mod that replaced a vanilla skill object means we cannot judge keys safely.
                 if (!ReferenceEquals(MBObjectManager.Instance.GetObject<SkillObject>(skill.StringId), skill))
                 {
-                    SuiteLog.Warn("focus repair: skipped - skill '" + skill.StringId + "' is not the vanilla object");
-                    return;
+                    return SkipAll("skill '" + skill.StringId + "' is not the vanilla object");
                 }
 
                 skillIds.Add(skill.StringId);
@@ -57,33 +74,52 @@ namespace CompanionSuite.Integration
                 }
             }
 
-            int checkedHeroes = 0;
-            int repairedHeroes = 0;
-            int focusRefunded = 0;
-            int attributeRefunded = 0;
+            var result = new RepairResult();
             foreach (Hero hero in PlayerClanHeroes())
             {
-                checkedHeroes++;
-                string name = hero.Name.ToString();
+                result.Checked++;
+                string name = hero.StringId;
                 try
                 {
+                    name = hero.Name.ToString();
                     int focus;
                     int attributes;
-                    if (RepairHero(hero, name, focusField, attributeField, skillIds, attributeIds, out focus, out attributes))
+                    bool skipped;
+                    if (RepairHero(hero, name, focusField, attributeField, skillIds, attributeIds, out focus, out attributes, out skipped))
                     {
-                        repairedHeroes++;
-                        focusRefunded += focus;
-                        attributeRefunded += attributes;
+                        result.Repaired++;
+                        result.FocusRefunded += focus;
+                        result.AttributeRefunded += attributes;
+                    }
+                    else if (skipped)
+                    {
+                        result.Skipped++;
                     }
                 }
                 catch (Exception ex)
                 {
+                    result.Skipped++;
                     SuiteLog.Warn("focus repair: " + name + " skipped - " + ex.GetType().Name + ": " + ex.Message);
                 }
             }
 
-            SuiteLog.Notice("focus repair: " + checkedHeroes + " heroes checked, " + repairedHeroes + " repaired, "
-                + focusRefunded + " focus + " + attributeRefunded + " attribute points refunded");
+            SuiteLog.Notice(Summary(result));
+            return result;
+        }
+
+        private static RepairResult SkipAll(string reason)
+        {
+            var result = new RepairResult { GlobalSkipReason = reason };
+            SuiteLog.Warn("focus repair: skipped - " + reason);
+            SuiteLog.Notice(Summary(result));
+            return result;
+        }
+
+        private static string Summary(RepairResult r)
+        {
+            return "focus repair: " + r.Checked + " heroes checked, " + r.Repaired + " repaired, " + r.Skipped + " skipped, "
+                + r.FocusRefunded + " focus + " + r.AttributeRefunded + " attribute points refunded"
+                + (r.GlobalSkipReason != null ? " (skipped - " + r.GlobalSkipReason + ")" : string.Empty);
         }
 
         private static bool RepairHero(
@@ -94,10 +130,12 @@ namespace CompanionSuite.Integration
             ISet<string> skillIds,
             ISet<string> attributeIds,
             out int focusRefund,
-            out int attributeRefund)
+            out int attributeRefund,
+            out bool skipped)
         {
             focusRefund = 0;
             attributeRefund = 0;
+            skipped = true;
 
             HeroDeveloper developer = hero.HeroDeveloper;
             Dictionary<SkillObject, int> focusDict = DictionaryOf<SkillObject>(developer != null ? focusField.GetValue(developer) : null);
@@ -123,42 +161,62 @@ namespace CompanionSuite.Integration
 
             if (focusPlan.Orphans.Count == 0 && attributePlan.Orphans.Count == 0)
             {
+                skipped = false;
                 return false;
             }
 
+            // Refund only what Remove actually took out of the dictionary.
+            bool removeFailed = false;
             foreach (OrphanEntry<SkillObject> orphan in focusPlan.Orphans)
             {
-                focusDict.Remove(orphan.Key);
-                SuiteLog.Notice("focus repair: " + name + " " + orphan.Id + " +" + orphan.Value + " refunded (orphan key)");
+                if (focusDict.Remove(orphan.Key))
+                {
+                    focusRefund += orphan.Value;
+                    SuiteLog.Notice("focus repair: " + name + " " + orphan.Id + " +" + orphan.Value + " refunded (orphan key)");
+                }
+                else
+                {
+                    removeFailed = true;
+                    SuiteLog.Warn("focus repair: " + name + " " + orphan.Id + " orphan key not removed, not refunded");
+                }
             }
 
             foreach (OrphanEntry<CharacterAttribute> orphan in attributePlan.Orphans)
             {
-                attributeDict.Remove(orphan.Key);
-                SuiteLog.Notice("attribute repair: " + name + " " + orphan.Id + " +" + orphan.Value + " refunded (orphan key)");
+                if (attributeDict.Remove(orphan.Key))
+                {
+                    attributeRefund += orphan.Value;
+                    SuiteLog.Notice("attribute repair: " + name + " " + orphan.Id + " +" + orphan.Value + " refunded (orphan key)");
+                }
+                else
+                {
+                    removeFailed = true;
+                    SuiteLog.Warn("attribute repair: " + name + " " + orphan.Id + " orphan key not removed, not refunded");
+                }
             }
 
-            developer.UnspentFocusPoints += focusPlan.Refund;
-            developer.UnspentAttributePoints += attributePlan.Refund;
-            focusRefund = focusPlan.Refund;
-            attributeRefund = attributePlan.Refund;
-            return true;
+            developer.UnspentFocusPoints += focusRefund;
+            developer.UnspentAttributePoints += attributeRefund;
+            bool repaired = focusRefund > 0 || attributeRefund > 0;
+            skipped = removeFailed && !repaired;
+            return repaired;
         }
 
         /// <summary>Resolves the two private fields once; a missing or differently typed one skips the whole repair.</summary>
-        private static bool TryResolveFields(out FieldInfo focusField, out FieldInfo attributeField)
+        private static bool TryResolveFields(out FieldInfo focusField, out FieldInfo attributeField, out string reason)
         {
+            reason = null;
             focusField = typeof(HeroDeveloper).GetField("_newFocuses", Instance);
             attributeField = typeof(Hero).GetField("_characterAttributes", Instance);
             if (focusField == null || FindDictionaryField(focusField.FieldType, typeof(SkillObject)) == null)
             {
-                SuiteLog.Warn("focus repair: skipped - HeroDeveloper._newFocuses not found or not a property owner of skills");
+                reason = "HeroDeveloper._newFocuses not found or not a property owner of skills";
                 return false;
             }
 
             if (attributeField == null || FindDictionaryField(attributeField.FieldType, typeof(CharacterAttribute)) == null)
             {
-                SuiteLog.Warn("focus repair: skipped - Hero._characterAttributes not found or not a property owner of attributes");
+                reason = "Hero._characterAttributes not found or not a property owner of attributes";
                 return false;
             }
 

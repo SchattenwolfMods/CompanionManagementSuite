@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Text;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.CampaignSystem.ComponentInterfaces;
 using TaleWorlds.Core;
 using TestRig.Harness.Logic;
@@ -20,6 +23,11 @@ namespace CompanionManagementSuite.Scenarios
     public sealed class HealthScenario : IScenario
     {
         private const string ErrorMarker = "ERROR ";
+
+        // focus repair: H heroes checked, R repaired, S skipped, F focus + A attribute points refunded[ (skipped - reason)]
+        private static readonly Regex SummaryPattern = new Regex(
+            @"focus repair: (\d+) heroes checked, (\d+) repaired, (\d+) skipped, (\d+) focus \+ (\d+) attribute points refunded( \(skipped - .*\))?",
+            RegexOptions.CultureInvariant);
 
         // State from the first (pre-soak) call, kept for the second one on the same instance.
         private bool _baselineTaken;
@@ -104,6 +112,7 @@ namespace CompanionManagementSuite.Scenarios
             CheckSessionStart(ctx);
             CheckSkillReadLine(ctx);
             CheckFocusRepairLine(ctx);
+            CheckRepairRoundtrip(ctx);
         }
 
         /// <summary>
@@ -204,12 +213,90 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             int from = whole.LastIndexOf("=== Game initialization finished ===", StringComparison.Ordinal);
-            string[] lines = (from >= 0 ? whole.Substring(from) : whole).Split('\n')
-                .Where(l => l.Contains("focus repair: ") && l.Contains(" heroes checked, ")).ToArray();
-            bool clean = lines.Length == 1 && lines[0].Contains(" 0 focus + 0 attribute points refunded");
+            string[] since = (from >= 0 ? whole.Substring(from) : whole).Split('\n')
+                .Where(l => l.Contains("focus repair: ")).ToArray();
+            string[] lines = since.Where(l => l.Contains(" heroes checked, ")).ToArray();
+            // Per-hero and global skip lines read "focus repair: <who> skipped - ..."; the summary line has no " skipped - " before its "(".
+            string[] skipLines = since.Where(l => l.Contains(" skipped - ") && !l.Contains(" heroes checked, ")).ToArray();
+
+            Match m = lines.Length == 1 ? SummaryPattern.Match(lines[0]) : null;
+            bool parsed = m != null && m.Success;
+            int checkedHeroes = parsed ? int.Parse(m.Groups[1].Value) : -1;
+            int skipped = parsed ? int.Parse(m.Groups[3].Value) : -1;
+            int focus = parsed ? int.Parse(m.Groups[4].Value) : -1;
+            int attributes = parsed ? int.Parse(m.Groups[5].Value) : -1;
+            bool globalSkip = parsed && m.Groups[6].Success;
+
+            bool clean = parsed && !globalSkip && skipLines.Length == 0 && checkedHeroes > 0 && skipped == 0 && focus == 0 && attributes == 0;
+            string detail = lines.Length != 1 ? lines.Length + " line(s)"
+                : !parsed ? "unparsable: " + lines[0].Trim()
+                : clean ? "1 line, " + checkedHeroes + " checked, 0 skipped, 0 refunded"
+                : lines[0].Trim() + (skipLines.Length > 0 ? " | skip line: " + skipLines[0].Trim() : string.Empty);
             ctx.Check("skills.repair-line", clean,
-                "exactly 1 'focus repair:' summary line since the load, refunding 0 points (a fresh campaign has nothing to repair)",
-                lines.Length == 1 ? (clean ? "1 line, 0 refunded" : lines[0].Trim()) : lines.Length + " line(s)");
+                "exactly 1 'focus repair:' summary line since the load: heroes checked > 0, 0 skipped (no skip line), 0 points refunded (a fresh campaign has nothing to repair)",
+                detail);
+        }
+
+        /// <summary>
+        /// T-0692 W2: the repair works end to end on the live engine objects. An unregistered SkillObject with the
+        /// id of a registered skill (as left behind by an earlier game) is put into a companion's focus dictionary;
+        /// the repair must remove it, refund its points as unspent focus and leave the live focus alone.
+        /// </summary>
+        private static void CheckRepairRoundtrip(IScenarioContext ctx)
+        {
+            Hero hero = Clan.PlayerClan == null ? null : Clan.PlayerClan.Companions
+                .FirstOrDefault(h => h != null && h != Hero.MainHero && h.IsAlive && !h.IsChild && h.HeroDeveloper != null);
+            if (hero == null)
+            {
+                ctx.Check("skills.repair-roundtrip.refund", false, "a player-clan companion (alive, adult) exists for the round trip", "none");
+                return;
+            }
+
+            const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            HeroDeveloper developer = hero.HeroDeveloper;
+            Dictionary<SkillObject, int> dict;
+            try
+            {
+                object owner = typeof(HeroDeveloper).GetField("_newFocuses", any).GetValue(developer);
+                FieldInfo field = null;
+                for (Type t = owner.GetType(); t != null && field == null; t = t.BaseType)
+                {
+                    FieldInfo candidate = t.GetField("_attributes", any | BindingFlags.DeclaredOnly);
+                    if (candidate != null && candidate.FieldType == typeof(Dictionary<SkillObject, int>))
+                    {
+                        field = candidate;
+                    }
+                }
+
+                dict = (Dictionary<SkillObject, int>)field.GetValue(owner);
+            }
+            catch (Exception ex)
+            {
+                ctx.Check("skills.repair-roundtrip.refund", false, "focus dictionary of the companion is reachable by reflection", ex.GetType().Name + ": " + ex.Message);
+                return;
+            }
+
+            // new SkillObject(id) only stores the StringId (MBObjectBase(string)); nothing registers it.
+            var orphan = new SkillObject("Riding");
+            bool unregistered = !ReferenceEquals(Game.Current.ObjectManager.GetObject<SkillObject>("Riding"), orphan);
+            int unspentBefore = developer.UnspentFocusPoints;
+            int liveBefore = developer.GetFocus(DefaultSkills.Riding);
+            dict[orphan] = 2;
+
+            FocusRepairGateway.RepairResult first = FocusRepairGateway.Run();
+            ctx.Check("skills.repair-roundtrip.refund", unregistered && first.GlobalSkipReason == null && first.FocusRefunded == 2 && first.Repaired == 1,
+                "repair of one orphan key (value 2): 1 hero repaired, 2 focus points refunded",
+                "unregistered " + unregistered + ", repaired " + first.Repaired + ", skipped " + first.Skipped + ", focus " + first.FocusRefunded
+                + (first.GlobalSkipReason != null ? ", global skip: " + first.GlobalSkipReason : string.Empty));
+            ctx.Check("skills.repair-roundtrip.key-removed", !dict.ContainsKey(orphan), "the orphan key is gone from the dictionary", dict.ContainsKey(orphan) ? "still there" : "removed");
+            ctx.Check("skills.repair-roundtrip.unspent", developer.UnspentFocusPoints == unspentBefore + 2,
+                "UnspentFocusPoints rose by 2", unspentBefore + " -> " + developer.UnspentFocusPoints);
+            ctx.Check("skills.repair-roundtrip.live-focus", developer.GetFocus(DefaultSkills.Riding) == liveBefore,
+                "the live focus of Riding is unchanged", liveBefore + " -> " + developer.GetFocus(DefaultSkills.Riding));
+
+            FocusRepairGateway.RepairResult second = FocusRepairGateway.Run();
+            ctx.Check("skills.repair-roundtrip.idempotent", second.FocusRefunded == 0 && second.Repaired == 0,
+                "a second run refunds nothing", "repaired " + second.Repaired + ", focus " + second.FocusRefunded);
         }
 
         /// <summary>

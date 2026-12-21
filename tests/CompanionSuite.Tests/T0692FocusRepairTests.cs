@@ -136,5 +136,36 @@ namespace CompanionSuite.Tests
             Assert.Equal(2, plan.Orphans.Count);
             Assert.Equal(5, plan.Refund);
         }
+
+        [Fact]
+        public void NullKey_Skips_NeverRefunds()
+        {
+            var entries = new List<KeyValuePair<Key, int>>
+            {
+                new KeyValuePair<Key, int>(null, 4),
+                new KeyValuePair<Key, int>(new Key("Riding"), 2),
+            };
+
+            OrphanKeyPlan<Key> plan = OrphanKeyRepair.Plan(entries, k => k.Id, id => null, Own);
+
+            Assert.True(plan.Skipped);
+            Assert.Equal("null key", plan.SkipReason);
+            Assert.Equal(0, plan.Refund);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData(null)]
+        public void EmptyStringId_Skips_NeverRefunds(string id)
+        {
+            var live = new Key("Riding");
+            var dict = new Dictionary<Key, int> { { live, 3 }, { new Key(id), 2 } };
+
+            OrphanKeyPlan<Key> plan = Plan(dict, live);
+
+            Assert.True(plan.Skipped);
+            Assert.Empty(plan.Orphans);
+            Assert.Equal(0, plan.Refund);
+        }
     }
 }
