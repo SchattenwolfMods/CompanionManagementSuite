@@ -22,8 +22,7 @@ namespace CompanionSuite.Equip
                 return result;
             }
 
-            bool isMounted = archetype == CombatArchetype.Cavalry || archetype == CombatArchetype.HorseArcher
-                || archetype == CombatArchetype.MountedSkirmisher;
+            bool isMounted = CombatRoles.IsMountedRole(archetype);
 
             var usable = candidates.Where(item => IsUsable(item, hero)).ToList();
 

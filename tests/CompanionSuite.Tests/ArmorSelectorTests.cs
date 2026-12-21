@@ -112,6 +112,36 @@ namespace CompanionSuite.Tests
             Assert.False(result.ContainsKey(EquipSlot.MountHarness));
         }
 
+        [Theory]
+        [InlineData(CombatArchetype.Infantry)]
+        [InlineData(CombatArchetype.Bow)]
+        [InlineData(CombatArchetype.Crossbow)]
+        [InlineData(CombatArchetype.Skirmisher)]
+        public void EveryFootRole_NeverSelectsMountOrHarness_EvenWithHorseInInventory(CombatArchetype archetype)
+        {
+            var mount = new ItemView("horse", ItemCategory.Mount, 20f, 3, null, 0);
+            var harness = new ItemView("barding", ItemCategory.MountHarness, 20f, 3, null, 0);
+            var body = new ItemView("body", ItemCategory.BodyArmor, 10f, 1, null, 0);
+
+            var result = _selector.SelectArmor(archetype, new List<ItemView> { mount, harness, body }, new FakeHeroStats());
+
+            Assert.False(result.ContainsKey(EquipSlot.Mount));
+            Assert.False(result.ContainsKey(EquipSlot.MountHarness));
+            Assert.Equal(body, result[EquipSlot.Body]);
+        }
+
+        [Fact]
+        public void MountedSkirmisher_GetsMountAndHarness()
+        {
+            var mount = new ItemView("horse", ItemCategory.Mount, 20f, 3, null, 0);
+            var harness = new ItemView("barding", ItemCategory.MountHarness, 20f, 3, null, 0);
+
+            var result = _selector.SelectArmor(CombatArchetype.MountedSkirmisher, new List<ItemView> { mount, harness }, new FakeHeroStats());
+
+            Assert.Equal(mount, result[EquipSlot.Mount]);
+            Assert.Equal(harness, result[EquipSlot.MountHarness]);
+        }
+
         [Fact]
         public void UndefinedArchetype_IsTreatedAsFoot()
         {

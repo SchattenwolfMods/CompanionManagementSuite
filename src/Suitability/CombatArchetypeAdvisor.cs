@@ -86,8 +86,7 @@ namespace CompanionSuite.Suitability
             }
 
             // Same for mounted versus on foot: the Riding rule gets the margin on both edges.
-            bool currentlyMounted = current == CombatArchetype.Cavalry || current == CombatArchetype.HorseArcher
-                || current == CombatArchetype.MountedSkirmisher;
+            bool currentlyMounted = CombatRoles.IsMountedRole(current);
             mounted = currentlyMounted
                 ? riding >= MinimumRidingForMounted - SwitchMargin && riding > athletics - SwitchMargin
                 : riding >= MinimumRidingForMounted + SwitchMargin && riding > athletics + SwitchMargin;

@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using CompanionSuite.Core;
+using CompanionSuite.Equip;
+using Xunit;
+
+namespace CompanionSuite.Tests
+{
+    public class RoleMountRuleTests
+    {
+        private static RoleMountWornFacts Worn(bool quest = false, bool locked = false)
+        {
+            return new RoleMountWornFacts { Present = true, QuestItem = quest, Locked = locked };
+        }
+
+        private static RoleMountCandidate Horse(string id, float value, bool usable = true, bool locked = false, bool quest = false)
+        {
+            return new RoleMountCandidate(new ItemView(id, ItemCategory.Mount, value, 2, null, 0), usable, locked, quest);
+        }
+
+        private static RoleMountCandidate Harness(string id, float value, bool usable = true, bool locked = false)
+        {
+            return new RoleMountCandidate(new ItemView(id, ItemCategory.MountHarness, value, 2, null, 0), usable, locked, false);
+        }
+
+        private static RoleMountFacts Facts(CombatArchetype role, params RoleMountCandidate[] candidates)
+        {
+            return new RoleMountFacts
+            {
+                OldRole = CombatArchetype.Cavalry,
+                NewRole = role,
+                Trigger = RoleMountTrigger.PlayerDetail,
+                McmOn = true,
+                PartyKind = AwayPartyKind.Main,
+                Candidates = candidates,
+            };
+        }
+
+        public static IEnumerable<object[]> FootRoles()
+        {
+            yield return new object[] { CombatArchetype.Infantry };
+            yield return new object[] { CombatArchetype.Bow };
+            yield return new object[] { CombatArchetype.Crossbow };
+            yield return new object[] { CombatArchetype.Skirmisher };
+        }
+
+        public static IEnumerable<object[]> MountedRoles()
+        {
+            yield return new object[] { CombatArchetype.Cavalry };
+            yield return new object[] { CombatArchetype.HorseArcher };
+            yield return new object[] { CombatArchetype.MountedSkirmisher };
+        }
+
+        [Theory]
+        [MemberData(nameof(FootRoles))]
+        public void FootRole_WithHorseAndHarness_RemovesBoth(CombatArchetype role)
+        {
+            RoleMountFacts facts = Facts(role);
+            facts.Horse = Worn();
+            facts.Harness = Worn();
+
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal(RoleMountAction.Remove, d.Action);
+            Assert.True(d.RemoveHarness);
+            Assert.True(d.RemoveHorse);
+            Assert.Equal(RoleMountRoster.Main, d.Roster);
+            Assert.Equal("unequip HorseHarness, Horse", RoleMountText.DecisionText(d));
+        }
+
+        [Fact]
+        public void FootRole_HorseOnly_RemovesHorseOnly()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Horse = Worn();
+
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal(RoleMountAction.Remove, d.Action);
+            Assert.False(d.RemoveHarness);
+            Assert.True(d.RemoveHorse);
+        }
+
+        [Fact]
+        public void FootRole_HarnessWithoutHorse_RemovesHarness()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Bow);
+            facts.Harness = Worn();
+
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal(RoleMountAction.Remove, d.Action);
+            Assert.True(d.RemoveHarness);
+            Assert.False(d.RemoveHorse);
+        }
+
+        [Fact]
+        public void FootRole_NothingWorn_Skips()
+        {
+            RoleMountDecision d = RoleMountRule.Decide(Facts(CombatArchetype.Infantry));
+
+            Assert.Equal(RoleMountAction.Skip, d.Action);
+            Assert.Equal(RoleMountSkipReason.NothingWorn, d.Reason);
+        }
+
+        [Fact]
+        public void FootRole_LockedHorse_IsStillRemoved()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Horse = Worn(locked: true);
+
+            Assert.Equal(RoleMountAction.Remove, RoleMountRule.Decide(facts).Action);
+        }
+
+        [Fact]
+        public void FootRole_QuestHorse_Skips()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Horse = Worn(quest: true);
+            facts.Harness = Worn();
+
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal(RoleMountAction.Skip, d.Action);
+            Assert.Equal(RoleMountSkipReason.QuestItem, d.Reason);
+        }
+
+        [Fact]
+        public void FootRole_QuestHarness_SkipsSoNoHarnessIsLeftWithoutHorse()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Horse = Worn();
+            facts.Harness = Worn(quest: true);
+
+            Assert.Equal(RoleMountSkipReason.QuestItem, RoleMountRule.Decide(facts).Reason);
+        }
+
+        [Theory]
+        [MemberData(nameof(MountedRoles))]
+        public void MountedRole_WithHorseWorn_DoesNotRemove(CombatArchetype role)
+        {
+            RoleMountFacts facts = Facts(role, Horse("horse", 10f));
+            facts.Horse = Worn();
+
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal(RoleMountAction.Skip, d.Action);
+            Assert.Equal(RoleMountSkipReason.AlreadyMounted, d.Reason);
+        }
+
+        [Theory]
+        [InlineData(CombatArchetype.Undefined)]
+        public void UndefinedRole_Skips(CombatArchetype role)
+        {
+            RoleMountFacts facts = Facts(role);
+            facts.Horse = Worn();
+
+            Assert.Equal(RoleMountSkipReason.NoRole, RoleMountRule.Decide(facts).Reason);
+        }
+
+        [Fact]
+        public void McmOff_Skips()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.McmOn = false;
+            facts.Horse = Worn();
+
+            Assert.Equal(RoleMountSkipReason.McmOff, RoleMountRule.Decide(facts).Reason);
+        }
+
+        [Fact]
+        public void InBattleOrMission_Skips()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.InBattleOrMission = true;
+            facts.Horse = Worn();
+
+            Assert.Equal(RoleMountSkipReason.InBattle, RoleMountRule.Decide(facts).Reason);
+        }
+
+        [Theory]
+        [InlineData(RoleMountTrigger.PassiveDrift)]
+        [InlineData(RoleMountTrigger.DailyPass)]
+        public void PassiveAndDailyTriggers_NeverMove(RoleMountTrigger trigger)
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Trigger = trigger;
+            facts.Horse = Worn();
+
+            Assert.Equal(RoleMountSkipReason.NotATrigger, RoleMountRule.Decide(facts).Reason);
+        }
+
+        [Theory]
+        [InlineData(RoleMountTrigger.PlayerDetail)]
+        [InlineData(RoleMountTrigger.PlayerMuster)]
+        [InlineData(RoleMountTrigger.PlayerLegacy)]
+        [InlineData(RoleMountTrigger.PlayerAutomatic)]
+        public void PlayerTriggers_Move(RoleMountTrigger trigger)
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Trigger = trigger;
+            facts.Horse = Worn();
+
+            Assert.Equal(RoleMountAction.Remove, RoleMountRule.Decide(facts).Action);
+        }
+
+        [Fact]
+        public void OwnClanParty_UsesOwnPartyRoster()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.PartyKind = AwayPartyKind.OwnClanParty;
+            facts.Horse = Worn();
+
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal(RoleMountAction.Remove, d.Action);
+            Assert.Equal(RoleMountRoster.OwnParty, d.Roster);
+        }
+
+        [Theory]
+        [InlineData(AwayPartyKind.None)]
+        [InlineData(AwayPartyKind.Other)]
+        public void NoHeroRoster_Skips_ForBothDirections(AwayPartyKind kind)
+        {
+            RoleMountFacts foot = Facts(CombatArchetype.Infantry);
+            foot.PartyKind = kind;
+            foot.Horse = Worn();
+            RoleMountFacts ride = Facts(CombatArchetype.Cavalry, Horse("horse", 10f));
+            ride.PartyKind = kind;
+
+            Assert.Equal(RoleMountSkipReason.NoRoster, RoleMountRule.Decide(foot).Reason);
+            Assert.Equal(RoleMountSkipReason.NoRoster, RoleMountRule.Decide(ride).Reason);
+        }
+
+        [Fact]
+        public void Mounted_PicksBestUsableUnlockedHorseThenBestHarness()
+        {
+            RoleMountCandidate best = Horse("b_horse", 30f);
+            RoleMountCandidate bestHarness = Harness("barding_b", 12f);
+            RoleMountFacts facts = Facts(
+                CombatArchetype.Cavalry,
+                Horse("a_horse", 20f),
+                best,
+                Horse("c_locked", 99f, locked: true),
+                Horse("d_unusable", 98f, usable: false),
+                Horse("e_quest", 97f, quest: true),
+                Harness("barding_a", 5f),
+                bestHarness,
+                Harness("barding_locked", 50f, locked: true));
+
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal(RoleMountAction.Equip, d.Action);
+            Assert.Same(best, d.Horse);
+            Assert.Same(bestHarness, d.Harness);
+            Assert.Equal(5, d.SpareHorses);
+            Assert.Equal("equip Horse, HorseHarness", RoleMountText.DecisionText(d));
+        }
+
+        [Fact]
+        public void Mounted_TieOnValue_IsBrokenByTierThenId()
+        {
+            RoleMountCandidate lowTier = new RoleMountCandidate(new ItemView("z", ItemCategory.Mount, 10f, 1, null, 0), true, false, false);
+            RoleMountCandidate highTier = new RoleMountCandidate(new ItemView("y", ItemCategory.Mount, 10f, 3, null, 0), true, false, false);
+
+            RoleMountDecision d = RoleMountRule.Decide(Facts(CombatArchetype.HorseArcher, lowTier, highTier));
+
+            Assert.Same(highTier, d.Horse);
+        }
+
+        [Fact]
+        public void Mounted_HorseWithoutHarnessInRoster_EquipsHorseOnly()
+        {
+            RoleMountDecision d = RoleMountRule.Decide(Facts(CombatArchetype.MountedSkirmisher, Horse("horse", 10f)));
+
+            Assert.Equal(RoleMountAction.Equip, d.Action);
+            Assert.Null(d.Harness);
+            Assert.Equal("equip Horse", RoleMountText.DecisionText(d));
+        }
+
+        [Fact]
+        public void Mounted_HarnessOnlyInRoster_NeverEquipsHarnessWithoutHorse()
+        {
+            RoleMountDecision d = RoleMountRule.Decide(Facts(CombatArchetype.Cavalry, Harness("barding", 10f)));
+
+            Assert.Equal(RoleMountAction.Skip, d.Action);
+            Assert.Equal(RoleMountSkipReason.NoUsableHorse, d.Reason);
+        }
+
+        [Fact]
+        public void Mounted_OnlyLockedUnusableOrQuestHorses_SkipsNoUsableHorse()
+        {
+            RoleMountDecision d = RoleMountRule.Decide(Facts(
+                CombatArchetype.Cavalry,
+                Horse("a", 10f, locked: true),
+                Horse("b", 10f, usable: false),
+                Horse("c", 10f, quest: true)));
+
+            Assert.Equal(RoleMountSkipReason.NoUsableHorse, d.Reason);
+            Assert.Equal(3, d.SpareHorses);
+        }
+
+        [Fact]
+        public void Mounted_NullOrEmptyCandidates_SkipsNoUsableHorse()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Cavalry);
+            Assert.Equal(RoleMountSkipReason.NoUsableHorse, RoleMountRule.Decide(facts).Reason);
+
+            facts.Candidates = null;
+            Assert.Equal(RoleMountSkipReason.NoUsableHorse, RoleMountRule.Decide(facts).Reason);
+        }
+
+        [Fact]
+        public void SecondCallAfterRemoval_IsIdempotent()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Horse = Worn();
+            Assert.Equal(RoleMountAction.Remove, RoleMountRule.Decide(facts).Action);
+
+            facts.Horse = default(RoleMountWornFacts);
+            Assert.Equal(RoleMountSkipReason.NothingWorn, RoleMountRule.Decide(facts).Reason);
+        }
+
+        [Theory]
+        [InlineData(true, CombatArchetype.Infantry, true, true)]
+        [InlineData(true, CombatArchetype.Bow, true, true)]
+        [InlineData(true, CombatArchetype.Crossbow, true, true)]
+        [InlineData(true, CombatArchetype.Skirmisher, true, true)]
+        [InlineData(true, CombatArchetype.Cavalry, true, false)]
+        [InlineData(true, CombatArchetype.Undefined, true, false)]
+        [InlineData(true, CombatArchetype.Infantry, false, false)]
+        [InlineData(false, CombatArchetype.Infantry, true, false)]
+        public void WarnPredicate_NeedsAutoFootRoleAndWornHorse(bool auto, CombatArchetype role, bool horse, bool expected)
+        {
+            Assert.Equal(expected, RoleMountRule.ShouldWarnFootWithHorse(auto, role, horse));
+        }
+
+        [Fact]
+        public void IsMountedRole_CoversAllEnumValuesAndNothingIsBothFootAndMounted()
+        {
+            var mounted = new HashSet<CombatArchetype>
+            {
+                CombatArchetype.Cavalry, CombatArchetype.HorseArcher, CombatArchetype.MountedSkirmisher,
+            };
+            var foot = new HashSet<CombatArchetype>
+            {
+                CombatArchetype.Infantry, CombatArchetype.Bow, CombatArchetype.Crossbow, CombatArchetype.Skirmisher,
+            };
+
+            foreach (CombatArchetype role in Enum.GetValues(typeof(CombatArchetype)))
+            {
+                Assert.Equal(mounted.Contains(role), CombatRoles.IsMountedRole(role));
+                Assert.Equal(foot.Contains(role), CombatRoles.IsFootRole(role));
+            }
+        }
+
+        [Fact]
+        public void ProofText_CarriesRolesTriggerSpareHorsesAndRoster()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry, Horse("h1", 1f), Horse("h2", 2f));
+            facts.Horse = Worn();
+            facts.OldRole = CombatArchetype.Cavalry;
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal("role Infantry (was Cavalry), trigger player-detail, spare horses 2", RoleMountText.Inputs(facts, d));
+
+            facts.McmOn = false;
+            RoleMountDecision skip = RoleMountRule.Decide(facts);
+            Assert.Equal("skip role-mount Bob: MCM toggle off", RoleMountText.SkipLine("Bob", skip));
+
+            facts.McmOn = true;
+            facts.Horse = default(RoleMountWornFacts);
+            Assert.Equal(
+                "skip role-mount Bob: no horse worn in party inventory (main)",
+                RoleMountText.SkipLine("Bob", RoleMountRule.Decide(facts)));
+        }
+    }
+}
