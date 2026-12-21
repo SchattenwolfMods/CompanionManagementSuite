@@ -104,6 +104,7 @@ namespace CompanionSuite.Persistence
             {
                 // Nothing of a governor visit may leak from another save into this session.
                 MarketGateway.ClearTransit();
+                RoleMountService.ResetWarnings();
                 SuiteLog.Kv("stored profiles", _profiles.Count);
                 PruneStaleProfiles();
 

@@ -95,9 +95,14 @@ namespace CompanionSuite.UI
             SuiteLog.UiClick("role editor " + hero.Name, "-> " + identifier);
             if (identifier is CombatArchetype archetype)
             {
-                SuiteLog.Line("player set " + hero.Name + " archetype to " + archetype
-                    + " (was " + profile.Archetype + "/" + profile.ArchetypeSource + ") - pinned as manual override");
-                SetRoleThroughFunnel(hero, archetype, RoleMountTrigger.PlayerLegacy);
+                CombatArchetype roleBefore = profile.Archetype;
+                ValueSource sourceBefore = profile.ArchetypeSource;
+                if (SetRoleThroughFunnel(hero, archetype, RoleMountTrigger.PlayerLegacy))
+                {
+                    SuiteLog.Line("player set " + hero.Name + " archetype to " + archetype
+                        + " (was " + roleBefore + "/" + sourceBefore + ") - pinned as manual override");
+                }
+
                 RosterScreen.Open();
                 return;
             }
@@ -139,13 +144,16 @@ namespace CompanionSuite.UI
         }
 
         /// <summary>Writes the role through the setup service, so the horse follows the role (T-0705). Null = Automatic.</summary>
-        private static void SetRoleThroughFunnel(Hero hero, CombatArchetype? archetype, RoleMountTrigger trigger)
+        private static bool SetRoleThroughFunnel(Hero hero, CombatArchetype? archetype, RoleMountTrigger trigger)
         {
             LeaderSetupService setup = SuiteServices.LeaderSetupService;
             if (setup == null || !setup.SetArchetype(hero, archetype, trigger))
             {
                 SuiteLog.UiResult("role editor " + hero.Name, "role", "not changed");
+                return false;
             }
+
+            return true;
         }
 
         /// <summary>Equip one hero on demand and report what changed, then return to the roster.</summary>

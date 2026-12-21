@@ -9,7 +9,7 @@ namespace CompanionSuite.Equip
         /// <summary>Role picked in the hero detail screen.</summary>
         PlayerDetail = 0,
 
-        /// <summary>Role picked in the muster screen.</summary>
+        /// <summary>Role settled in the muster screen: applied once when the window closes with Done, never per step.</summary>
         PlayerMuster = 1,
 
         /// <summary>Role picked in the legacy hero screen.</summary>
@@ -23,6 +23,9 @@ namespace CompanionSuite.Equip
 
         /// <summary>A daily pass: never touches gear because of a role.</summary>
         DailyPass = 5,
+
+        /// <summary>One click of the muster role stepper: stores the role, moves nothing (see <see cref="PlayerMuster"/>).</summary>
+        PlayerMusterStep = 6,
     }
 
     /// <summary>What the rule wants done.</summary>
@@ -60,6 +63,12 @@ namespace CompanionSuite.Equip
         /// (PartiesBuyHorseCampaignBehavior, PartiesSellLootCampaignBehavior), so the horse stays worn.
         /// </summary>
         OwnPartySellsHorses = 11,
+
+        /// <summary>The hero belongs to no party (governor, settlement-only hero): there is no inventory to use.</summary>
+        NoParty = 12,
+
+        /// <summary>A mission (town, village or other scene) is running, no battle.</summary>
+        InMission = 13,
     }
 
     /// <summary>What a role change did to the hero's gear, for the result text.</summary>
@@ -93,18 +102,32 @@ namespace CompanionSuite.Equip
         public bool Present;
         public bool QuestItem;
         public bool Locked;
+
+        /// <summary>Remove only: the roster already holds a quest row of the same item and modifier (the engine merges rows by item and modifier, the flag is ignored).</summary>
+        public bool QuestTwinInRoster;
+
+        /// <summary>Harness only: the family type of the worn harness (horse = 1, camel = 2, ...).</summary>
+        public int Family;
     }
 
     /// <summary>A horse or harness lying in the roster, as a candidate for the mounted direction.</summary>
     public sealed class RoleMountCandidate
     {
-        public RoleMountCandidate(ItemView item, bool usable, bool locked, bool questItem)
+        public RoleMountCandidate(ItemView item, bool usable, bool locked, bool questItem, int amount = 1, int family = 0)
         {
             Item = item;
             Usable = usable;
             Locked = locked;
             QuestItem = questItem;
+            Amount = amount;
+            Family = family;
         }
+
+        /// <summary>Units in the roster row.</summary>
+        public int Amount { get; }
+
+        /// <summary>Family type of the mount's monster or of the harness; a harness fits only a horse of its own family.</summary>
+        public int Family { get; }
 
         /// <summary>Category Mount or MountHarness; Effectiveness is the value used for ranking.</summary>
         public ItemView Item { get; }
@@ -136,8 +159,11 @@ namespace CompanionSuite.Equip
 
         public AwayPartyKind PartyKind;
 
-        /// <summary>The hero's party is in a map event, or a mission is running.</summary>
-        public bool InBattleOrMission;
+        /// <summary>The hero's party is in a map event.</summary>
+        public bool InBattle;
+
+        /// <summary>A mission (battle or scene) is running.</summary>
+        public bool InMission;
 
         public RoleMountWornFacts Horse;
         public RoleMountWornFacts Harness;
@@ -188,7 +214,7 @@ namespace CompanionSuite.Equip
         /// <summary>Equip: the chosen harness, or null.</summary>
         public RoleMountCandidate Harness { get; }
 
-        /// <summary>Horses lying in the roster before the move (for the proof line).</summary>
+        /// <summary>Usable horse units (not locked, no pack animals) lying in the roster before the move (for the proof line).</summary>
         public int SpareHorses { get; }
 
         internal static RoleMountDecision Skip(RoleMountSkipReason reason, RoleMountRoster roster = RoleMountRoster.None, int spareHorses = 0)
@@ -239,15 +265,20 @@ namespace CompanionSuite.Equip
                 return RoleMountDecision.Skip(RoleMountSkipReason.PlayerGearOff);
             }
 
-            if (facts.InBattleOrMission)
+            if (facts.InBattle)
             {
                 return RoleMountDecision.Skip(RoleMountSkipReason.InBattle);
+            }
+
+            if (facts.InMission)
+            {
+                return RoleMountDecision.Skip(RoleMountSkipReason.InMission);
             }
 
             RoleMountRoster roster = RosterFor(facts.PartyKind);
             if (roster == RoleMountRoster.None)
             {
-                return RoleMountDecision.Skip(RoleMountSkipReason.NoRoster);
+                return RoleMountDecision.Skip(facts.PartyKind == AwayPartyKind.None ? RoleMountSkipReason.NoParty : RoleMountSkipReason.NoRoster);
             }
 
             int spare = CountSpareHorses(facts.Candidates);
@@ -265,7 +296,18 @@ namespace CompanionSuite.Equip
 
         public static bool IsPlayerTrigger(RoleMountTrigger trigger)
         {
-            return trigger != RoleMountTrigger.PassiveDrift && trigger != RoleMountTrigger.DailyPass;
+            return trigger != RoleMountTrigger.PassiveDrift
+                && trigger != RoleMountTrigger.DailyPass
+                && trigger != RoleMountTrigger.PlayerMusterStep;
+        }
+
+        /// <summary>
+        /// The muster window moves a horse once, when it closes with Done, and only when the role differs from the one
+        /// the window opened with. Steps in between (Crossbow, Cavalry, Skirmisher) never move anything.
+        /// </summary>
+        public static bool MovesOnMusterDone(CombatArchetype roleAtOpen, CombatArchetype roleNow)
+        {
+            return roleAtOpen != roleNow;
         }
 
         private static RoleMountRoster RosterFor(AwayPartyKind kind)
@@ -292,7 +334,9 @@ namespace CompanionSuite.Equip
 
             // A quest item is not moved: IsEqualTo ignores the quest flag, a moved element could merge with a normal row.
             // A harness without its horse would be left behind otherwise, so either one blocks the whole move.
-            if ((horse && facts.Horse.QuestItem) || (harness && facts.Harness.QuestItem))
+            // The same holds when the roster already has a quest row of that item: the moved element would merge into it.
+            if ((horse && (facts.Horse.QuestItem || facts.Horse.QuestTwinInRoster))
+                || (harness && (facts.Harness.QuestItem || facts.Harness.QuestTwinInRoster)))
             {
                 return RoleMountDecision.Skip(RoleMountSkipReason.QuestItem, roster, spare);
             }
@@ -304,6 +348,8 @@ namespace CompanionSuite.Equip
             }
 
             // A lock guards against sale and auto-transfer, not against moving the item: removal is allowed.
+            // Picking a foot role again removes a horse the player put on by hand: that is the explicit way to fix
+            // the Cavalry formation of a foot hero, so the old role is deliberately not part of the decision.
             return RoleMountDecision.Remove(roster, harness, horse, spare);
         }
 
@@ -314,13 +360,21 @@ namespace CompanionSuite.Equip
                 return RoleMountDecision.Skip(RoleMountSkipReason.AlreadyMounted, roster, spare);
             }
 
-            RoleMountCandidate horse = Best(facts.Candidates, ItemCategory.Mount);
+            // A worn harness without a horse: prefer a horse of the harness's family, else the best horse.
+            RoleMountCandidate horse = null;
+            if (facts.Harness.Present)
+            {
+                horse = Best(facts.Candidates, ItemCategory.Mount, facts.Harness.Family);
+            }
+
+            horse = horse ?? Best(facts.Candidates, ItemCategory.Mount, null);
             if (horse == null)
             {
                 return RoleMountDecision.Skip(RoleMountSkipReason.NoUsableHorse, roster, spare);
             }
 
-            RoleMountCandidate harness = facts.Harness.Present ? null : Best(facts.Candidates, ItemCategory.MountHarness);
+            // A harness fits only a horse of its own family; with no matching harness none is taken.
+            RoleMountCandidate harness = facts.Harness.Present ? null : Best(facts.Candidates, ItemCategory.MountHarness, horse.Family);
             return RoleMountDecision.Equip(roster, horse, harness, spare);
         }
 
@@ -331,9 +385,10 @@ namespace CompanionSuite.Equip
             {
                 for (int i = 0; i < candidates.Count; i++)
                 {
-                    if (candidates[i].Item.Category == ItemCategory.Mount)
+                    RoleMountCandidate candidate = candidates[i];
+                    if (candidate.Item.Category == ItemCategory.Mount && candidate.Usable && !candidate.Locked && !candidate.QuestItem)
                     {
-                        count++;
+                        count += candidate.Amount;
                     }
                 }
             }
@@ -341,7 +396,7 @@ namespace CompanionSuite.Equip
             return count;
         }
 
-        private static RoleMountCandidate Best(IReadOnlyList<RoleMountCandidate> candidates, ItemCategory category)
+        private static RoleMountCandidate Best(IReadOnlyList<RoleMountCandidate> candidates, ItemCategory category, int? family)
         {
             RoleMountCandidate best = null;
             if (candidates == null)
@@ -353,6 +408,11 @@ namespace CompanionSuite.Equip
             {
                 RoleMountCandidate candidate = candidates[i];
                 if (candidate.Item.Category != category || !candidate.Usable || candidate.Locked || candidate.QuestItem)
+                {
+                    continue;
+                }
+
+                if (family.HasValue && candidate.Family != family.Value)
                 {
                     continue;
                 }

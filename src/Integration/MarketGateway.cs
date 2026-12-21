@@ -537,7 +537,7 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>Armor, weapons, ammo, shields, riding mounts and harness; no trade goods, pack animals or livestock.</summary>
-        private static bool IsEquipment(ItemObject item)
+        internal static bool IsEquipment(ItemObject item)
         {
             if (item == null || ItemViewMapper.CategoryOf(item) == ItemCategory.Other)
             {

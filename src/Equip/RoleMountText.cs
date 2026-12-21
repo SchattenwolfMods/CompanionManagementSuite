@@ -12,6 +12,7 @@ namespace CompanionSuite.Equip
             {
                 case RoleMountTrigger.PlayerDetail: return "player-detail";
                 case RoleMountTrigger.PlayerMuster: return "player-muster";
+                case RoleMountTrigger.PlayerMusterStep: return "player-muster-step";
                 case RoleMountTrigger.PlayerLegacy: return "player-legacy";
                 case RoleMountTrigger.PlayerAutomatic: return "player-automatic";
                 case RoleMountTrigger.PassiveDrift: return "passive-drift";
@@ -38,8 +39,10 @@ namespace CompanionSuite.Equip
                 case RoleMountSkipReason.McmOff: return "MCM toggle off";
                 case RoleMountSkipReason.PlayerGearOff: return "player gear switch off";
                 case RoleMountSkipReason.InBattle: return "battle in progress";
-                case RoleMountSkipReason.NoRoster: return "no roster for hero";
-                case RoleMountSkipReason.QuestItem: return "horse is a quest item";
+                case RoleMountSkipReason.InMission: return "mission running (scene)";
+                case RoleMountSkipReason.NoParty: return "no party (governor or settlement hero)";
+                case RoleMountSkipReason.NoRoster: return "foreign, caravan or garrison party";
+                case RoleMountSkipReason.QuestItem: return "horse or harness is a quest item";
                 case RoleMountSkipReason.NothingWorn: return "no horse worn";
                 case RoleMountSkipReason.AlreadyMounted: return "horse already worn";
                 case RoleMountSkipReason.NoUsableHorse: return "no usable horse in roster";

@@ -240,6 +240,8 @@ namespace CompanionSuite.Config
         [SettingPropertyBool("{=CMS_Role_McmDropHorse}Foot roles put down the horse", Order = 8, RequireRestart = false,
             HintText = "{=CMS_Role_McmDropHorseHint}When you pick a foot role (Infantry, Archer, Crossbow, Skirmisher) for a companion, "
                        + "the horse and its harness go into the party inventory; a mounted role takes the best usable horse back. "
+                       + "A hero leading their own party keeps the horse worn, because towns sell horses stored there; your own character only when "
+                       + "'Auto-equip armor for the player' is on. Picking a foot role again also takes off a horse you put on by hand. "
                        + "Only your own role clicks do this - never the automatic suggestion. Nothing is sold or lost.")]
         [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
         public bool RoleDropsHorse { get; set; } = true;

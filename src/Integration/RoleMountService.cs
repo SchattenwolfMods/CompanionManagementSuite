@@ -25,10 +25,18 @@ namespace CompanionSuite.Integration
 
         private static readonly Dictionary<string, int> WarnedDay = new Dictionary<string, int>();
 
+        /// <summary>Forgets which heroes were warned today (new session, or the rig repeating the warning check).</summary>
+        public static void ResetWarnings()
+        {
+            WarnedDay.Clear();
+        }
+
         /// <summary>Applies the rule for one role change. Returns what happened to the hero's gear.</summary>
         public static RoleMountMove ApplyRoleChange(Hero hero, CombatArchetype effectiveRole, CombatArchetype oldRole, RoleMountTrigger trigger)
         {
             string who = hero?.Name?.ToString() ?? "?";
+            List<string> movedSoFar = new List<string>();
+            RoleMountMove direction = RoleMountMove.None;
             try
             {
                 if (hero == null || !RoleMountRule.IsPlayerTrigger(trigger))
@@ -43,25 +51,9 @@ namespace CompanionSuite.Integration
                     return RoleMountMove.None;
                 }
 
-                HashSet<string> locked = InventoryLocks.Ids();
-                RoleMountFacts facts = new RoleMountFacts
-                {
-                    OldRole = oldRole,
-                    NewRole = effectiveRole,
-                    Trigger = trigger,
-                    McmOn = RoleMountSettings.Enabled,
-                    IsPlayerHero = hero == Hero.MainHero,
-                    PlayerGearOn = PlayerArmorSettings.Enabled,
-                    PartyKind = HeroEligibility.PartyKindOf(hero),
-                    InBattleOrMission = (hero.PartyBelongedTo != null && hero.PartyBelongedTo.MapEvent != null) || Mission.Current != null,
-                    Horse = WornFacts(equipment, EquipmentIndex.Horse, locked),
-                    Harness = WornFacts(equipment, EquipmentIndex.HorseHarness, locked),
-                };
-
-                // The rule decides the roster from the party kind; the same value picks the real roster here.
-                ItemRoster roster = RosterOf(hero, facts.PartyKind);
+                ItemRoster roster;
                 Dictionary<RoleMountCandidate, EquipmentElement> elements = new Dictionary<RoleMountCandidate, EquipmentElement>();
-                facts.Candidates = roster != null ? Candidates(hero, roster, locked, elements) : new List<RoleMountCandidate>();
+                RoleMountFacts facts = BuildFacts(hero, equipment, effectiveRole, oldRole, trigger, out roster, elements);
 
                 RoleMountDecision decision = RoleMountRule.Decide(facts);
                 if (decision.Action == RoleMountAction.Skip)
@@ -74,9 +66,10 @@ namespace CompanionSuite.Integration
 
                 string before;
                 string after;
+                direction = decision.Action == RoleMountAction.Remove ? RoleMountMove.ToInventory : RoleMountMove.FromInventory;
                 bool moved = decision.Action == RoleMountAction.Remove
-                    ? Remove(equipment, roster, decision, out before, out after)
-                    : EquipFromRoster(equipment, roster, decision, elements, out before, out after);
+                    ? Remove(equipment, roster, decision, movedSoFar, out before, out after)
+                    : EquipFromRoster(equipment, roster, decision, elements, movedSoFar, out before, out after);
                 if (!moved)
                 {
                     SuiteLog.Count(Feature, ProofOutcome.Failed);
@@ -85,13 +78,22 @@ namespace CompanionSuite.Integration
 
                 SuiteLog.Decision(Feature, who, RoleMountText.Inputs(facts, decision), RoleMountText.DecisionText(decision), before, after);
                 SuiteLog.Count(Feature, ProofOutcome.Changed);
-                return decision.Action == RoleMountAction.Remove ? RoleMountMove.ToInventory : RoleMountMove.FromInventory;
+                return direction;
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("role-mount of " + who, ex);
                 SuiteLog.Count(Feature, ProofOutcome.Failed);
-                return RoleMountMove.None;
+                if (movedSoFar.Count == 0)
+                {
+                    return RoleMountMove.None;
+                }
+
+                // Part of the move happened before the fault: say what moved, and report the move to the caller.
+                SuiteLog.Decision(Feature, who, "role " + effectiveRole + " (was " + oldRole + "), trigger " + RoleMountText.TriggerName(trigger),
+                    "partial move (a later step failed)", string.Join(", ", movedSoFar), direction == RoleMountMove.ToInventory ? "party inventory" : "worn");
+                SuiteLog.Count(Feature, ProofOutcome.Changed);
+                return direction;
             }
         }
 
@@ -116,6 +118,14 @@ namespace CompanionSuite.Integration
                     return;
                 }
 
+                // Warn only where picking the role by hand would really move the horse: ask the rule as a player click.
+                ItemRoster ignored;
+                RoleMountFacts facts = BuildFacts(hero, equipment, profile.Archetype, profile.Archetype, RoleMountTrigger.PlayerDetail, out ignored, new Dictionary<RoleMountCandidate, EquipmentElement>());
+                if (RoleMountRule.Decide(facts).Action != RoleMountAction.Remove)
+                {
+                    return;
+                }
+
                 string key = hero.StringId;
                 int last;
                 if (WarnedDay.TryGetValue(key, out last) && last == day)
@@ -133,7 +143,38 @@ namespace CompanionSuite.Integration
             }
         }
 
-        private static RoleMountWornFacts WornFacts(Equipment equipment, EquipmentIndex index, HashSet<string> locked)
+        private static RoleMountFacts BuildFacts(
+            Hero hero,
+            Equipment equipment,
+            CombatArchetype newRole,
+            CombatArchetype oldRole,
+            RoleMountTrigger trigger,
+            out ItemRoster roster,
+            Dictionary<RoleMountCandidate, EquipmentElement> elements)
+        {
+            HashSet<string> locked = InventoryLocks.Ids();
+            RoleMountFacts facts = new RoleMountFacts
+            {
+                OldRole = oldRole,
+                NewRole = newRole,
+                Trigger = trigger,
+                McmOn = RoleMountSettings.Enabled,
+                IsPlayerHero = hero == Hero.MainHero,
+                PlayerGearOn = PlayerArmorSettings.Enabled,
+                PartyKind = HeroEligibility.PartyKindOf(hero),
+                InBattle = hero.PartyBelongedTo != null && hero.PartyBelongedTo.MapEvent != null,
+                InMission = Mission.Current != null,
+            };
+
+            // The rule decides the roster from the party kind; the same value picks the real roster here.
+            roster = RosterOf(hero, facts.PartyKind);
+            facts.Horse = WornFacts(equipment, EquipmentIndex.Horse, locked, roster);
+            facts.Harness = WornFacts(equipment, EquipmentIndex.HorseHarness, locked, roster);
+            facts.Candidates = roster != null ? Candidates(hero, roster, locked, elements) : new List<RoleMountCandidate>();
+            return facts;
+        }
+
+        private static RoleMountWornFacts WornFacts(Equipment equipment, EquipmentIndex index, HashSet<string> locked, ItemRoster roster)
         {
             EquipmentElement element = equipment.GetEquipmentFromSlot(index);
             RoleMountWornFacts facts = new RoleMountWornFacts();
@@ -142,9 +183,23 @@ namespace CompanionSuite.Integration
             {
                 facts.QuestItem = element.IsQuestItem;
                 facts.Locked = element.Item != null && locked.Contains(element.Item.StringId);
+                facts.QuestTwinInRoster = HasQuestRow(roster, element);
+                facts.Family = element.Item != null && element.Item.ArmorComponent != null ? element.Item.ArmorComponent.FamilyType : 0;
             }
 
             return facts;
+        }
+
+        /// <summary>The roster merges rows by item and modifier and ignores the quest flag, so a stored copy would join a quest row.</summary>
+        private static bool HasQuestRow(ItemRoster roster, EquipmentElement element)
+        {
+            if (roster == null || element.Item == null)
+            {
+                return false;
+            }
+
+            int index = roster.FindIndexOfElement(element);
+            return index >= 0 && roster.GetElementCopyAtIndex(index).EquipmentElement.IsQuestItem;
         }
 
         private static ItemRoster RosterOf(Hero hero, AwayPartyKind kind)
@@ -177,8 +232,9 @@ namespace CompanionSuite.Integration
                     continue;
                 }
 
+                // Riding mounts and harnesses only: the same filter as the market (no sumpter horses, mules or livestock).
                 ItemView view = ItemViewMapper.ToView(element);
-                if (view.Category != ItemCategory.Mount && view.Category != ItemCategory.MountHarness)
+                if ((view.Category != ItemCategory.Mount && view.Category != ItemCategory.MountHarness) || !MarketGateway.IsEquipment(element.Item))
                 {
                     continue;
                 }
@@ -186,7 +242,10 @@ namespace CompanionSuite.Integration
                 bool usable = string.IsNullOrEmpty(view.RequiredSkillId)
                     || view.Difficulty <= 0
                     || stats.GetSkill(view.RequiredSkillId) >= view.Difficulty;
-                RoleMountCandidate candidate = new RoleMountCandidate(view, usable, locked.Contains(element.Item.StringId), element.IsQuestItem);
+                int family = view.Category == ItemCategory.Mount
+                    ? (element.Item.HorseComponent != null && element.Item.HorseComponent.Monster != null ? element.Item.HorseComponent.Monster.FamilyType : 0)
+                    : (element.Item.ArmorComponent != null ? element.Item.ArmorComponent.FamilyType : 0);
+                RoleMountCandidate candidate = new RoleMountCandidate(view, usable, locked.Contains(element.Item.StringId), element.IsQuestItem, row.Amount, family);
                 result.Add(candidate);
                 elements[candidate] = element;
             }
@@ -195,9 +254,8 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>Harness first, then horse; each slot is cleared before the roster gets the item, so a fault cannot duplicate it.</summary>
-        private static bool Remove(Equipment equipment, ItemRoster roster, RoleMountDecision decision, out string before, out string after)
+        private static bool Remove(Equipment equipment, ItemRoster roster, RoleMountDecision decision, List<string> worn, out string before, out string after)
         {
-            List<string> worn = new List<string>();
             if (decision.RemoveHarness)
             {
                 worn.Add(MoveToRoster(equipment, roster, EquipmentIndex.HorseHarness));
@@ -218,7 +276,17 @@ namespace CompanionSuite.Integration
             EquipmentElement element = equipment.GetEquipmentFromSlot(index);
             string text = MarketGateway.Describe(element);
             equipment.AddEquipmentToSlotWithoutAgent(index, EquipmentElement.Invalid);
-            roster.AddToCounts(element, 1);
+            try
+            {
+                roster.AddToCounts(element, 1);
+            }
+            catch
+            {
+                // The roster refused it: put the item back, nothing may vanish.
+                equipment.AddEquipmentToSlotWithoutAgent(index, element);
+                throw;
+            }
+
             return text;
         }
 
@@ -228,10 +296,10 @@ namespace CompanionSuite.Integration
             ItemRoster roster,
             RoleMountDecision decision,
             Dictionary<RoleMountCandidate, EquipmentElement> elements,
+            List<string> put,
             out string before,
             out string after)
         {
-            List<string> put = new List<string>();
             before = RoleMountText.RosterName(decision.Roster);
             after = string.Empty;
             if (!MoveToSlot(equipment, roster, EquipmentIndex.Horse, elements[decision.Horse], put))

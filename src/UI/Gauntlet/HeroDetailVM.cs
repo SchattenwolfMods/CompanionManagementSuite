@@ -122,7 +122,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         /// <summary>Tooltip of the role section title: foot roles put the horse down, mounted roles take it up (T-0705).</summary>
         [DataSourceProperty] public HintViewModel RoleMountHint { get; } = new HintViewModel(new TextObject(
-            "{=CMS_Detail_HintRoleMount}Foot roles (Infantry, Archer, Crossbow, Skirmisher) put the horse and its harness into the party inventory; a hero leading their own party keeps them worn, because towns sell horses stored there. Mounted roles take the best horse from the inventory again. Nothing is sold or lost."));
+            "{=CMS_Detail_HintRoleMount}Foot roles (Infantry, Archer, Crossbow, Skirmisher) put the horse and its harness into the party inventory; a hero leading their own party keeps them worn, because towns sell horses stored there, and your own character only when 'Auto-equip armor for the player' is on. Picking a foot role again also takes off a horse you put on by hand. Mounted roles take the best horse from the inventory again. Nothing is sold or lost."));
         [DataSourceProperty] public HintViewModel DevelopReadyHint { get; } = new HintViewModel();
         [DataSourceProperty] public string MusterText { get; }
         [DataSourceProperty] public string BackText { get; }
@@ -992,11 +992,6 @@ namespace CompanionSuite.UI.Gauntlet
             CompanionProfile profile = behavior.GetProfile(_hero);
             CombatArchetype before = profile.Archetype;
             ValueSource beforeSource = profile.ArchetypeSource;
-            SuiteLog.Line(option.IsReset
-                ? "player reset " + HeroName + " archetype to automatic (was " + before + "/" + beforeSource + ")"
-                : "player set " + HeroName + " archetype to " + option.Archetype
-                    + " (was " + before + "/" + beforeSource + ") - pinned as manual override");
-
             // The one funnel: stores the role (Automatic drops the pin and re-applies the suggestion) and moves the horse.
             LeaderSetupService setup = SuiteServices.LeaderSetupService;
             RoleMountMove move = RoleMountMove.None;
@@ -1010,6 +1005,10 @@ namespace CompanionSuite.UI.Gauntlet
                 return;
             }
 
+            SuiteLog.Line(option.IsReset
+                ? "player reset " + HeroName + " archetype to automatic (was " + before + "/" + beforeSource + ")"
+                : "player set " + HeroName + " archetype to " + option.Archetype
+                    + " (was " + before + "/" + beforeSource + ") - pinned as manual override");
             profile = behavior.GetProfile(_hero);
             Result(option.IsReset ? "role automatic" : "role", before + " -> " + profile.Archetype + " (" + profile.ArchetypeSource + ")");
             Rebuild();
