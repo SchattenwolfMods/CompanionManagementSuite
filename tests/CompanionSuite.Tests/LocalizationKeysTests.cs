@@ -111,6 +111,16 @@ namespace CompanionSuite.Tests
             Assert.True(missing.Length == 0, "keys without German text: " + string.Join(", ", missing));
         }
 
+        [Theory]
+        [InlineData("CMS_Detail_HintRoleMount")]
+        [InlineData("CMS_Detail_ResRoleHorseOut")]
+        [InlineData("CMS_Detail_ResRoleHorseIn")]
+        public void RoleMountKeysExistInEnglishAndGerman(string id)
+        {
+            Assert.Contains(CodeTexts(), c => c.Id == id && c.English.Length > 0);
+            Assert.Contains(GermanStrings(), s => s.Id == id && s.Text.Length > 0);
+        }
+
         [Fact]
         public void NoOrphanOrDuplicateGermanEntries()
         {

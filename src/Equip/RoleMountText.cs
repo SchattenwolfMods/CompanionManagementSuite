@@ -36,6 +36,7 @@ namespace CompanionSuite.Equip
                 case RoleMountSkipReason.NotATrigger: return "not a player role change";
                 case RoleMountSkipReason.NoRole: return "no role set";
                 case RoleMountSkipReason.McmOff: return "MCM toggle off";
+                case RoleMountSkipReason.PlayerGearOff: return "player gear switch off";
                 case RoleMountSkipReason.InBattle: return "battle in progress";
                 case RoleMountSkipReason.NoRoster: return "no roster for hero";
                 case RoleMountSkipReason.QuestItem: return "horse is a quest item";

@@ -51,6 +51,22 @@ namespace CompanionSuite.Equip
         NothingWorn = 7,
         AlreadyMounted = 8,
         NoUsableHorse = 9,
+
+        /// <summary>The hero is the player and the explicit player-gear switch is off.</summary>
+        PlayerGearOff = 10,
+    }
+
+    /// <summary>What a role change did to the hero's gear, for the result text.</summary>
+    public enum RoleMountMove
+    {
+        /// <summary>No gear moved.</summary>
+        None = 0,
+
+        /// <summary>Horse and/or harness went into the party inventory.</summary>
+        ToInventory = 1,
+
+        /// <summary>A horse (and harness) came from the party inventory.</summary>
+        FromInventory = 2,
     }
 
     /// <summary>Which item roster the horse moves into or comes from.</summary>
@@ -105,6 +121,12 @@ namespace CompanionSuite.Equip
 
         /// <summary>The MCM toggle for the feature.</summary>
         public bool McmOn;
+
+        /// <summary>The hero is the player's own character.</summary>
+        public bool IsPlayerHero;
+
+        /// <summary>The explicit player-gear switch (auto-equip armor for the player); only read for the player hero.</summary>
+        public bool PlayerGearOn;
 
         public AwayPartyKind PartyKind;
 
@@ -203,6 +225,12 @@ namespace CompanionSuite.Equip
             if (!facts.McmOn)
             {
                 return RoleMountDecision.Skip(RoleMountSkipReason.McmOff);
+            }
+
+            // The player's own gear changes only when the player explicitly allowed it.
+            if (facts.IsPlayerHero && !facts.PlayerGearOn)
+            {
+                return RoleMountDecision.Skip(RoleMountSkipReason.PlayerGearOff);
             }
 
             if (facts.InBattleOrMission)

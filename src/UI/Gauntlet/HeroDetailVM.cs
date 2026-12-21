@@ -119,6 +119,10 @@ namespace CompanionSuite.UI.Gauntlet
 
         /// <summary>The former help lines, now tooltips: the suggestion behind the role, what is ready to develop (the party button's tooltip also carries the plan).</summary>
         [DataSourceProperty] public HintViewModel RoleStateHint { get; } = new HintViewModel();
+
+        /// <summary>Tooltip of the role section title: foot roles put the horse down, mounted roles take it up (T-0705).</summary>
+        [DataSourceProperty] public HintViewModel RoleMountHint { get; } = new HintViewModel(new TextObject(
+            "{=CMS_Detail_HintRoleMount}Foot roles (Infantry, Archer, Crossbow, Skirmisher) put the horse and its harness into the party inventory. Mounted roles take the best horse from the inventory again. Nothing is sold or lost."));
         [DataSourceProperty] public HintViewModel DevelopReadyHint { get; } = new HintViewModel();
         [DataSourceProperty] public string MusterText { get; }
         [DataSourceProperty] public string BackText { get; }
@@ -995,10 +999,12 @@ namespace CompanionSuite.UI.Gauntlet
 
             // The one funnel: stores the role (Automatic drops the pin and re-applies the suggestion) and moves the horse.
             LeaderSetupService setup = SuiteServices.LeaderSetupService;
+            RoleMountMove move = RoleMountMove.None;
             if (setup == null || !setup.SetArchetype(
                 _hero,
                 option.IsReset ? (CombatArchetype?)null : option.Archetype,
-                option.IsReset ? RoleMountTrigger.PlayerAutomatic : RoleMountTrigger.PlayerDetail))
+                option.IsReset ? RoleMountTrigger.PlayerAutomatic : RoleMountTrigger.PlayerDetail,
+                out move))
             {
                 Result("role", "not changed");
                 return;
@@ -1010,6 +1016,14 @@ namespace CompanionSuite.UI.Gauntlet
             ResultText = option.IsReset
                 ? new TextObject("{=CMS_Detail_ResRoleAuto}Combat role follows the suggestion again: {ROLE}.").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString()
                 : new TextObject("{=CMS_Detail_ResRole}Combat role set to {ROLE}.").SetTextVariable("ROLE", ArchetypeDisplay.Label(profile.Archetype)).ToString();
+            if (move == RoleMountMove.ToInventory)
+            {
+                ResultText += " " + new TextObject("{=CMS_Detail_ResRoleHorseOut}Horse and harness moved to the party inventory.").ToString();
+            }
+            else if (move == RoleMountMove.FromInventory)
+            {
+                ResultText += " " + new TextObject("{=CMS_Detail_ResRoleHorseIn}A horse from the party inventory was put on.").ToString();
+            }
         }
 
         /// <summary>Bound to "Muster plan...": the screen closes the roster, then opens the leader's Muster window.</summary>

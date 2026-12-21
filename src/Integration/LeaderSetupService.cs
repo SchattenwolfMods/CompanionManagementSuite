@@ -141,6 +141,14 @@ namespace CompanionSuite.Integration
         /// </summary>
         public bool SetArchetype(Hero hero, CombatArchetype? archetype, RoleMountTrigger trigger)
         {
+            RoleMountMove move;
+            return SetArchetype(hero, archetype, trigger, out move);
+        }
+
+        /// <summary>As above; <paramref name="move"/> tells whether a horse or harness moved to or from the party inventory.</summary>
+        public bool SetArchetype(Hero hero, CombatArchetype? archetype, RoleMountTrigger trigger, out RoleMountMove move)
+        {
+            move = RoleMountMove.None;
             if (!HeroEligibility.IsManageable(hero))
             {
                 return false;
@@ -182,7 +190,7 @@ namespace CompanionSuite.Integration
                 return false;
             }
 
-            RoleMountService.ApplyRoleChange(hero, roleAfter, roleBefore, trigger);
+            move = RoleMountService.ApplyRoleChange(hero, roleAfter, roleBefore, trigger);
             NotifyChanged(hero);
             return true;
         }

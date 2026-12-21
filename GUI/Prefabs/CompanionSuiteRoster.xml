@@ -210,7 +210,12 @@
 
                                 <!--Combat role: seven roles and Automatic, two columns of four; 16 px text keeps the longest German names on one line.
                                     The state line explains automatic/pinned; the suggestion behind it is its tooltip.-->
-                                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionRoleText" />
+                                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26">
+                                  <Children>
+                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionRoleText" />
+                                    <HintWidget DataSource="{RoleMountHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                  </Children>
+                                </Widget>
                                 <GridWidget Id="DetailRoleGrid" DataSource="{RoleOptions}" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" DefaultCellWidth="200" DefaultCellHeight="42" ColumnCount="2">
                                   <ItemTemplate>
                                     <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="196" SuggestedHeight="38" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="ButtonBrush2" IsSelected="@IsSelected" Command.Click="ExecutePick" UpdateChildrenStates="true">

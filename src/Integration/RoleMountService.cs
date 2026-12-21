@@ -25,22 +25,22 @@ namespace CompanionSuite.Integration
 
         private static readonly Dictionary<string, int> WarnedDay = new Dictionary<string, int>();
 
-        /// <summary>Applies the rule for one role change. Returns true when the hero's gear was moved.</summary>
-        public static bool ApplyRoleChange(Hero hero, CombatArchetype effectiveRole, CombatArchetype oldRole, RoleMountTrigger trigger)
+        /// <summary>Applies the rule for one role change. Returns what happened to the hero's gear.</summary>
+        public static RoleMountMove ApplyRoleChange(Hero hero, CombatArchetype effectiveRole, CombatArchetype oldRole, RoleMountTrigger trigger)
         {
             string who = hero?.Name?.ToString() ?? "?";
             try
             {
                 if (hero == null || !RoleMountRule.IsPlayerTrigger(trigger))
                 {
-                    return false;
+                    return RoleMountMove.None;
                 }
 
                 Equipment equipment = hero.BattleEquipment;
                 if (equipment == null)
                 {
                     SuiteLog.Skip(Feature, who, "no battle equipment");
-                    return false;
+                    return RoleMountMove.None;
                 }
 
                 HashSet<string> locked = InventoryLocks.Ids();
@@ -50,6 +50,8 @@ namespace CompanionSuite.Integration
                     NewRole = effectiveRole,
                     Trigger = trigger,
                     McmOn = RoleMountSettings.Enabled,
+                    IsPlayerHero = hero == Hero.MainHero,
+                    PlayerGearOn = PlayerArmorSettings.Enabled,
                     PartyKind = HeroEligibility.PartyKindOf(hero),
                     InBattleOrMission = (hero.PartyBelongedTo != null && hero.PartyBelongedTo.MapEvent != null) || Mission.Current != null,
                     Horse = WornFacts(equipment, EquipmentIndex.Horse, locked),
@@ -67,7 +69,7 @@ namespace CompanionSuite.Integration
                     string reason = RoleMountText.ReasonText(decision.Reason)
                         + (decision.Roster == RoleMountRoster.None ? string.Empty : " in " + RoleMountText.RosterName(decision.Roster));
                     SuiteLog.Skip(Feature, who, reason);
-                    return false;
+                    return RoleMountMove.None;
                 }
 
                 string before;
@@ -78,18 +80,18 @@ namespace CompanionSuite.Integration
                 if (!moved)
                 {
                     SuiteLog.Count(Feature, ProofOutcome.Failed);
-                    return false;
+                    return RoleMountMove.None;
                 }
 
                 SuiteLog.Decision(Feature, who, RoleMountText.Inputs(facts, decision), RoleMountText.DecisionText(decision), before, after);
                 SuiteLog.Count(Feature, ProofOutcome.Changed);
-                return true;
+                return decision.Action == RoleMountAction.Remove ? RoleMountMove.ToInventory : RoleMountMove.FromInventory;
             }
             catch (Exception ex)
             {
                 SuiteLog.Error("role-mount of " + who, ex);
                 SuiteLog.Count(Feature, ProofOutcome.Failed);
-                return false;
+                return RoleMountMove.None;
             }
         }
 

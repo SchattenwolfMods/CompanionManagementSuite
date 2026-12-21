@@ -52,6 +52,43 @@ namespace CompanionSuite.Tests
         }
 
         [Theory]
+        [InlineData(CombatArchetype.Infantry)]
+        [InlineData(CombatArchetype.Cavalry)]
+        public void PlayerHero_WithGearSwitchOff_Skips(CombatArchetype role)
+        {
+            RoleMountFacts facts = Facts(role, Horse("h", 10));
+            facts.Horse = Worn();
+            facts.IsPlayerHero = true;
+            facts.PlayerGearOn = false;
+
+            RoleMountDecision d = RoleMountRule.Decide(facts);
+
+            Assert.Equal(RoleMountAction.Skip, d.Action);
+            Assert.Equal(RoleMountSkipReason.PlayerGearOff, d.Reason);
+        }
+
+        [Fact]
+        public void PlayerHero_WithGearSwitchOn_Moves()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Horse = Worn();
+            facts.IsPlayerHero = true;
+            facts.PlayerGearOn = true;
+
+            Assert.Equal(RoleMountAction.Remove, RoleMountRule.Decide(facts).Action);
+        }
+
+        [Fact]
+        public void Companion_IgnoresGearSwitch()
+        {
+            RoleMountFacts facts = Facts(CombatArchetype.Infantry);
+            facts.Horse = Worn();
+            facts.PlayerGearOn = false;
+
+            Assert.Equal(RoleMountAction.Remove, RoleMountRule.Decide(facts).Action);
+        }
+
+        [Theory]
         [MemberData(nameof(FootRoles))]
         public void FootRole_WithHorseAndHarness_RemovesBoth(CombatArchetype role)
         {
