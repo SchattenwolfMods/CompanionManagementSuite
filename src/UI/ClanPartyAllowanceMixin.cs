@@ -346,7 +346,7 @@ namespace CompanionSuite.UI
         }
 
         [DataSourceProperty]
-        public string CmsAutonomousLabel => new TextObject("{=CMS_Allowance_AutonomousLabel}Fully autonomous (shopping and development)").ToString();
+        public string CmsAutonomousLabel => new TextObject("{=CMS_Allowance_AutonomousLabel}Fully autonomous").ToString();
 
         /// <summary>Allowance, development Auto and shopping on their own all set; writing applies all of them (or none).</summary>
         [DataSourceProperty]

@@ -199,7 +199,7 @@ namespace CompanionManagementSuite.Scenarios
 
                 // allowance.*: layout of the block (balance row visible = the tallest state) at the rig's resolution.
                 yield return ScenarioStep.Ticks(3);
-                AllowancePanelLayout.Check(ctx, "allowance.", layer?.UIContext?.Root, "Fully autonomous (shopping and development)");
+                AllowancePanelLayout.Check(ctx, "allowance.", layer?.UIContext?.Root, "Fully autonomous");
                 foreach (ScenarioStep step in ctx.Screenshot("allowance-panel-1080"))
                 {
                     yield return step;
@@ -215,7 +215,7 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check("allowance.treasury-on", treasuryOk, "slider disabled and balance row hidden while the treasury option is on",
                     "slider " + (treasurySlider == null ? "missing" : "disabled " + treasurySlider.IsDisabled)
                     + ", balance row " + (balanceRow == null ? "missing" : "visible " + balanceRow.IsRecursivelyVisible()));
-                AllowancePanelLayout.Check(ctx, "allowance.treasury-on.", layer?.UIContext?.Root, "Fully autonomous (shopping and development)");
+                AllowancePanelLayout.Check(ctx, "allowance.treasury-on.", layer?.UIContext?.Root, "Fully autonomous");
                 foreach (ScenarioStep step in ctx.Screenshot("allowance-panel-treasury"))
                 {
                     yield return step;

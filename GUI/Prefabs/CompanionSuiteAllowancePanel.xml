@@ -87,7 +87,7 @@
                     <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@CmsAllowanceUnlimited" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
                       <Children>
                         <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
-                        <TextWidget Id="CmsTreasuryLabel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" PositionYOffset="-35" Brush="Clan.Party.Wage.Text" Text="@CmsAllowanceUnlimitedLabel" />
+                        <TextWidget Id="CmsTreasuryLabel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Right" PositionYOffset="-35" Brush="Clan.Party.Wage.Text" Text="@CmsAllowanceUnlimitedLabel" />
                       </Children>
                     </ButtonWidget>
                     <HintWidget DataSource="{CmsAllowanceUnlimitedHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />

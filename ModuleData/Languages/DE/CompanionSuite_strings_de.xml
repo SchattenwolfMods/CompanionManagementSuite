@@ -135,7 +135,7 @@
     <string id="CMS_Allowance_PerWeek" text="{AMOUNT} pro Woche" />
     <string id="CMS_Allowance_SetAside" text="Zurückgelegt: {BALANCE}" />
     <string id="CMS_Allowance_TreasuryLabel" text="Clankasse" />
-    <string id="CMS_Allowance_AutonomousLabel" text="Ganz selbstständig (Einkauf, Entwicklung)" />
+    <string id="CMS_Allowance_AutonomousLabel" text="Ganz selbstständig" />
     <string id="CMS_Allowance_ShopsLabel" text="Kauft auf eigene Faust" />
     <string id="CMS_Allowance_Payday" text="Budgettag: {TOTAL} Gold für {COUNT} Held(en) zurückgelegt." />
     <string id="CMS_Allowance_RemainingUnlimited" text="Budget: unbegrenzt." />
