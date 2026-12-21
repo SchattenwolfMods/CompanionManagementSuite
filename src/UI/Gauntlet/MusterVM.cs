@@ -75,7 +75,7 @@ namespace CompanionSuite.UI.Gauntlet
             HintAllowance = new HintViewModel(new TextObject(
                 "{=CMS_Muster_HintAllowance}Gold the leader may spend on gear. Change it in Clan > Parties."));
             HintArchetype = new HintViewModel(new TextObject(
-                "{=CMS_Setup_HintArchetype}Combat role of this leader: it steers equipment and training. Automatic follows the suggestion. Changes apply at once and are shared with the roster. Foot roles (Infantry, Archer, Crossbow, Skirmisher) put the horse and its harness into the party inventory. Mounted roles take the best horse from the inventory again. Nothing is sold or lost."));
+                "{=CMS_Setup_HintArchetype}Combat role of this leader: it steers equipment and training. Automatic follows the suggestion. Changes apply at once and are shared with the roster. Foot roles (Infantry, Archer, Crossbow, Skirmisher) put the horse and its harness into the party inventory; a hero leading their own party keeps them worn, because towns sell horses stored there. Mounted roles take the best horse from the inventory again. Nothing is sold or lost."));
             HintDevelopment = new HintViewModel(new TextObject(
                 "{=CMS_Setup_HintDevelopment}Off: untouched. Suggest: proposals only. Auto: focus and attribute points are spent automatically, which cannot be undone in a save. Changes apply at once."));
             HintAutonomous = new HintViewModel(new TextObject(
