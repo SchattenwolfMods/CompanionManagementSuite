@@ -138,6 +138,13 @@ namespace CompanionSuite
                 // pick. Extends the vanilla model, so its behaviour stays available as the fallback.
                 campaignStarter.AddModel(new RoleAwareEquipmentSelectionModel());
                 SuiteLog.Line("role-aware lord equipment model registered");
+
+                // Steers AI troop upgrades of plan-managed parties. Decorates whatever upgrade model is registered
+                // before it (vanilla or NavalDLC's), so the wrapped type in the log proves the load order.
+                var upgradeModel = new PlanAwareTroopUpgradeModel();
+                campaignStarter.AddModel<TaleWorlds.CampaignSystem.ComponentInterfaces.PartyTroopUpgradeModel>(upgradeModel);
+                SuiteLog.Line("plan-aware troop upgrade model registered, wraps "
+                    + (upgradeModel.WrappedModelTypeName ?? "(unknown)"));
             }
         }
 

@@ -177,6 +177,47 @@ The chat line counts all managed heroes (companions plus manageable family), hen
 Q3 (done here): the roster dump and the player clan line moved from the session-launched event, where a new campaign
 still has a placeholder hero and clan, to this map-ready point.
 
+### M2 design (O3/O4 closed by decompiling 1.5.7 + NavalDLC; adopted per standing approval, 2026-12-21, ticket T-0691)
+
+A party is *plan-managed* when its leader is an own-party leader of the player clan (not the player) with a non-empty
+muster plan. Every hook passes through unchanged for the main party, `Hero.MainHero`, garrisons and parties without a plan.
+
+- **Model chaining.** `CampaignGameStarter.AddModel<T>(MBGameModel<T>)` calls `Initialize(previous model)`, so a
+  decorator subclasses the abstract model directly and delegates every member to `BaseModel`. NavalDLC registers its
+  own `internal` `NavalDLCPartyTroopUpgradeModel` the same way; `SubModule.xml` gains an optional `NavalDLC` dependency so
+  the suite loads after it and wraps it. The rig logs the wrapped type.
+- **Upgrades (D7, `PlanAwareTroopUpgradeModel`).** Vanilla `PartyUpgraderCampaignBehavior.UpgradeReadyTroops` (daily and
+  after battles, skips the main party) asks `IsTroopUpgradeable`, builds the candidates over `UpgradeTargets` (XP, wage
+  limit and trade-gold filters; a candidate with chance 0 still stays in the list) and picks weighted by
+  `GetUpgradeChanceForTroopUpgrade`; a single candidate always wins and all-zero weights pick the first. Hence:
+  - `GetUpgradeChanceForTroopUpgrade` (AI-only caller): the planned branch (`MusterPlanner.ChooseUpgradeTarget`) keeps the
+    base chance, every other branch gets 0.
+  - `IsTroopUpgradeable` returns false for a plan-managed party when no branch leads to the plan, or when the planned
+    branch would be dropped by the vanilla filters (then an unplanned sibling would win by default). The filter math is an
+    engine-free function mirroring vanilla's four candidate filters (xp, wage limit, trade gold, bandit rules), unit-tested.
+  - Main party: `IsTroopUpgradeable`/`CanPartyUpgradeTroopToTarget` are also used by the player's party screen, so they
+    pass through for `PartyBase.MainParty`.
+  - Known limits: vanilla moves all ready units of a troop into the chosen branch at once, so a deficit can be overshot
+    (the extra units are still the planned branch). The proof log writes one line per decision per party+troop per day.
+- **Recruit control (D8, `PlanAwareVolunteerModel`).** `MaximumIndexHeroCanRecruitFromHero` returns -1 when the buyer is
+  the leader of a plan-managed party, so vanilla `RecruitVolunteersFromNotable` takes nobody; the player's recruitment
+  screen (buyer `Hero.MainHero`) is unaffected. Tavern mercenaries are not gated by this model; steering them needs a
+  Harmony patch, so they stay vanilla (documented limit; the optional release, D9, catches unwanted ones).
+- **Recruiter (`MusterRecruiter`).** On settlement entry of a plan-managed party: per notable, the volunteers below the
+  base model's index limit form the offer, `MusterPlanner.RecruitList` picks, and each pick replays vanilla's AI sequence:
+  cost from `PartyWageModel.GetTroopRecruitmentCost`, the same pre-checks (trade gold, wage budget, size and wage limit,
+  notable alive), `GiveGoldAction.ApplyBetweenCharacters(leader, null, cost)`, `VolunteerTypes[i] = null`,
+  `AddElementToMemberRoster`, `CampaignEventDispatcher.OnTroopRecruited`. Paid from the party's gold (D6).
+- **Recruitment trips.** The daily trip pass also starts a `TripPurpose.Recruitment` trip (MCM "recruitment trips", on)
+  for a plan-managed party with an open deficit, no active trip and no recruit for N days (MCM, default 7; the clock
+  starts at the first daily pass that sees the deficit); target via `TripPlanner.ChooseTown` with the plan culture. On
+  arrival the recruiter runs and the trip ends.
+- **Release (D9).** `MusterPlanner.ReleaseList` weekly, executed like vanilla desertion
+  (`MemberRoster.AddToCounts(troop, -n, false, -wounded)` + `CampaignEventDispatcher.OnTroopsDeserted`); MCM off by default.
+- **Proof log.** One line per redirected upgrade, blocked upgrade (reason), recruit, skipped volunteer reason summary,
+  trip start and release.
+- **Build order.** M2a upgrades + AC9, M2b recruit control + recruiter + AC10, M2c trips + release + MCM + docs.
+
 ## Ansatz + Architektur
 
 Same Logic + Connector split as the rest of the suite. All decisions above are engine-free and
@@ -381,10 +422,11 @@ Pre (close [OPEN] before the slice that needs it, with `ilspycmd`/runtime check)
   when NavalDLC's override is the one loaded.
 - O2 (A2) Which behavior stocks weapons/armor/horses into town `ItemRoster` (decompile found none);
   check at runtime in the A2 scenario, seed stock there.
-- O3 (M2) All callers of `VolunteerModel.MaximumIndexHeroCanRecruitFromHero` - safe for a decorator? If
-  not: Harmony prefix (adds Harmony as dependency).
-- O4 (M2) Decorator chaining: obtain the previously registered `PartyTroopUpgradeModel`/`VolunteerModel`
-  (NavalDLC) and delegate every member; does `UpgradeReadyTroops` consult `IsTroopUpgradeable`?
+- O3 (M2) closed 2026-12-21: a decorator is safe; see "M2 design" (callers: AI `RecruitVolunteersFromNotable` and the
+  player's `RecruitmentVM` with `Hero.MainHero` as buyer). No Harmony needed.
+- O4 (M2) closed 2026-12-21: `AddModel<T>` passes the previously registered model to `Initialize`, so `BaseModel` is
+  NavalDLC's internal model when the suite loads after NavalDLC; `UpgradeReadyTroops` consults `IsTroopUpgradeable`
+  per roster element; see "M2 design".
 - O5 (A3) closed: `NavigationType` comes from `AiHelper.GetBestNavigationTypeAndAdjustedDistanceOfSettlementForMobileParty` (as vanilla's visit behaviour). `DoNotMakeNewDecisions` is a saved property, so the lock was dropped altogether: trips steer through an AI behaviour score instead (see "Decisions after Gate 2", A3 steering); nothing locked is ever saved and no README note is needed.
 - O6 (M1) Configs folder API for presets; troop portrait widget (`ImageIdentifierWidget` data) in 1.5.7.
 
