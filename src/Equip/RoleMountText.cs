@@ -43,6 +43,7 @@ namespace CompanionSuite.Equip
                 case RoleMountSkipReason.NothingWorn: return "no horse worn";
                 case RoleMountSkipReason.AlreadyMounted: return "horse already worn";
                 case RoleMountSkipReason.NoUsableHorse: return "no usable horse in roster";
+                case RoleMountSkipReason.OwnPartySellsHorses: return "own party would sell a stored horse in town";
                 default: return "none";
             }
         }

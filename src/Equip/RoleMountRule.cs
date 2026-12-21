@@ -54,6 +54,12 @@ namespace CompanionSuite.Equip
 
         /// <summary>The hero is the player and the explicit player-gear switch is off.</summary>
         PlayerGearOff = 10,
+
+        /// <summary>
+        /// A foot role in an own clan party: vanilla sells horses and harnesses from that roster on town entry
+        /// (PartiesBuyHorseCampaignBehavior, PartiesSellLootCampaignBehavior), so the horse stays worn.
+        /// </summary>
+        OwnPartySellsHorses = 11,
     }
 
     /// <summary>What a role change did to the hero's gear, for the result text.</summary>
@@ -289,6 +295,12 @@ namespace CompanionSuite.Equip
             if ((horse && facts.Horse.QuestItem) || (harness && facts.Harness.QuestItem))
             {
                 return RoleMountDecision.Skip(RoleMountSkipReason.QuestItem, roster, spare);
+            }
+
+            // Only the main party is exempt from the vanilla town-entry sales; elsewhere a stored horse would be sold.
+            if (roster == RoleMountRoster.OwnParty)
+            {
+                return RoleMountDecision.Skip(RoleMountSkipReason.OwnPartySellsHorses, roster, spare);
             }
 
             // A lock guards against sale and auto-transfer, not against moving the item: removal is allowed.

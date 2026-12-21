@@ -242,7 +242,7 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
-        public void OwnClanParty_UsesOwnPartyRoster()
+        public void OwnClanParty_FootRole_KeepsHorseWorn_BecauseVanillaSellsIt()
         {
             RoleMountFacts facts = Facts(CombatArchetype.Infantry);
             facts.PartyKind = AwayPartyKind.OwnClanParty;
@@ -250,7 +250,8 @@ namespace CompanionSuite.Tests
 
             RoleMountDecision d = RoleMountRule.Decide(facts);
 
-            Assert.Equal(RoleMountAction.Remove, d.Action);
+            Assert.Equal(RoleMountAction.Skip, d.Action);
+            Assert.Equal(RoleMountSkipReason.OwnPartySellsHorses, d.Reason);
             Assert.Equal(RoleMountRoster.OwnParty, d.Roster);
         }
 
