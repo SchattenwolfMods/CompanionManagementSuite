@@ -232,7 +232,8 @@ namespace CompanionSuite.Integration
                     return ShoppingResult.Skipped(poolOff);
                 }
 
-                if (account.ClearUnlimited())
+                // An idle hero (Resident) may be a leader without a party and keeps his Unlimited flag (design 2.5).
+                if (mode != ShopMode.Resident && account.ClearUnlimited())
                 {
                     _allowance.Save(leader, account);
                     SuiteLog.Notice("pool: non-leader unlimited cleared for " + leader.Name);
@@ -258,7 +259,7 @@ namespace CompanionSuite.Integration
             }
 
             // The player's reserve, not the allowance, is what limits the budget (D1: "says so" when it stops).
-            bool reserveBound = account.Unlimited || Math.Max(0, playerStart - reserve) < account.Balance;
+            bool reserveBound = (account.Unlimited && !poolFunded) || Math.Max(0, playerStart - reserve) < account.Balance;
 
             CombatArchetype archetype = ResolveArchetype(leader);
 
@@ -335,8 +336,11 @@ namespace CompanionSuite.Integration
                         StopKind stop = ExecuteStep(
                             leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots, receipt,
                             purchase.ByPreference ? ", preference " + preference.Describe() : string.Empty, out detail);
-                        if (poolFunded && receipt.MarketBuy)
+                        // Only a step that ended with a bought item in a slot is a purchase; a rolled-back step (the spread loss is on
+                        // the rollback warning) writes no line. The price is what the share really paid, so price - resale = balance change.
+                        if (poolFunded && receipt.MarketBuy && PoolPurchaseLine.IsPurchase(receipt.NewItems.Count))
                         {
+                            receipt.Paid = PoolPurchaseLine.PriceFor(purseBefore - Hero.MainHero.Gold, receipt.Received);
                             LogPoolStep(leader, settlement, mode, purchase, receipt, account.Balance - spentSoFar,
                                 account.Balance - (playerStart - Hero.MainHero.Gold), purseBefore);
                         }

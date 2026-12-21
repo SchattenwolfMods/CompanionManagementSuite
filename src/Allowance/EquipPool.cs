@@ -157,6 +157,15 @@ namespace CompanionSuite.Allowance
             return f.InPlayerTown && !f.HasOtherParty;
         }
 
+        /// <summary>
+        /// Unlimited is ignored and cleared on main-party companions and governors only. An idle hero (no party, no governor
+        /// post) keeps it: it can be a leader without a party who gets a party again (T-0707 section 2.5, W4).
+        /// </summary>
+        public static bool ClearsUnlimited(PoolHeroFacts f)
+        {
+            return f != null && (f.InMainParty || f.GovernorOfTown || f.GovernorOfCastle);
+        }
+
         /// <summary>Head count N of the recipients.</summary>
         public static int CountRecipients(IEnumerable<PoolHeroFacts> heroes)
         {

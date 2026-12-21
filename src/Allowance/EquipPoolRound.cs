@@ -108,7 +108,7 @@ namespace CompanionSuite.Allowance
                     entry.Created = true;
                 }
 
-                entry.UnlimitedCleared = entry.Account.ClearUnlimited();
+                entry.UnlimitedCleared = EquipPool.ClearsUnlimited(entry.Facts) && entry.Account.ClearUnlimited();
                 entry.Credited = entry.Account.CreditShare(result.Share, result.Ceiling);
                 result.Credited += entry.Credited;
             }
@@ -120,6 +120,16 @@ namespace CompanionSuite.Allowance
         public static int DefaultPercentFor(bool isOwnPartyLeader, int autonomousDefaultPercent)
         {
             return isOwnPartyLeader ? autonomousDefaultPercent : 0;
+        }
+
+        /// <summary>
+        /// Percent of an existing account when its hero becomes a party leader (T-0707 W3): an account opened for the pool
+        /// (percent 0, not unlimited) gets the leader default instead of silently paying 0 %; any other account keeps its
+        /// percent. The balance is never touched (OPEN-1).
+        /// </summary>
+        public static int PercentOnBecomingLeader(int percent, bool unlimited, int autonomousDefaultPercent)
+        {
+            return percent == 0 && !unlimited ? autonomousDefaultPercent : percent;
         }
     }
 }

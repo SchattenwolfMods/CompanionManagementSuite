@@ -41,6 +41,18 @@ namespace CompanionSuite.Allowance
             return !(poolFunded && fromMarket);
         }
 
+        /// <summary>A step is a purchase for the <c>[pool]</c> line only when at least one bought item ended up in a slot (a rolled-back step has none).</summary>
+        public static bool IsPurchase(int itemsInSlots)
+        {
+            return itemsInSlots > 0;
+        }
+
+        /// <summary>The price of the line: the purse the step really cost plus what was sold back, so price - resale equals the balance change.</summary>
+        public static int PriceFor(int purseSpent, int resale)
+        {
+            return System.Math.Max(0, purseSpent + System.Math.Max(0, resale));
+        }
+
         public static string PathLabel(PoolPath path)
         {
             switch (path)

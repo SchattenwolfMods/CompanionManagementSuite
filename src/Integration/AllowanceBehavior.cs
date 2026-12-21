@@ -870,6 +870,31 @@ namespace CompanionSuite.Integration
             SuiteLog.Count("allowance", ProofOutcome.Changed);
         }
 
+        /// <summary>
+        /// A hero who has just become a party leader and holds an account opened for the pool (percent 0) gets the leader
+        /// default percent, so he is not paid 0 % as a leader (T-0707 W3). The balance stays (OPEN-1).
+        /// </summary>
+        private void LiftPoolAccountToLeaderPercent(Hero hero)
+        {
+            AllowanceData data;
+            if (!_accounts.TryGetValue(hero, out data) || data == null)
+            {
+                return;
+            }
+
+            int lifted = EquipPoolRound.PercentOnBecomingLeader(data.Percent, data.Unlimited != 0, AllowanceSettings.Current.AutonomousDefaultPercent);
+            if (lifted == data.Percent)
+            {
+                return;
+            }
+
+            int old = data.Percent;
+            data.Percent = lifted;
+            SuiteLog.Decision("allowance", hero.Name.ToString(), "became a party leader with a pool account (0 %)",
+                "leader default percent", old + " %, balance " + data.Balance, lifted + " %, balance kept");
+            SuiteLog.Count("allowance", ProofOutcome.Changed);
+        }
+
         /// <summary>Releases the reservation of every account holder whose own party ended since the last check.</summary>
         private void CheckPartyEnds()
         {
@@ -900,6 +925,11 @@ namespace CompanionSuite.Integration
 
                     if (isLeader && hero.IsAlive && !hero.IsPrisoner)
                     {
+                        if (!_leaders.Contains(hero))
+                        {
+                            LiftPoolAccountToLeaderPercent(hero);
+                        }
+
                         _leaders.Add(hero);
                     }
                     else

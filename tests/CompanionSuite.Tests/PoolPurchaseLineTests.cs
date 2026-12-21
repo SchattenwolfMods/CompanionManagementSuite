@@ -33,6 +33,25 @@ namespace CompanionSuite.Tests
             Assert.Contains("path " + label + " in", PoolPurchaseLine.Format(Sample(path)));
         }
 
+        [Theory]
+        [InlineData(0, false)]
+        [InlineData(1, true)]
+        [InlineData(2, true)]
+        public void IsPurchase_NeedsAnItemInASlot(int itemsInSlots, bool expected)
+        {
+            Assert.Equal(expected, PoolPurchaseLine.IsPurchase(itemsInSlots));
+        }
+
+        [Theory]
+        [InlineData(1050, 150, 1200)]
+        [InlineData(300, 0, 300)]
+        [InlineData(-20, 0, 0)]
+        public void PriceFor_NetPlusResale_MatchesTheBalanceChange(int purseSpent, int resale, int price)
+        {
+            Assert.Equal(price, PoolPurchaseLine.PriceFor(purseSpent, resale));
+            Assert.Equal(System.Math.Max(0, purseSpent), System.Math.Max(0, PoolPurchaseLine.PriceFor(purseSpent, resale) - resale));
+        }
+
         [Fact]
         public void Format_NoResale_NetEqualsPrice()
         {

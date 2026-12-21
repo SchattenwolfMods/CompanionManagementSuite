@@ -331,12 +331,22 @@ namespace CompanionManagementSuite.Scenarios
                 // The weekly equipment pool credits A his share: at most the whole pool (P % of the mod's weekly net basis, 0 without a surplus).
                 int paydayBasis = service.WeeklyIncomeBasis;
                 int poolTotal = EquipPool.Pool(PoolPercent, paydayBasis);
+                long paydayOffset = CompanionFixture.LogLength();
                 allowance.RunEquipPool(AllowanceSettings.Current);
                 AllowanceAccount credited = StoredAccount(service, a);
                 int delta = credited != null ? credited.Balance - balanceBefore : -1;
-                ctx.Check("payday.credited", credited != null && delta >= 0 && delta <= poolTotal,
-                    "A's balance rose by his pool share, 0 <= share <= pool " + poolTotal + " (" + PoolPercent + " %, basis " + paydayBasis + ", balance " + balanceBefore + ")",
-                    credited == null ? "no account" : "balance " + credited.Balance + " (+" + delta + ")");
+
+                // The summary line of the round names the share the round computed; with a positive pool A (Equip Auto, main party) must have got it.
+                string paydayLog = CompanionFixture.ReadLogSince(paydayOffset);
+                Match summary = Regex.Match(paydayLog ?? string.Empty, @"\| heroes (\d+) \| share (\d+) \|");
+                int recipients = summary.Success ? int.Parse(summary.Groups[1].Value) : -1;
+                int share = summary.Success ? int.Parse(summary.Groups[2].Value) : -1;
+                bool creditOk = credited != null && summary.Success && recipients >= 1
+                    && (poolTotal > 0 ? share > 0 && delta > 0 && delta <= share : delta == 0);
+                ctx.Check("payday.credited", creditOk,
+                    "pool " + poolTotal + " (" + PoolPercent + " %, basis " + paydayBasis + "): with a pool above 0 A's balance rose by 0 < share <= the round's share (>= 1 recipient); pool 0 credits nothing",
+                    credited == null ? "no account"
+                        : "balance " + credited.Balance + " (+" + delta + "), " + (summary.Success ? "heroes " + recipients + ", share " + share : "no summary line"));
                 ctx.Check("payday.gold-unchanged", Hero.MainHero.Gold == goldBeforePayday, "player gold unchanged",
                     (Hero.MainHero.Gold - goldBeforePayday).ToString("+0;-0;0"));
                 ctx.Check("payday.opens-no-account", StoredAccount(service, b) == null, "the payday opened no account for B", StoredAccount(service, b) == null ? "none" : "account exists");

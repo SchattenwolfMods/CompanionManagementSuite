@@ -147,6 +147,41 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void Run_UnlimitedOnIdlePartylessHero_Kept_ButStillCredited()
+        {
+            PoolHeroFacts idle = new PoolHeroFacts
+            {
+                Alive = true, Active = true, Adult = true, InPlayerClan = true, EquipAuto = true, InPlayerTown = true,
+            };
+            var acc = new AllowanceAccount(0, true, 10, true);
+            var e = Entry(idle, acc);
+            EquipPoolRound.Run(10, 10000, 0, new List<PoolEntry> { e });
+            Assert.True(acc.Unlimited);
+            Assert.False(e.UnlimitedCleared);
+            Assert.True(e.Credited > 0);
+        }
+
+        [Fact]
+        public void ClearsUnlimited_OnlyMainPartyAndGovernors()
+        {
+            Assert.True(EquipPool.ClearsUnlimited(Companion()));
+            Assert.True(EquipPool.ClearsUnlimited(new PoolHeroFacts { GovernorOfTown = true }));
+            Assert.True(EquipPool.ClearsUnlimited(new PoolHeroFacts { GovernorOfCastle = true }));
+            Assert.False(EquipPool.ClearsUnlimited(new PoolHeroFacts { InPlayerTown = true }));
+            Assert.False(EquipPool.ClearsUnlimited(null));
+        }
+
+        [Theory]
+        [InlineData(0, false, 5, 5)]
+        [InlineData(0, true, 5, 0)]
+        [InlineData(3, false, 5, 3)]
+        [InlineData(0, false, 0, 0)]
+        public void PercentOnBecomingLeader_LiftsOnlyPoolShapedAccounts(int percent, bool unlimited, int leaderDefault, int expected)
+        {
+            Assert.Equal(expected, EquipPoolRound.PercentOnBecomingLeader(percent, unlimited, leaderDefault));
+        }
+
+        [Fact]
         public void Run_UnlimitedOnNonLeader_Cleared()
         {
             var acc = new AllowanceAccount(0, true, 10, true);
