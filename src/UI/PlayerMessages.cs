@@ -209,10 +209,21 @@ namespace CompanionSuite.UI
             Info(text, enabled);
         }
 
-        /// <summary>A trip ended early; the leader's party is back under normal AI control.</summary>
-        public static void TripCancelled(string leader, TripCancelReason reason, bool enabled)
+        /// <summary>A plan-managed party set out for a town of its plan culture to recruit (automatic recruitment trip).</summary>
+        public static void TripStartedRecruit(string leader, string town, bool enabled)
         {
-            var text = new TextObject("{=CMS_Trip_Cancelled}{LEADER}'s shopping trip was cancelled: {REASON}.");
+            var text = new TextObject("{=CMS_Trip_StartedRecruit}{LEADER} is heading to {TOWN} to recruit troops.");
+            text.SetTextVariable("LEADER", leader);
+            text.SetTextVariable("TOWN", town);
+            Info(text, enabled);
+        }
+
+        /// <summary>A trip ended early; the leader's party is back under normal AI control.</summary>
+        public static void TripCancelled(string leader, TripCancelReason reason, TripPurpose purpose, bool enabled)
+        {
+            var text = purpose == TripPurpose.Recruitment
+                ? new TextObject("{=CMS_Trip_CancelledRecruit}{LEADER}'s recruitment trip was cancelled: {REASON}.")
+                : new TextObject("{=CMS_Trip_Cancelled}{LEADER}'s shopping trip was cancelled: {REASON}.");
             text.SetTextVariable("LEADER", leader);
             text.SetTextVariable("REASON", TripReasonText(reason));
             Info(text, enabled);

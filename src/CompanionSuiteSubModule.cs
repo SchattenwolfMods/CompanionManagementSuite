@@ -197,9 +197,13 @@ namespace CompanionSuite
             var recruiter = new MusterRecruiter();
             allowanceBehavior.Recruiter = recruiter;
             SuiteServices.MusterRecruiter = recruiter;
+            var releaser = new MusterReleaser();
+            allowanceBehavior.Releaser = releaser;
+            SuiteServices.MusterReleaser = releaser;
             SuiteServices.ShoppingService = shopping;
             var tripService = new TripService(allowanceBehavior, new PartyTripController());
             allowanceBehavior.Trips = tripService;
+            recruiter.Trips = tripService;
             SuiteServices.TripService = tripService;
             LeaderDialogs.Register(campaignStarter);
             SuiteLog.Line("behaviors registered; equip, role, development and governor services ready");

@@ -156,6 +156,17 @@ namespace CompanionSuite.Muster
             return result;
         }
 
+        /// <summary>
+        /// How many of <paramref name="releasing"/> units taken out of a troop stack of <paramref name="number"/> (of which
+        /// <paramref name="wounded"/> are wounded) must be wounded ones: healthy units go first, so only what exceeds the healthy
+        /// part is wounded. Always within 0..releasing.
+        /// </summary>
+        public static int WoundedPartOfRelease(int releasing, int number, int wounded)
+        {
+            int healthy = Math.Max(0, number - Math.Max(0, wounded));
+            return Math.Max(0, Math.Min(releasing, releasing - healthy));
+        }
+
         // ---- allocation ----
 
         /// <summary>Remaining deficit (incl. 0) for every planned troop after the greedy allocation.</summary>

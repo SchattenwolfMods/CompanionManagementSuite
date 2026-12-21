@@ -42,6 +42,9 @@ namespace CompanionSuite.Integration
         /// <summary>Set during module init; buys the volunteers a plan-managed party's muster plan wants when it enters a settlement (D8).</summary>
         public MusterRecruiter Recruiter { get; set; }
 
+        /// <summary>Set during module init; the optional weekly release of unwanted troops (D9, off by default).</summary>
+        public MusterReleaser Releaser { get; set; }
+
         public override void RegisterEvents()
         {
             CampaignEvents.OnSessionLaunchedEvent.AddNonSerializedListener(this, OnSessionLaunched);
@@ -177,6 +180,22 @@ namespace CompanionSuite.Integration
             }
         }
 
+        /// <summary>Campaign day the leader's recruitment clock started; 0 = not running.</summary>
+        public double GetRecruitClockDay(Hero hero)
+        {
+            AllowanceData data;
+            return hero != null && _accounts.TryGetValue(hero, out data) && data != null ? data.RecruitClockDay : 0;
+        }
+
+        public void SetRecruitClockDay(Hero hero, double day)
+        {
+            AllowanceData data;
+            if (hero != null && _accounts.TryGetValue(hero, out data) && data != null)
+            {
+                data.SetRecruitClockDay(day);
+            }
+        }
+
         /// <summary>Snapshot of the leaders whose trip is Travelling or Arrived.</summary>
         public List<Hero> HeroesWithActiveTrip()
         {
@@ -185,6 +204,21 @@ namespace CompanionSuite.Integration
             {
                 if (entry.Key != null && entry.Value != null
                     && (entry.Value.TripPhase == (int)TripPhase.Travelling || entry.Value.TripPhase == (int)TripPhase.Arrived))
+                {
+                    result.Add(entry.Key);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Snapshot of the account heroes whose recruitment clock is running (non-zero).</summary>
+        public List<Hero> HeroesWithRecruitClock()
+        {
+            var result = new List<Hero>();
+            foreach (KeyValuePair<Hero, AllowanceData> entry in _accounts)
+            {
+                if (entry.Key != null && entry.Value != null && entry.Value.RecruitClockDay != 0)
                 {
                     result.Add(entry.Key);
                 }
@@ -460,6 +494,16 @@ namespace CompanionSuite.Integration
 
             // RunPayday guards its own body with try/catch.
             RunPayday();
+
+            try
+            {
+                Releaser?.RunWeekly();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("muster release weekly", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
+            }
         }
 
         /// <summary>Drops visit marks of parties that were destroyed or are no longer in the marked settlement.</summary>

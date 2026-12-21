@@ -41,6 +41,13 @@ project and tells you what and why. A queue you filled yourself is never touched
 **Clan parties.** Suggests companions who could lead a party of their own while slots are free. Never
 creates one on its own - that costs gold now and wages forever.
 
+**Muster plan.** Each party leader of your clan can have a troop plan (Muster window). The plan now steers
+the party: troop upgrades go only toward planned troops, volunteers are recruited only when they lead to the
+plan (paid from the party's own gold), and a party that still lacks planned troops and has recruited nobody
+for a while travels to a town of the plan's culture to recruit (MCM, default 7 days). Optionally (off by
+default, MCM) a full party releases troops that lead to no planned troop, lowest tier first, at most a few per
+week. Tavern mercenaries stay vanilla; the release is what catches unwanted ones.
+
 **Lord equipment.** Vanilla picks an AI lord's gear at random from the culture templates, so their kit
 often has nothing to do with their skills. This picks the best-fitting set from the same templates -
 changing fit, not power level.

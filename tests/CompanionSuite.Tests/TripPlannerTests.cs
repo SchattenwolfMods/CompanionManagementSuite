@@ -264,5 +264,143 @@ namespace CompanionSuite.Tests
         {
             Assert.False(Auto(sit: new PartySituation(army, battle, siege), days: 99, budget: 99999));
         }
+
+        // ---- recruitment trips (M2c) ----
+
+        private static bool Recruit(int days = 7, bool deficit = true, PartySituation sit = null, bool active = false, TripSettings s = null)
+        {
+            return TripPlanner.ShouldStartRecruitmentTrip(s ?? new TripSettings(), deficit, days, sit ?? PartySituation.Free, active);
+        }
+
+        [Fact]
+        public void Recruit_DefaultsAreOnAndSevenDays()
+        {
+            var s = new TripSettings();
+            Assert.True(s.AutomaticRecruitmentTrips);
+            Assert.Equal(7, s.DaysWithoutRecruitBeforeTrip);
+        }
+
+        [Theory]
+        [InlineData(6, false)]
+        [InlineData(7, true)]
+        [InlineData(30, true)]
+        public void Recruit_ThresholdIsInclusive(int days, bool expected)
+        {
+            Assert.Equal(expected, Recruit(days: days));
+        }
+
+        [Fact]
+        public void Recruit_UsesConfiguredDays()
+        {
+            var s = new TripSettings { DaysWithoutRecruitBeforeTrip = 3 };
+            Assert.True(Recruit(days: 3, s: s));
+            Assert.False(Recruit(days: 2, s: s));
+        }
+
+        [Fact]
+        public void Recruit_SwitchOff_DoesNotStart()
+        {
+            Assert.False(Recruit(days: 99, s: new TripSettings { AutomaticRecruitmentTrips = false }));
+        }
+
+        [Fact]
+        public void Recruit_ShoppingSwitchIsIndependent()
+        {
+            Assert.True(Recruit(days: 99, s: new TripSettings { AutomaticShoppingTrips = false }));
+        }
+
+        [Fact]
+        public void Recruit_NoDeficit_DoesNotStart()
+        {
+            Assert.False(Recruit(days: 99, deficit: false));
+        }
+
+        [Fact]
+        public void Recruit_ActiveTrip_DoesNotStart()
+        {
+            Assert.False(Recruit(days: 99, active: true));
+        }
+
+        [Fact]
+        public void Recruit_InsideSettlement_DoesNotStart()
+        {
+            Assert.False(Recruit(days: 99, sit: new PartySituation(false, false, false, inTown: true)));
+        }
+
+        [Theory]
+        [InlineData(true, false, false)]
+        [InlineData(false, true, false)]
+        [InlineData(false, false, true)]
+        public void Recruit_ArmyBattleOrSiege_DoesNotStart(bool army, bool battle, bool siege)
+        {
+            Assert.False(Recruit(days: 99, sit: new PartySituation(army, battle, siege)));
+        }
+
+        [Fact]
+        public void Recruit_NullArguments_DoNotStart()
+        {
+            Assert.False(TripPlanner.ShouldStartRecruitmentTrip(null, true, 99, PartySituation.Free, false));
+            Assert.False(TripPlanner.ShouldStartRecruitmentTrip(new TripSettings(), true, 99, null, false));
+        }
+
+        [Fact]
+        public void RecruitClock_NoDeficit_StopsTheClock()
+        {
+            Assert.Equal(0, TripPlanner.AdvanceRecruitClock(120, false, 130));
+        }
+
+        [Fact]
+        public void RecruitClock_FirstDeficitPass_StartsToday()
+        {
+            Assert.Equal(130, TripPlanner.AdvanceRecruitClock(0, true, 130));
+        }
+
+        [Fact]
+        public void RecruitClock_RunningClock_IsKept()
+        {
+            Assert.Equal(120, TripPlanner.AdvanceRecruitClock(120, true, 130));
+        }
+
+        [Fact]
+        public void RecruitClock_AStaleClockIsStoppedWhileNothingIsWanted_AndStartsFreshAfterwards()
+        {
+            // Skipped passes (no plan, switch off, no gold, full, starving) feed "not wanted": the old start day must not survive.
+            double stopped = TripPlanner.AdvanceRecruitClock(100, false, 120);
+            Assert.Equal(0, stopped);
+
+            // The first pass that wants a trip again starts the clock today; it is never due on that pass.
+            double restarted = TripPlanner.AdvanceRecruitClock(stopped, true, 130);
+            Assert.Equal(130, restarted);
+            Assert.False(TripPlanner.ShouldStartRecruitmentTrip(new TripSettings(), true, (int)(130 - restarted), new PartySituation(false, false, false), false));
+        }
+
+        [Theory]
+        [InlineData(true, 10, 20, 100, false, true)]
+        [InlineData(false, 10, 20, 100, false, false)] // no deficit
+        [InlineData(true, 20, 20, 100, false, false)] // full
+        [InlineData(true, 25, 20, 100, false, false)] // over the limit
+        [InlineData(true, 10, 20, 0, false, false)] // no gold
+        [InlineData(true, 10, 20, 100, true, false)] // starving
+        public void RecruitTripWanted_NeedsDeficitRoomGoldAndFood(bool deficit, int size, int limit, int gold, bool starving, bool expected)
+        {
+            Assert.Equal(expected, TripPlanner.RecruitTripWanted(deficit, size, limit, gold, starving));
+        }
+
+        [Theory]
+        [InlineData(TripPurpose.Shopping, 50, 60, 60)]
+        [InlineData(TripPurpose.Recruitment, 50, 60, 50)] // a recruitment trip start is no purchase day
+        [InlineData(TripPurpose.Shopping, 70, 60, 70)]
+        public void ShoppingReferenceDay_CountsOnlyShoppingTripStarts(TripPurpose purpose, double last, double started, double expected)
+        {
+            Assert.Equal(expected, TripPlanner.ShoppingReferenceDay(last, started, purpose));
+        }
+
+        [Fact]
+        public void Recruit_PicksTownOfPlanCulture()
+        {
+            var towns = new[] { Town("near_vlandia", 1, culture: "vlandia"), Town("far_empire", 4, culture: "empire") };
+            var r = TripPlanner.ChooseTown(PartySituation.Free, towns, TripPurpose.Recruitment, "empire");
+            Assert.Equal("far_empire", r.SettlementId);
+        }
     }
 }

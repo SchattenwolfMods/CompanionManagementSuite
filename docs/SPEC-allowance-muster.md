@@ -215,9 +215,24 @@ muster plan. Every hook passes through unchanged for the main party, `Hero.MainH
 - **Recruitment trips.** The daily trip pass also starts a `TripPurpose.Recruitment` trip (MCM "recruitment trips", on)
   for a plan-managed party with an open deficit, no active trip and no recruit for N days (MCM, default 7; the clock
   starts at the first daily pass that sees the deficit); target via `TripPlanner.ChooseTown` with the plan culture. On
-  arrival the recruiter runs and the trip ends.
+  arrival the recruiter runs and the trip ends. Preconditions (the "wanted" test, `TripPlanner.RecruitTripWanted`): open deficit, room
+  (`NumberOfAllMembers < PartySizeLimit`), leader gold > 0 and the party not starving (as the recruiter). A deficit the party cannot act on
+  counts like no deficit for the clock: it stays stopped (0) and starts at the first pass where a trip would be possible. Recruitment trips
+  depend on the allowance master switch (off: no trips, clocks stopped). The clock is also stopped whenever the check is skipped for a leader
+  with an account (no plan, not plan-managed, recruitment trips switched off, allowance off) and for an account hero who no longer leads a
+  party (`TripService.ResetRecruitClocksOutside`), so switching things back on starts it fresh and
+  cannot fire a trip at once. The clock restarts on a refused trip start as well, on purpose, so a refusal does not retry every day. A
+  recruitment trip's start does not count as a purchase day for the 14-day automatic shopping trigger (`TripPlanner.ShoppingReferenceDay`);
+  its cancel message says "recruitment trip" (`CMS_Trip_CancelledRecruit`).
 - **Release (D9).** `MusterPlanner.ReleaseList` weekly, executed like vanilla desertion
   (`MemberRoster.AddToCounts(troop, -n, false, -wounded)` + `CampaignEventDispatcher.OnTroopsDeserted`); MCM off by default.
+  Built as `MusterReleaser` (weekly tick of `AllowanceBehavior`; refreshes the MCM values first; skips a party in a battle, a siege or a besieging camp; forgets the counts of parties that no longer exist): healthy units go first (`MusterPlanner.WoundedPartOfRelease`),
+  the per-party weekly count is kept in memory by campaign week and not saved (a reload inside the same week lets a party release up to the cap once more).
+- **M2c persistence (built).** No save-definer change: `AllowanceData` (class id 2) gained `[SaveableField(11)] TripPurposeId` (0 = Shopping,
+  so older saves read as shopping trips) and `[SaveableField(12)] RecruitClockDay` (0 = not running), the same entry that holds the trip state and
+  `LastPurchaseDay`. A recruitment trip therefore needs an allowance entry for the leader but not its shopping switch. The clock starts at the first
+  daily pass that sees a deficit, stops (0) while there is none, and restarts on every recruit and on every recruitment trip started (a shopping trip does not touch it). Arrival ends a recruitment
+  trip Done without shopping; the visit then goes on as a normal town entry (shopping, recruiter).
 - **Proof log.** One line per redirected upgrade, blocked upgrade (reason), recruit, skipped volunteer reason summary,
   trip start and release.
 - **Build order.** M2a upgrades + AC9, M2b recruit control + recruiter + AC10, M2c trips + release + MCM + docs.
@@ -730,7 +745,7 @@ town visits, dialog orders, army composition window, MCM with budget/purchases/a
 - T-0670 R1: toggle state colour, localized suggestion and preview, Review/Apply labels (hero detail view: On/Off buttons use
   `ButtonBrush2` + `IsSelected`; `ArchetypeSuggestion` carries structured fields, the English `Reason` is log-only; development
   preview lines are localized, the perk reason stays in the log; "Review N change(s)..." arms, "Apply N change(s) - cannot be undone" applies).
-- Welle 4: [ ] #17 [ ] #18 [ ] #19 [ ] #20
+- Welle 4: [x] #17 [x] #18 [x] #19 [x] #20 (M2a-M2c built; AC9/AC10 and `companion.muster-trip-release` not yet run in the rig)
 - AC: see above
 - Notes: O1 closed 2026-12-14 (UIExtenderEx 3.0.2 decompiled): use `Prefabs2.PrefabExtensionInsertPatch`
   with `[PrefabExtension("ClanPartiesRightPanel", "descendant::Widget[@Id='PartiesWageCapParent']")]`,

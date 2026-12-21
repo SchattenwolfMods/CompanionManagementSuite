@@ -153,6 +153,7 @@
     <Compile Include="EmptySlotsScenario.cs" />
     <Compile Include="MusterUpgradeScenario.cs" />
     <Compile Include="MusterRecruitScenario.cs" />
+    <Compile Include="MusterTripReleaseScenario.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">

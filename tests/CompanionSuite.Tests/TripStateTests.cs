@@ -327,6 +327,45 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void Purpose_DefaultsToShopping()
+        {
+            var t = new TripState();
+            t.Start("town_1", 1);
+            Assert.Equal(TripPurpose.Shopping, t.Purpose);
+        }
+
+        [Fact]
+        public void Purpose_SetByStart_AndKeptWhileTravelling()
+        {
+            var t = new TripState();
+            t.Start("town_1", 1, TripPurpose.Recruitment);
+            t.Start("town_2", 2, TripPurpose.Shopping); // ignored while travelling
+            Assert.Equal(TripPurpose.Recruitment, t.Purpose);
+            Assert.Equal("town_1", t.TargetSettlementId);
+        }
+
+        [Fact]
+        public void Purpose_RoundTripsThroughFields_AndOldSavesAreShopping()
+        {
+            var t = new TripState();
+            t.Start("town_1", 1, TripPurpose.Recruitment);
+            t.ToFields(out int phase, out int reason, out string target, out double started);
+            Assert.Equal(TripPurpose.Recruitment, TripState.FromFields(phase, reason, target, started, (int)TripPurpose.Recruitment).Purpose);
+            Assert.Equal(TripPurpose.Shopping, TripState.FromFields(phase, reason, target, started).Purpose);
+            Assert.Equal(TripPurpose.Shopping, TripState.FromFields(phase, reason, target, started, 99).Purpose);
+        }
+
+        [Fact]
+        public void Purpose_NewStartReplacesOldOne()
+        {
+            var t = new TripState();
+            t.Start("town_1", 1, TripPurpose.Recruitment);
+            t.Cancel(TripCancelReason.Manual);
+            t.Start("town_2", 5);
+            Assert.Equal(TripPurpose.Shopping, t.Purpose);
+        }
+
+        [Fact]
         public void FromFields_UnknownEnums_FallBackToIdleNone()
         {
             var r = TripState.FromFields(99, -5, null, 0);

@@ -17,6 +17,12 @@ namespace CompanionSuite.Trips
         /// <summary>Smallest available budget (gold) that justifies an automatic trip.</summary>
         public int MinimumTripBudget { get; set; } = 3000;
 
+        /// <summary>Whether plan-managed parties go to a town of their plan culture by themselves to recruit.</summary>
+        public bool AutomaticRecruitmentTrips { get; set; } = true;
+
+        /// <summary>Days without a recruit (while the plan has an open deficit) after which a recruitment trip starts.</summary>
+        public int DaysWithoutRecruitBeforeTrip { get; set; } = 7;
+
         /// <summary>Longest a trip may last, in days, before it is cancelled.</summary>
         public int MaxTripDays { get; set; } = 10;
     }

@@ -29,6 +29,9 @@ namespace CompanionSuite.Integration
         /// <summary>The registered volunteer decorator, set at module init; gives the base model's index limit. Null = the recruiter does nothing.</summary>
         public PlanAwareVolunteerModel VolunteerModel { get; set; }
 
+        /// <summary>Set at module init; told about every recruit so the recruitment-trip clock starts over. Null = not told.</summary>
+        public TripService Trips { get; set; }
+
         private const string StarvingReason = "party is starving";
 
         /// <summary>
@@ -163,6 +166,11 @@ namespace CompanionSuite.Integration
                 CampaignEventDispatcher.Instance.OnTroopRecruited(leader, settlement, notable, troop, 1);
                 recruited++;
                 LogRecruit(party, leader, settlement, notable, troop, offer.Cost, before);
+            }
+
+            if (recruited > 0 && Trips != null)
+            {
+                Trips.NoteRecruited(leader);
             }
 
             if (recruited == 0)

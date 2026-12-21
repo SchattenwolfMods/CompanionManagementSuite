@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CompanionSuite.Allowance;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Muster;
 using CompanionSuite.Trips;
 using CompanionSuite.UI;
 using TaleWorlds.CampaignSystem;
@@ -48,7 +49,7 @@ namespace CompanionSuite.Integration
         {
             try
             {
-                TripResult result = Start(leader);
+                TripResult result = Start(leader, TripPurpose.Shopping, null);
                 string who = leader != null ? leader.Name.ToString() : "(null hero)";
                 if (result.Started)
                 {
@@ -103,9 +104,9 @@ namespace CompanionSuite.Integration
             return _behavior.GetTripState(leader);
         }
 
-        private TripResult Start(Hero leader)
+        private TripResult Start(Hero leader, TripPurpose purpose, string cultureId)
         {
-            TripRefusal refusal = CheckCanStart(leader);
+            TripRefusal refusal = CheckCanStart(leader, purpose);
             if (refusal != TripRefusal.None)
             {
                 return TripResult.Refused(refusal);
@@ -115,8 +116,8 @@ namespace CompanionSuite.Integration
             TownCandidate chosen = TripPlanner.ChooseTown(
                 PartyTripController.ReadSituation(party),
                 PartyTripController.BuildCandidates(party),
-                TripPurpose.Shopping,
-                null);
+                purpose,
+                cultureId);
             if (chosen == null)
             {
                 return TripResult.Refused(TripRefusal.NoTown);
@@ -130,7 +131,7 @@ namespace CompanionSuite.Integration
 
             string townName = town.Name.ToString();
             TripState state = _behavior.GetTripState(leader);
-            state.Start(town.StringId, NowDays);
+            state.Start(town.StringId, NowDays, purpose);
 
             if (party.CurrentSettlement == town)
             {
@@ -148,12 +149,20 @@ namespace CompanionSuite.Integration
 
             _behavior.SetTripState(leader, state);
             _tripParties[leader] = party;
-            PlayerMessages.TripStarted(leader.Name.ToString(), townName, AllowanceSettings.Current.ShowMessages);
+            if (purpose == TripPurpose.Recruitment)
+            {
+                PlayerMessages.TripStartedRecruit(leader.Name.ToString(), townName, AllowanceSettings.Current.ShowMessages);
+            }
+            else
+            {
+                PlayerMessages.TripStarted(leader.Name.ToString(), townName, AllowanceSettings.Current.ShowMessages);
+            }
+
             return TripResult.Success(town.StringId, townName, false);
         }
 
         /// <summary><see cref="TripRefusal.None"/> if a trip may start for this leader now, else the reason why not.</summary>
-        private TripRefusal CheckCanStart(Hero leader)
+        private TripRefusal CheckCanStart(Hero leader, TripPurpose purpose)
         {
             if (!AllowanceSettings.Current.Enabled)
             {
@@ -177,7 +186,7 @@ namespace CompanionSuite.Integration
                 return TripRefusal.NoAccount;
             }
 
-            if (!account.ShopsOnOwn)
+            if (purpose == TripPurpose.Shopping && !account.ShopsOnOwn)
             {
                 return TripRefusal.ShoppingOff;
             }
@@ -199,15 +208,60 @@ namespace CompanionSuite.Integration
 
         #region Automatic trips
 
+        private static List<Hero> ClanLeaders()
+        {
+            var leaders = new List<Hero>();
+            foreach (WarPartyComponent component in Clan.PlayerClan.WarPartyComponents)
+            {
+                Hero leader = component.MobileParty != null ? component.MobileParty.LeaderHero : null;
+                if (HeroEligibility.IsOwnPartyLeader(leader) && !leaders.Contains(leader))
+                {
+                    leaders.Add(leader);
+                }
+            }
+
+            return leaders;
+        }
+
+        /// <summary>Stops every running recruitment clock, also those of account heroes who no longer lead a party.</summary>
+        private void ResetAllRecruitClocks()
+        {
+            foreach (Hero hero in _behavior.HeroesWithRecruitClock())
+            {
+                ResetRecruitClock(hero);
+            }
+        }
+
+        /// <summary>A hero who lost the party keeps no running clock: on a new party the first pass would otherwise see a stale one.</summary>
+        private void ResetRecruitClocksOutside(List<Hero> leaders)
+        {
+            foreach (Hero hero in _behavior.HeroesWithRecruitClock())
+            {
+                if (!leaders.Contains(hero))
+                {
+                    ResetRecruitClock(hero);
+                }
+            }
+        }
+
         /// <summary>
         /// Daily pass: ends trips of heroes who no longer lead their own party, then starts an automatic trip for every
         /// leader whose days since the last purchase and available budget reach the thresholds. A leader never seen before
         /// starts its clock now; a started trip counts as a purchase day, so a cancelled trip does not restart at once.
+        /// Then, per leader, the recruitment pass runs (after the shopping check, so a trip just started counts as active),
+        /// and the recruit clock of every account hero who no longer leads a party is stopped (<see cref="ResetRecruitClocksOutside"/>).
         /// </summary>
         public void RunDaily()
         {
-            if (!AllowanceSettings.Current.Enabled || Clan.PlayerClan == null)
+            if (Clan.PlayerClan == null)
             {
+                return;
+            }
+
+            if (!AllowanceSettings.Current.Enabled)
+            {
+                // Recruitment trips depend on the allowance switch: the clocks stop, so switching it on again cannot fire a trip at once.
+                ResetAllRecruitClocks();
                 return;
             }
 
@@ -220,27 +274,34 @@ namespace CompanionSuite.Integration
             }
 
             TripSettings settings = TripSettings.Current;
-            if (!settings.AutomaticShoppingTrips)
+            if (!settings.AutomaticRecruitmentTrips)
+            {
+                ResetAllRecruitClocks();
+            }
+
+            if (!settings.AutomaticShoppingTrips && !settings.AutomaticRecruitmentTrips)
             {
                 return;
             }
 
-            var leaders = new List<Hero>();
-            foreach (WarPartyComponent component in Clan.PlayerClan.WarPartyComponents)
-            {
-                Hero leader = component.MobileParty != null ? component.MobileParty.LeaderHero : null;
-                if (HeroEligibility.IsOwnPartyLeader(leader) && !leaders.Contains(leader))
-                {
-                    leaders.Add(leader);
-                }
-            }
+            List<Hero> leaders = ClanLeaders();
+            ResetRecruitClocksOutside(leaders);
 
             double now = NowDays;
             foreach (Hero leader in leaders)
             {
                 try
                 {
-                    TryAutomaticTrip(leader, settings, now);
+                    if (settings.AutomaticShoppingTrips)
+                    {
+                        TryAutomaticTrip(leader, settings, now);
+                    }
+
+                    // After the shopping check: a trip it just started counts as active here.
+                    if (settings.AutomaticRecruitmentTrips)
+                    {
+                        TryRecruitmentTrip(leader, settings, now);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -269,7 +330,7 @@ namespace CompanionSuite.Integration
 
             TripState state = _behavior.GetTripState(leader);
             bool active = state.Phase == TripPhase.Travelling || state.Phase == TripPhase.Arrived;
-            double reference = Math.Max(last, state.StartedAtDays);
+            double reference = TripPlanner.ShoppingReferenceDay(last, state.StartedAtDays, state.Purpose);
             int daysSince = (int)Math.Floor(now - reference);
             int budget = account.AvailableBudget(Hero.MainHero.Gold, PlayerReserve.Current());
             PartySituation situation = PartyTripController.ReadSituation(leader.PartyBelongedTo);
@@ -279,7 +340,7 @@ namespace CompanionSuite.Integration
                 return;
             }
 
-            TripResult result = Start(leader);
+            TripResult result = Start(leader, TripPurpose.Shopping, null);
             if (result.Started)
             {
                 SuiteLog.Decision("trip", leader.Name.ToString(),
@@ -292,6 +353,98 @@ namespace CompanionSuite.Integration
             {
                 SuiteLog.Skip("trip", leader.Name.ToString(), "automatic trip not started: " + result.Refusal);
             }
+        }
+
+        /// <summary>
+        /// Recruitment trip (slice M2c) for a plan-managed party: the plan still has an open deficit and nobody was recruited for
+        /// the configured number of days (the clock starts at the first pass that sees the deficit, see
+        /// <see cref="TripPlanner.AdvanceRecruitClock"/>, and is reset by every recruit and by every recruitment trip started). The target is the
+        /// nearest eligible town of the plan's culture. Needs an allowance entry (the trip state is saved there) but not the
+        /// shopping switch.
+        /// </summary>
+        private void TryRecruitmentTrip(Hero leader, TripSettings settings, double now)
+        {
+            AllowanceAccount account;
+            if (!_behavior.TryGetAccount(leader, out account))
+            {
+                SuiteLog.Count("trip", ProofOutcome.Skipped); // no account: no saved clock either
+                return;
+            }
+
+            MobileParty party;
+            MusterPlan plan;
+            MusterService muster = SuiteServices.MusterService;
+            if (muster == null || muster.Tree == null || !PlanAwareVolunteerModel.TryGetManaged(leader, out party, out plan))
+            {
+                ResetRecruitClock(leader); // not managed (any more): the clock must not run stale
+                SuiteLog.Count("trip", ProofOutcome.Skipped); // every day for every leader: counted, not written
+                return;
+            }
+
+            var planner = new MusterPlanner(muster.Tree);
+            bool deficit = false;
+            foreach (KeyValuePair<string, int> d in planner.Deficits(plan, muster.GetPartyCounts(leader)))
+            {
+                deficit |= d.Value > 0;
+            }
+
+            // A deficit the party cannot act on (full, no gold, starving) counts like no deficit for the clock: it only starts at
+            // the first pass where a trip would be possible, so a party that is stuck for another reason never builds up a due trip.
+            bool wanted = TripPlanner.RecruitTripWanted(deficit, party.Party.NumberOfAllMembers, party.Party.PartySizeLimit,
+                leader.Gold, party.Party.IsStarving);
+            double clock = _behavior.GetRecruitClockDay(leader);
+            double advanced = TripPlanner.AdvanceRecruitClock(clock, wanted, now);
+            if (advanced != clock)
+            {
+                _behavior.SetRecruitClockDay(leader, advanced);
+            }
+
+            if (!wanted || clock <= 0)
+            {
+                SuiteLog.Count("trip", ProofOutcome.Skipped);
+                return; // nothing to recruit or no way to, or the clock just started
+            }
+
+            TripState state = _behavior.GetTripState(leader);
+            bool active = state.Phase == TripPhase.Travelling || state.Phase == TripPhase.Arrived;
+            int daysWithout = (int)Math.Floor(now - advanced);
+            if (!TripPlanner.ShouldStartRecruitmentTrip(settings, wanted, daysWithout, PartyTripController.ReadSituation(party), active))
+            {
+                SuiteLog.Count("trip", ProofOutcome.Skipped); // not due yet: counted, not written
+                return;
+            }
+
+            // A started trip restarts the clock, so a refused or cancelled one does not retry every day.
+            _behavior.SetRecruitClockDay(leader, now);
+            TripResult result = Start(leader, TripPurpose.Recruitment, plan.CultureId);
+            if (result.Started)
+            {
+                SuiteLog.Decision("trip", leader.Name.ToString(),
+                    daysWithout + " days without a recruit, open deficit (culture " + plan.CultureId + ")",
+                    "recruitment trip to " + result.TownName, "idle",
+                    result.ArrivedAtOnce ? "arrived at once" : "travelling");
+                SuiteLog.Count("trip", ProofOutcome.Changed);
+            }
+            else
+            {
+                SuiteLog.Skip("trip", leader.Name.ToString(), "recruitment trip not started: " + result.Refusal);
+            }
+        }
+
+        /// <summary>Stops a stale recruitment clock (0 = stopped); the next pass with something to recruit starts it fresh.</summary>
+        private void ResetRecruitClock(Hero leader)
+        {
+            AllowanceAccount account;
+            if (_behavior.TryGetAccount(leader, out account) && _behavior.GetRecruitClockDay(leader) != 0)
+            {
+                _behavior.SetRecruitClockDay(leader, 0);
+            }
+        }
+
+        /// <summary>A plan-managed leader's party recruited someone: the recruitment clock starts over.</summary>
+        public void NoteRecruited(Hero leader)
+        {
+            _behavior.SetRecruitClockDay(leader, NowDays);
         }
 
         #endregion
@@ -480,13 +633,23 @@ namespace CompanionSuite.Integration
             }
 
             FinishArrival(leader, party, settlement, state);
-            return true;
+
+            // A recruitment trip only ended; the visit is otherwise a normal town entry (the leader shops as on any visit).
+            return state.Purpose != TripPurpose.Recruitment;
         }
 
         private void FinishArrival(Hero leader, MobileParty party, Settlement town, TripState state)
         {
             try
             {
+                if (state.Purpose == TripPurpose.Recruitment)
+                {
+                    // The recruiter runs on the settlement entry that follows (and daily while the party stays).
+                    SuiteLog.Decision("trip", leader.Name.ToString(), "town " + town.Name, "arrived, recruiting", "travelling", "completed");
+                    SuiteLog.Count("trip", ProofOutcome.Changed);
+                    return;
+                }
+
                 ShoppingResult result = _behavior.ShopOnArrival(party, town);
                 SuiteLog.Decision("trip", leader.Name.ToString(), "town " + town.Name,
                     "arrived, shopping " + (result != null && result.Ran ? "ran" : "skipped: " + (result != null ? result.SkipReason : "no shopping service")),
@@ -510,7 +673,7 @@ namespace CompanionSuite.Integration
             _controller.Restore(party, halt);
             SuiteLog.Decision("trip", leader.Name.ToString(), "reason " + reason, "cancel trip", "travelling", "cancelled");
             SuiteLog.Count("trip", ProofOutcome.Changed);
-            PlayerMessages.TripCancelled(leader.Name.ToString(), reason, AllowanceSettings.Current.ShowMessages);
+            PlayerMessages.TripCancelled(leader.Name.ToString(), reason, _behavior.GetTripState(leader).Purpose, AllowanceSettings.Current.ShowMessages);
         }
 
         /// <summary>

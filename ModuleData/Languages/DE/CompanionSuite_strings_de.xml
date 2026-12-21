@@ -85,7 +85,9 @@
     <string id="CMS_Trip_HintBlocked" text="Nicht möglich: {REASON}." />
     <!-- Trip messages, cancel reasons, refusals and mod options (slice A3) -->
     <string id="CMS_Trip_Started" text="{LEADER} macht sich auf den Weg nach {TOWN}, um einzukaufen." />
+    <string id="CMS_Trip_StartedRecruit" text="{LEADER} macht sich auf den Weg nach {TOWN}, um Truppen zu rekrutieren." />
     <string id="CMS_Trip_Cancelled" text="Die Einkaufsreise von {LEADER} wurde abgebrochen: {REASON}." />
+    <string id="CMS_Trip_CancelledRecruit" text="Die Rekrutierungsreise von {LEADER} wurde abgebrochen: {REASON}." />
     <string id="CMS_Trip_ReasonArmy" text="die Gruppe hat sich einer Armee angeschlossen" />
     <string id="CMS_Trip_ReasonBattle" text="die Gruppe ist in einem Kampf" />
     <string id="CMS_Trip_ReasonSiege" text="die Gruppe ist in einer Belagerung" />
@@ -116,6 +118,14 @@
     <string id="CMS_Trip_McmMinBudgetHint" text="Eine automatische Reise beginnt nur, wenn der Anführer mindestens so viel Gold ausgeben kann." />
     <string id="CMS_Trip_McmMaxDays" text="Längste Reisedauer (Tage)" />
     <string id="CMS_Trip_McmMaxDaysHint" text="Eine Reise, die ihre Stadt nach so vielen Tagen nicht erreicht hat, wird abgebrochen." />
+    <string id="CMS_Trip_McmRecruit" text="Rekrutierungsreisen" />
+    <string id="CMS_Trip_McmRecruitHint" text="Eine Gruppe mit Truppenplan, der noch Truppen fehlen, reist von selbst in eine Stadt der Plankultur, wenn sie eine Weile niemanden rekrutiert hat. Nie in einer Armee, einem Kampf oder einer Belagerung." />
+    <string id="CMS_Trip_McmRecruitDays" text="Tage ohne Rekruten bis zur Rekrutierungsreise" />
+    <string id="CMS_Trip_McmRecruitDaysHint" text="Wie viele Tage eine Gruppe mit offenem Truppenplan niemanden rekrutieren darf, bevor eine Rekrutierungsreise beginnt." />
+    <string id="CMS_Muster_McmRelease" text="Unerwünschte Truppen entlassen" />
+    <string id="CMS_Muster_McmReleaseHint" text="Einmal pro Woche entlässt eine Gruppe mit Truppenplan, die ihre Größengrenze erreicht hat, Truppen, die zu keiner geplanten Truppe führen, die niedrigste Stufe zuerst. Entlassen lässt sich nicht rückgängig machen, deshalb ist das standardmäßig aus." />
+    <string id="CMS_Muster_McmReleaseMax" text="Höchstens entlassen pro Woche" />
+    <string id="CMS_Muster_McmReleaseMaxHint" text="Wie viele Truppen eine Gruppe pro Woche höchstens entlässt." />
     <!-- General and automatic features (converted from the older keys) -->
     <string id="CMS_Auto_Roles" text="Companion Suite: {COUNT} Gruppenrolle(n) neu vergeben." />
     <string id="CMS_Auto_Develop" text="Companion Suite: {COUNT} Entwicklungsänderung(en)." />

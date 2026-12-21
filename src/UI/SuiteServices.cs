@@ -41,6 +41,9 @@ namespace CompanionSuite.UI
         /// <summary>Set during module init; the muster recruiter (settlement entry hook, also called by the in-game test rig).</summary>
         public static MusterRecruiter MusterRecruiter { get; set; }
 
+        /// <summary>Set during module init; the optional weekly release of unwanted troops (also called by the in-game test rig).</summary>
+        public static MusterReleaser MusterReleaser { get; set; }
+
         /// <summary>Set during module init; the shared archetype, development-level and Autonomous setup of a hero (Muster window, Clan panel).</summary>
         public static LeaderSetupService LeaderSetupService { get; set; }
 

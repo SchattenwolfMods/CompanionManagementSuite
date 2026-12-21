@@ -543,5 +543,19 @@ namespace CompanionSuite.Tests
             Assert.Null(Planner.ChooseUpgradeTarget(null, null, "footman"));
             Assert.Empty(Planner.RecruitList(null, null, new[] { "recruit" }));
         }
+
+        // ---- release execution: healthy units first (M2c) ----
+
+        [Theory]
+        [InlineData(3, 10, 0, 0)]   // all healthy
+        [InlineData(3, 10, 8, 1)]   // 2 healthy, 8 wounded: 3rd released unit is wounded
+        [InlineData(3, 10, 7, 0)]   // 3 healthy cover it
+        [InlineData(5, 5, 5, 5)]    // all wounded
+        [InlineData(2, 4, 99, 2)]   // inconsistent input stays within 0..releasing
+        [InlineData(2, 4, -3, 0)]
+        public void WoundedPartOfRelease_HealthyUnitsGoFirst(int releasing, int number, int wounded, int expected)
+        {
+            Assert.Equal(expected, MusterPlanner.WoundedPartOfRelease(releasing, number, wounded));
+        }
     }
 }

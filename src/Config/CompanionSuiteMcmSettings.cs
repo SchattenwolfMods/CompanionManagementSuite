@@ -3,6 +3,7 @@ using CompanionSuite.Core;
 using CompanionSuite.Development;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
+using CompanionSuite.Muster;
 using CompanionSuite.Trips;
 using MCM.Abstractions.Attributes;
 using MCM.Abstractions.Attributes.v2;
@@ -191,7 +192,7 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(ShoppingGroup, GroupOrder = 6)]
         public bool ShoppingUseOwnLootFirst { get; set; } = true;
 
-        // --- 8. Muster & trips (trip settings; the muster settings join this group in slice M2) -----
+        // --- 8. Muster & trips -----
 
         [SettingPropertyBool("{=CMS_Trip_McmAuto}Automatic shopping trips", Order = 0, RequireRestart = false,
             HintText = "{=CMS_Trip_McmAutoHint}Party leaders with an allowance travel to a friendly town by themselves "
@@ -213,6 +214,28 @@ namespace CompanionSuite.Config
             HintText = "{=CMS_Trip_McmMaxDaysHint}A trip that has not reached its town after this many days is cancelled.")]
         [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
         public int TripsMaxDays { get; set; } = 10;
+
+        [SettingPropertyBool("{=CMS_Trip_McmRecruit}Recruitment trips", Order = 4, RequireRestart = false,
+            HintText = "{=CMS_Trip_McmRecruitHint}A party with a muster plan that still lacks troops goes to a town of the plan's culture "
+                       + "by itself when it has recruited nobody for a while. Never while in an army, battle or siege.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public bool TripsRecruitment { get; set; } = true;
+
+        [SettingPropertyInteger("{=CMS_Trip_McmRecruitDays}Days without recruits before a recruitment trip", 1, 60, "0", Order = 5, RequireRestart = false,
+            HintText = "{=CMS_Trip_McmRecruitDaysHint}How many days a party with an open muster plan may recruit nobody before a recruitment trip starts.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public int TripsDaysWithoutRecruit { get; set; } = 7;
+
+        [SettingPropertyBool("{=CMS_Muster_McmRelease}Release unwanted troops", Order = 6, RequireRestart = false,
+            HintText = "{=CMS_Muster_McmReleaseHint}Once a week a party with a muster plan that is at its size limit lets go of troops that lead to no "
+                       + "planned troop, lowest tier first. Releasing cannot be undone, so this is off by default.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public bool MusterRelease { get; set; }
+
+        [SettingPropertyInteger("{=CMS_Muster_McmReleaseMax}Max released per week", 0, 50, "0", Order = 7, RequireRestart = false,
+            HintText = "{=CMS_Muster_McmReleaseMaxHint}Most troops one party releases per week.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public int MusterReleaseMaxPerWeek { get; set; } = 5;
 
         // --- 9. Your character ------------------------------------------------
 
@@ -269,6 +292,12 @@ namespace CompanionSuite.Config
             trips.DaysWithoutPurchaseBeforeTrip = TripsDaysWithoutPurchase;
             trips.MinimumTripBudget = TripsMinimumBudget;
             trips.MaxTripDays = TripsMaxDays;
+            trips.AutomaticRecruitmentTrips = TripsRecruitment;
+            trips.DaysWithoutRecruitBeforeTrip = TripsDaysWithoutRecruit;
+
+            MusterSettings muster = MusterSettings.Current;
+            muster.ReleaseUnwantedTroops = MusterRelease;
+            muster.MaxReleasedPerWeek = MusterReleaseMaxPerWeek;
 
             PlayerArmorSettings.Enabled = PlayerArmorAutoEquip;
             DevelopmentService.AllowIrreversibleAutomation = AllowIrreversibleAutomation;

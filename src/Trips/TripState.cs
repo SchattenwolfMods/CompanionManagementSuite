@@ -26,8 +26,11 @@ namespace CompanionSuite.Trips
 
         public double StartedAtDays { get; private set; }
 
+        /// <summary>Why the current (or last) trip was started; Shopping unless started otherwise.</summary>
+        public TripPurpose Purpose { get; private set; } = TripPurpose.Shopping;
+
         /// <summary>Idle/Done/Cancelled -> Travelling toward the target; no effect while Travelling or Arrived.</summary>
-        public void Start(string targetSettlementId, double nowDays)
+        public void Start(string targetSettlementId, double nowDays, TripPurpose purpose = TripPurpose.Shopping)
         {
             if (Phase == TripPhase.Travelling || Phase == TripPhase.Arrived)
             {
@@ -38,6 +41,7 @@ namespace CompanionSuite.Trips
             CancelReason = TripCancelReason.None;
             TargetSettlementId = targetSettlementId;
             StartedAtDays = nowDays;
+            Purpose = purpose;
         }
 
         /// <summary>
@@ -131,8 +135,15 @@ namespace CompanionSuite.Trips
         /// <summary>Rebuilds a state from persisted primitives; never throws, unknown enum values fall back to Idle/None.</summary>
         public static TripState FromFields(int phase, int cancelReason, string targetId, double startedAtDays)
         {
+            return FromFields(phase, cancelReason, targetId, startedAtDays, (int)TripPurpose.Shopping);
+        }
+
+        /// <summary>As above with the persisted purpose; an unknown value falls back to Shopping (older saves hold 0).</summary>
+        public static TripState FromFields(int phase, int cancelReason, string targetId, double startedAtDays, int purpose)
+        {
             return new TripState
             {
+                Purpose = Enum.IsDefined(typeof(TripPurpose), purpose) ? (TripPurpose)purpose : TripPurpose.Shopping,
                 Phase = Enum.IsDefined(typeof(TripPhase), phase) ? (TripPhase)phase : TripPhase.Idle,
                 CancelReason = Enum.IsDefined(typeof(TripCancelReason), cancelReason)
                     ? (TripCancelReason)cancelReason : TripCancelReason.None,
