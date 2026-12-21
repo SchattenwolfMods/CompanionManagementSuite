@@ -361,9 +361,9 @@ In-game (TestRig scenarios, deterministic, never saving):
   (`MainParty.ItemRoster`) unchanged (D17 invariant).
 - [x] AC8 `companion.shopping-trip`: order -> party targets the chosen town; war declared on the town
   owner -> trip cancelled, the party no longer heads for the town and `DoNotMakeNewDecisions == false` throughout (never locked); a party already standing in the town shops at once and the trip ends Done.
-- [ ] AC9 `companion.muster-upgrade`: plan-managed party with upgrade-ready troops -> upgrades go only
+- [x] AC9 `companion.muster-upgrade`: plan-managed party with upgrade-ready troops -> upgrades go only
   toward planned troops; a party without a plan upgrades as in vanilla.
-- [ ] AC10 `companion.muster-recruit`: plan-managed leader enters a town -> only troops on a path to the
+- [x] AC10 `companion.muster-recruit`: plan-managed leader enters a town -> only troops on a path to the
   plan are recruited, paid from the party's gold.
 
 UI (screenshot from the rig, else the maintainer at acceptance):
@@ -745,7 +745,7 @@ town visits, dialog orders, army composition window, MCM with budget/purchases/a
 - T-0670 R1: toggle state colour, localized suggestion and preview, Review/Apply labels (hero detail view: On/Off buttons use
   `ButtonBrush2` + `IsSelected`; `ArchetypeSuggestion` carries structured fields, the English `Reason` is log-only; development
   preview lines are localized, the perk reason stays in the log; "Review N change(s)..." arms, "Apply N change(s) - cannot be undone" applies).
-- Welle 4: [x] #17 [x] #18 [x] #19 [x] #20 (M2a-M2c built; AC9/AC10 and `companion.muster-trip-release` not yet run in the rig)
+- Welle 4: [x] #17 [x] #18 [x] #19 [x] #20 (M2a-M2c done; AC9/AC10 and `companion.muster-trip-release` green in rig job 20261221-221206-63de)
 - AC: see above
 - Notes: O1 closed 2026-12-14 (UIExtenderEx 3.0.2 decompiled): use `Prefabs2.PrefabExtensionInsertPatch`
   with `[PrefabExtension("ClanPartiesRightPanel", "descendant::Widget[@Id='PartiesWageCapParent']")]`,
