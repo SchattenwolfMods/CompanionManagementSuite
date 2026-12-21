@@ -22,7 +22,8 @@ namespace CompanionManagementSuite.Scenarios
     /// three emptied slots must be filled, no item may be lost or duplicated, no weapon id may sit in two weapon slots,
     /// the civilian set must not change, and the proof log must give a reason for the Leg slot. Phase 2: a better one-hander in the
     /// inventory replaces the worn weaker one (the old one returns to the inventory) instead of being worn next to it.
-    /// Phase 3: after a role change from Archer to Infantry the bow and arrows return to the inventory and the Infantry kit is worn. The companion and the
+    /// Phase 3: after a role change from Archer to Infantry the bow and arrows return to the inventory and the Infantry kit is worn;
+    /// the bow is player-forged during that pass and must not be sold (T-0687 rule). The companion and the
     /// added items are removed at the end; the parked party gear is put back. No screenshot (the CS suite is at the cap).
     /// </summary>
     public sealed class EmptySlotsScenario : IScenario
@@ -205,8 +206,23 @@ namespace CompanionManagementSuite.Scenarios
                 Dictionary<string, int> roleBefore = Totals(roster, hero);
                 int bowBefore = CountOf(roster, Item(BowId));
                 int arrowsBefore = CountOf(roster, Item(ArrowsId));
+                int goldBefore = Hero.MainHero.Gold;
                 ctx.Log("role change before: battle " + Describe(hero.BattleEquipment));
-                int roleChanged = SuiteServices.EquipService.EquipNow(hero);
+
+                // T-0687 rule on this path: the displaced bow is player-forged during the pass (flag set and reset in the same
+                // tick, no yield), so it must land in the main party's inventory and never be sold.
+                int roleChanged;
+                CompanionFixture.SetCrafted(Item(BowId), true);
+                try
+                {
+                    roleChanged = SuiteServices.EquipService.EquipNow(hero);
+                }
+                finally
+                {
+                    CompanionFixture.SetCrafted(Item(BowId), false);
+                }
+
+                int goldAfter = Hero.MainHero.Gold;
                 ctx.Log("role change: EquipNow changed " + roleChanged + ", battle " + Describe(hero.BattleEquipment));
 
                 List<string> roleWeapons = WeaponIds(hero);
@@ -224,6 +240,9 @@ namespace CompanionManagementSuite.Scenarios
                     "bow and arrows not worn, each +1 in the inventory, item totals (inventory + worn) unchanged",
                     "worn " + (offHero ? "no" : "yes") + ", bow " + bowBefore + "->" + bowAfter + ", arrows " + arrowsBefore + "->" + arrowsAfter
                     + ", totals " + (roleConserved ? "unchanged" : "changed: " + string.Join(", ", Diff(roleBefore, roleAfter))));
+                ctx.Check("empty-slots.role-change-crafted-kept", !roleWeapons.Contains(BowId) && bowAfter == bowBefore + 1 && goldAfter == goldBefore,
+                    "the player-forged bow is in the main party's inventory (+1) and not sold (player gold unchanged)",
+                    "bow " + bowBefore + "->" + bowAfter + ", gold " + goldBefore + "->" + goldAfter);
                 ctx.Check("empty-slots.role-change-no-duplicate", roleWeapons.Count == roleWeapons.Distinct().Count(), "no weapon item id in two weapon slots",
                     roleWeapons.Count == 0 ? "no weapons" : string.Join(", ", roleWeapons));
             }
