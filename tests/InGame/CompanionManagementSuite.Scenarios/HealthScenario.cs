@@ -227,13 +227,15 @@ namespace CompanionManagementSuite.Scenarios
             int attributes = parsed ? int.Parse(m.Groups[5].Value) : -1;
             bool globalSkip = parsed && m.Groups[6].Success;
 
-            bool clean = parsed && !globalSkip && skipLines.Length == 0 && checkedHeroes > 0 && skipped == 0 && focus == 0 && attributes == 0;
+            // The rig loads a fresh campaign without companions, so 0 heroes checked is expected here; the round trip
+            // below proves a real hero is checked and not skipped.
+            bool clean = parsed && !globalSkip && skipLines.Length == 0 && skipped == 0 && focus == 0 && attributes == 0;
             string detail = lines.Length != 1 ? lines.Length + " line(s)"
                 : !parsed ? "unparsable: " + lines[0].Trim()
                 : clean ? "1 line, " + checkedHeroes + " checked, 0 skipped, 0 refunded"
                 : lines[0].Trim() + (skipLines.Length > 0 ? " | skip line: " + skipLines[0].Trim() : string.Empty);
             ctx.Check("skills.repair-line", clean,
-                "exactly 1 'focus repair:' summary line since the load: heroes checked > 0, 0 skipped (no skip line), 0 points refunded (a fresh campaign has nothing to repair)",
+                "exactly 1 'focus repair:' summary line since the load: 0 skipped (no skip line), no global skip, 0 points refunded (a fresh campaign has nothing to repair)",
                 detail);
         }
 
@@ -247,6 +249,12 @@ namespace CompanionManagementSuite.Scenarios
             Hero hero = Clan.PlayerClan == null ? null : Clan.PlayerClan.Companions
                 .FirstOrDefault(h => h != null && h != Hero.MainHero && h.IsAlive && !h.IsChild && h.HeroDeveloper != null);
             if (hero == null)
+            {
+                // A fresh rig campaign has no companion; hire one the way the other scenarios do (after the soak).
+                hero = CompanionFixture.Hire(ctx, "R");
+            }
+
+            if (hero == null || hero.HeroDeveloper == null)
             {
                 ctx.Check("skills.repair-roundtrip.refund", false, "a player-clan companion (alive, adult) exists for the round trip", "none");
                 return;
@@ -284,9 +292,10 @@ namespace CompanionManagementSuite.Scenarios
             dict[orphan] = 2;
 
             FocusRepairGateway.RepairResult first = FocusRepairGateway.Run();
-            ctx.Check("skills.repair-roundtrip.refund", unregistered && first.GlobalSkipReason == null && first.FocusRefunded == 2 && first.Repaired == 1,
-                "repair of one orphan key (value 2): 1 hero repaired, 2 focus points refunded",
-                "unregistered " + unregistered + ", repaired " + first.Repaired + ", skipped " + first.Skipped + ", focus " + first.FocusRefunded
+            ctx.Check("skills.repair-roundtrip.refund", unregistered && first.GlobalSkipReason == null && first.Checked > 0 && first.Skipped == 0
+                    && first.FocusRefunded == 2 && first.Repaired == 1,
+                "repair of one orphan key (value 2): heroes checked > 0, 0 skipped, 1 hero repaired, 2 focus points refunded",
+                "unregistered " + unregistered + ", checked " + first.Checked + ", repaired " + first.Repaired + ", skipped " + first.Skipped + ", focus " + first.FocusRefunded
                 + (first.GlobalSkipReason != null ? ", global skip: " + first.GlobalSkipReason : string.Empty));
             ctx.Check("skills.repair-roundtrip.key-removed", !dict.ContainsKey(orphan), "the orphan key is gone from the dictionary", dict.ContainsKey(orphan) ? "still there" : "removed");
             ctx.Check("skills.repair-roundtrip.unspent", developer.UnspentFocusPoints == unspentBefore + 2,
