@@ -246,7 +246,7 @@
                                 </ListPanel>
                                 <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@HasEquipNote" Text="@EquipNote" />
                                 <!--Shopping row (D19, main-party companions only): toggle, weekly amount with minus/plus, and a note line when something blocks buying.
-                                    Fitted to the 405 px controls column: the toggle on its own line, then minus / amount / plus (38 + 8 + 316 + 8 + 38 = 408 incl. margins, text 308).-->
+                                    Fitted to the 405 px controls column: the toggle on its own line, then minus / amount / plus (38 + 4 + 308 + 4 + 38 = 392 incl. margins, text 308).-->
                                 <ListPanel Id="DetailAllowanceRow" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" MarginTop="4" IsVisible="@ShowShoppingRow" StackLayout.LayoutMethod="VerticalTopToBottom">
                                   <Children>
                                     <ButtonWidget Id="DetailShoppingButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="38" Brush="ButtonBrush2" IsSelected="@IsShoppingOn" Command.Click="ExecuteToggleShopping" UpdateChildrenStates="true">

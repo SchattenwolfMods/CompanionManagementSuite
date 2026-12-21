@@ -88,6 +88,9 @@ namespace CompanionSuite.UI
     /// </summary>
     public static class SkillSheetBuilder
     {
+        /// <summary>Most tiles of the attribute-less extra rows (56 + 3 * 128 px fits the 450 px column).</summary>
+        public const int MaxExtraPerRow = 3;
+
         /// <param name="attributes">Attribute groups in the game's order, incl. the attribute-less group last when it has skills.</param>
         /// <param name="driverSkillId">The suggestion's deciding skill, or null.</param>
         /// <param name="developmentSkillIds">The development skills of the current and the suggested role.</param>
@@ -149,10 +152,11 @@ namespace CompanionSuite.UI
                 }
             }
 
-            // One trailing row without an attribute for everything extra: absent when no DLC adds skills.
-            if (extras.Count > 0)
+            // Trailing rows without an attribute for everything extra (absent when no DLC adds skills), at most MaxExtraPerRow
+            // tiles each so a mod with many skills wraps instead of overflowing the column; every row carries the same extra tag.
+            for (int start = 0; start < extras.Count; start += MaxExtraPerRow)
             {
-                groups.Add(new SkillSheetGroup(null, 0, extras));
+                groups.Add(new SkillSheetGroup(null, 0, extras.GetRange(start, Math.Min(MaxExtraPerRow, extras.Count - start))));
             }
 
             return groups;

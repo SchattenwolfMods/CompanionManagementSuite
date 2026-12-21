@@ -84,6 +84,17 @@ namespace CompanionSuite.UI.Gauntlet
     /// <summary>Reads a hero's attributes and skills from the game into the rows of the skills overview.</summary>
     public static class SkillSheetReader
     {
+        // Skill ids whose failure was already logged (strings only), so a broken skill does not flood the log on every Rebuild.
+        private static readonly HashSet<string> LoggedSkillFailures = new HashSet<string>(StringComparer.Ordinal);
+
+        private static void LogOnce(string skillId, string context, Exception ex)
+        {
+            if (LoggedSkillFailures.Add(context + ":" + skillId))
+            {
+                SuiteLog.Error(context + " " + skillId, ex);
+            }
+        }
+
         public static List<SkillRowVM> Read(Hero hero, ArchetypeSuggestion suggestion, CombatArchetype current)
         {
             var rows = new List<SkillRowVM>();
@@ -185,7 +196,8 @@ namespace CompanionSuite.UI.Gauntlet
 
         private static SkillSheetSkillInput Input(Hero hero, SkillObject skill, bool isExtra)
         {
-            return new SkillSheetSkillInput(skill.StringId, hero.GetSkillValue(skill), hero.HeroDeveloper.GetFocus(skill), isExtra);
+            HeroDeveloper developer = hero.HeroDeveloper;
+            return new SkillSheetSkillInput(skill.StringId, hero.GetSkillValue(skill), developer != null ? developer.GetFocus(skill) : 0, isExtra);
         }
 
         private static SkillTileVM Tile(Hero hero, SkillObject skill, SkillSheetSkill entry)
@@ -232,9 +244,9 @@ namespace CompanionSuite.UI.Gauntlet
             {
                 float rate = model.CalculateLearningRate(hero.CharacterAttributes, entry.Focus, entry.Value, skill).ResultNumber;
                 lines.Add(new TextObject("{=CMS_Skill_LearningRate}Learning rate: x{RATE}")
-                    .SetTextVariable("RATE", rate.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).ToString());
+                    .SetTextVariable("RATE", rate.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)).ToString());
 
-                int have = hero.HeroDeveloper.GetSkillXpProgress(skill);
+                int have = hero.HeroDeveloper != null ? hero.HeroDeveloper.GetSkillXpProgress(skill) : 0;
                 int need = model.GetXpRequiredForSkillLevel(entry.Value + 1) - model.GetXpRequiredForSkillLevel(entry.Value);
                 lines.Add(new TextObject("{=CMS_Skill_Xp}{HAVE} / {NEED} xp to the next level")
                     .SetTextVariable("HAVE", have).SetTextVariable("NEED", need).ToString());
@@ -244,7 +256,15 @@ namespace CompanionSuite.UI.Gauntlet
             {
                 if (effect.EffectedSkill == skill)
                 {
-                    lines.Add("- " + CampaignUIHelper.GetSkillEffectText(effect, entry.Value));
+                    try
+                    {
+                        lines.Add("- " + CampaignUIHelper.GetSkillEffectText(effect, entry.Value));
+                    }
+                    catch (Exception ex)
+                    {
+                        // One throwing (mod) effect must not empty the sheet: the tile shows without that effect line.
+                        LogOnce(skill.StringId, "skill effect text", ex);
+                    }
                 }
             }
 

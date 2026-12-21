@@ -106,6 +106,28 @@ namespace CompanionSuite.Tests
             Assert.Equal(new[] { "Shipmaster", "Boatswain" }, groups[2].Skills.Select(x => x.Id).ToArray());
         }
 
+        [Theory]
+        [InlineData(0, new int[0])]
+        [InlineData(3, new[] { 3 })]
+        [InlineData(4, new[] { 3, 1 })]
+        [InlineData(7, new[] { 3, 3, 1 })]
+        public void Extra_skills_wrap_into_rows_of_at_most_three_in_order(int extraCount, int[] expectedRows)
+        {
+            var extras = Enumerable.Range(0, extraCount).Select(i => new SkillSheetSkillInput("X" + i, 1, 0, true)).ToArray();
+            var game = new List<SkillSheetAttributeInput>
+            {
+                new SkillSheetAttributeInput("vigor", 3, new[] { S("OneHanded") }),
+                new SkillSheetAttributeInput(null, 0, extras),
+            };
+
+            IReadOnlyList<SkillSheetGroup> groups = SkillSheetBuilder.Build(game, null, null);
+
+            Assert.Equal(1 + expectedRows.Length, groups.Count);
+            Assert.Equal(expectedRows, groups.Skip(1).Select(g => g.Skills.Count).ToArray());
+            Assert.All(groups.Skip(1), g => Assert.Null(g.AttributeId));
+            Assert.Equal(extras.Select(x => x.Id).ToArray(), groups.Skip(1).SelectMany(g => g.Skills).Select(s => s.Id).ToArray());
+        }
+
         [Fact]
         public void Without_dlc_skills_there_is_no_extra_row()
         {
