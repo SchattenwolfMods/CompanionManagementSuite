@@ -287,8 +287,8 @@ namespace CompanionManagementSuite.Scenarios
                     mainRoster.AddToCounts(worn, -craftedLeft);
                 }
 
-                // ---- crafted.slot-move: a forged one-handed weapon the Bow role keeps as sidearm but moves behind the bow and the arrows.
-                // It passes through the party roster on the way and must not be taken from the leader. Gate-free items, picked at runtime.
+                // ---- crafted.slot-move: a forged one-handed weapon the Bow role keeps as sidearm while the bow and the arrows are equipped
+                // next to it. It must not be taken from the leader or end in a roster. Gate-free items, picked at runtime.
                 ItemObject bow = FindBest(ItemObject.ItemTypeEnum.Bow);
                 ItemObject arrows = FindBest(ItemObject.ItemTypeEnum.Arrows);
                 craftedSword = FindBest(ItemObject.ItemTypeEnum.OneHandedWeapon);
@@ -320,9 +320,13 @@ namespace CompanionManagementSuite.Scenarios
                     }
 
                     EquipmentIndex slotAfter = SlotOf(leader, craftedSword);
-                    bool moved = slotAfter != EquipmentIndex.None && slotAfter != slotBefore;
-                    // Without a move the checks below prove nothing. If the slot logic changes, pick another start slot here.
-                    ctx.Check("crafted.slot-move.moved", moved, "the pass moved the forged weapon to another slot", slotBefore + " -> " + slotAfter);
+                    // Since T-0686 a worn kit item keeps its slot (WeaponSlotPlanner), so the forged sidearm stays in Weapon0 while the
+                    // bow and the arrows fill the empty slots. The pass must still have equipped them, else the checks below prove nothing.
+                    List<string> weaponsAfter = WeaponIdsOf(leader);
+                    bool kitWorn = weaponsAfter.Contains(bow.StringId) && weaponsAfter.Contains(arrows.StringId);
+                    ctx.Check("crafted.slot-move.kit-equipped", kitWorn, "the pass equipped the bow and the arrows next to the forged weapon",
+                        weaponsAfter.Count == 0 ? "no weapons" : string.Join(", ", weaponsAfter));
+                    ctx.Check("crafted.slot-move.kept-slot", slotAfter == slotBefore, "the forged weapon kept its slot", slotBefore + " -> " + slotAfter);
                     ctx.Check("crafted.slot-move.still-worn", slotAfter != EquipmentIndex.None, craftedSword.StringId + " is still worn by the leader",
                         slotAfter.ToString());
                     ctx.Check("crafted.slot-move.not-in-rosters", CountOf(partyRoster, craftedSword) == 0 && CountOf(mainRoster, craftedSword) == swordMainBefore,
@@ -478,6 +482,21 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             return EquipmentIndex.None;
+        }
+
+        private static List<string> WeaponIdsOf(Hero hero)
+        {
+            var list = new List<string>();
+            for (EquipmentIndex index = EquipmentIndex.WeaponItemBeginSlot; index <= EquipmentIndex.ExtraWeaponSlot; index++)
+            {
+                ItemObject weapon = hero.BattleEquipment.GetEquipmentFromSlot(index).Item;
+                if (weapon != null)
+                {
+                    list.Add(weapon.StringId);
+                }
+            }
+
+            return list;
         }
 
         private static int CountOf(ItemRoster roster, ItemObject item)
