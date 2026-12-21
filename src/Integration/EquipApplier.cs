@@ -238,6 +238,12 @@ namespace CompanionSuite.Integration
                 LogLoadout(hero.Name.ToString(), preference, notes);
             }
 
+            // Last, so the bucket sees the horse the armor loop above has just settled on.
+            if (EquipBanner(hero, equipment, roster, locked, archetype, trigger))
+            {
+                changed++;
+            }
+
             LogEmptySlots(hero, equipment, archetype, armor, weaponPlan, weapons.Count);
 
             if (changed == 0)
@@ -387,6 +393,97 @@ namespace CompanionSuite.Integration
             }
 
             notes.AddRange(preference.ArmorNotes(open));
+        }
+
+        /// <summary>
+        /// T-0706: the banner step. A banner buffs the formation its holder captains in battle, so the pick follows the
+        /// role and the horse actually worn after this pass (<see cref="BannerRule"/>). An empty slot is filled; a worn
+        /// banner is replaced only by a strictly better one and returns to the roster (same recipe as
+        /// <see cref="TrySwapSlot"/>). A worn banner the rule cannot score, or one the player locked, stays. Every
+        /// caller of <see cref="EquipHero"/> already gates on Auto (EquipNow is the player's explicit command and acts
+        /// like Auto), so the rule is asked with Auto here. No-ops are written at trace level only.
+        /// </summary>
+        private static bool EquipBanner(Hero hero, Equipment equipment, ItemRoster roster, HashSet<string> locked, CombatArchetype archetype, string trigger)
+        {
+            string who = hero.Name.ToString();
+            EquipmentElement current = equipment.GetEquipmentFromSlot(EquipmentIndex.ExtraWeaponSlot);
+            bool occupied = current.Item != null;
+            if (occupied && locked.Contains(current.Item.StringId))
+            {
+                SuiteLog.Trace("banner: worn " + Describe(current) + " is locked - no change");
+                return false;
+            }
+
+            var elementsById = new Dictionary<string, EquipmentElement>();
+            var candidates = new List<BannerView>();
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
+                ItemObject item = row.EquipmentElement.Item;
+                if (item == null || row.Amount <= 0 || !item.IsBannerItem || locked.Contains(item.StringId)
+                    || elementsById.ContainsKey(item.StringId) || !Equipment.IsItemFitsToSlot(EquipmentIndex.ExtraWeaponSlot, item))
+                {
+                    continue;
+                }
+
+                BannerView view = ItemViewMapper.ToBannerView(item);
+                if (view != null)
+                {
+                    elementsById[item.StringId] = row.EquipmentElement;
+                    candidates.Add(view);
+                }
+            }
+
+            bool wearsHorse = !equipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty;
+            BannerPlan plan = BannerRule.Decide(BannerSettings.Enabled, hero == Hero.MainHero, AutomationLevel.Auto, archetype, wearsHorse,
+                occupied, occupied ? ItemViewMapper.ToBannerView(current.Item) : null, candidates);
+            if (!plan.TakesFromRoster)
+            {
+                SuiteLog.Trace("banner: " + BannerRule.SkipReason(plan.Action) + " (" + candidates.Count + " banner(s) in the inventory)");
+                return false;
+            }
+
+            EquipmentElement element = elementsById[plan.Chosen.ItemId];
+            int stockIndex = roster.FindIndexOfElement(element);
+            if (stockIndex < 0 || roster.GetElementNumber(stockIndex) <= 0)
+            {
+                SuiteLog.Trace("banner: " + Describe(element) + " no longer in the inventory - skipped");
+                return false;
+            }
+
+            int stockBefore = roster.GetElementNumber(stockIndex);
+            int displacedBefore = occupied ? CountOf(roster, current) : 0;
+
+            // Displaced banner back first, then take the new one (same order as TrySwapSlot).
+            if (plan.DisplacedToRoster)
+            {
+                roster.AddToCounts(current, 1);
+            }
+
+            roster.AddToCounts(element, -1);
+            equipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.ExtraWeaponSlot, element);
+
+            int stockAfter = CountOf(roster, element);
+            int displacedAfter = occupied ? CountOf(roster, current) : 0;
+
+            SuiteLog.Decision("banner", who, BannerRule.ProofInputs(trigger, archetype, plan),
+                plan.DisplacedToRoster ? "swap banner slot" : "fill banner slot",
+                occupied ? Describe(current) : "(empty)", Describe(element));
+            SuiteLog.Count("equip", ProofOutcome.Changed);
+
+            if (stockAfter != stockBefore - 1)
+            {
+                SuiteLog.Warn("    banner count changed by " + (stockAfter - stockBefore) + ", expected -1 - possible duplication");
+                SuiteLog.Count("equip", ProofOutcome.Failed);
+            }
+
+            if (plan.DisplacedToRoster && displacedAfter != displacedBefore + 1)
+            {
+                SuiteLog.Warn("    displaced banner count changed by " + (displacedAfter - displacedBefore) + ", expected +1 - possible item loss");
+                SuiteLog.Count("equip", ProofOutcome.Failed);
+            }
+
+            return true;
         }
 
         /// <summary>One reason line per slot that is still empty after the pass (proof log only; mount slots only for mounted roles).</summary>

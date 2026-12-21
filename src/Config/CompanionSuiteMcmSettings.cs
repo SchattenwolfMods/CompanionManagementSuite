@@ -246,6 +246,13 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
         public bool RoleDropsHorse { get; set; } = true;
 
+        [SettingPropertyBool("{=CMS_Banner_McmName}Equip companions with banners", Order = 9, RequireRestart = false,
+            HintText = "{=CMS_Banner_McmHint}Auto-equip puts the best banner from the party inventory for a companion's role into his banner slot, "
+                       + "and swaps in a strictly better one later; the old banner goes back into the inventory. Only companions on Auto are touched, never your own character. "
+                       + "A banner buffs the whole formation its holder leads in battle. It leaves with the companion. Lock a banner in the inventory to keep it out of reach. On by default.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public bool BannerAutoEquip { get; set; } = true;
+
         // --- 9. Your character ------------------------------------------------
 
         [SettingPropertyBool("{=CMS_Player_McmArmor}Auto-equip armor for the player", Order = 0, RequireRestart = false,
@@ -310,6 +317,7 @@ namespace CompanionSuite.Config
 
             PlayerArmorSettings.Enabled = PlayerArmorAutoEquip;
             RoleMountSettings.Enabled = RoleDropsHorse;
+            BannerSettings.Enabled = BannerAutoEquip;
             DevelopmentService.AllowIrreversibleAutomation = AllowIrreversibleAutomation;
             AutoBuildBehavior.Enabled = AutoBuild;
             RoleAwareEquipmentSelectionModel.Enabled = RoleAwareLordEquipment;

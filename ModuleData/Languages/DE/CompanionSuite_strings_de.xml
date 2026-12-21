@@ -114,6 +114,8 @@
     <string id="CMS_Trip_McmDaysHint" text="Wie viele Tage ein Anführer nichts kaufen darf, bevor eine automatische Reise beginnt." />
     <string id="CMS_Role_McmDropHorse" text="Fußrollen legen das Pferd ab" />
     <string id="CMS_Role_McmDropHorseHint" text="Wählst du für einen Gefährten eine Fußrolle (Infanterie, Bogenschütze, Armbrustschütze, Plänkler), kommen Pferd und Pferderüstung ins Gruppeninventar; eine berittene Rolle nimmt das beste nutzbare Pferd wieder auf. Wer einen eigenen Trupp führt, behält das Pferd angelegt, weil Städte dort gelagerte Pferde verkaufen; das Pferd deiner eigenen Figur wechselt nur, wenn 'Rüstung der Spielerfigur automatisch anlegen' an ist. Wählst du eine Fußrolle erneut, wird auch ein von Hand angelegtes Pferd abgelegt. Nur deine eigenen Rollenklicks lösen das aus, nie der automatische Vorschlag. Nichts wird verkauft oder geht verloren." />
+    <string id="CMS_Banner_McmName" text="Gefährten mit Bannern ausrüsten" />
+    <string id="CMS_Banner_McmHint" text="Die Auto-Ausrüstung legt das beste Banner aus dem Gruppeninventar für die Rolle eines Gefährten in seinen Bannerplatz und tauscht später ein streng besseres ein; das alte Banner kommt zurück ins Inventar. Nur Gefährten auf Auto sind betroffen, nie deine eigene Figur. Ein Banner stärkt den ganzen Trupp, den sein Träger im Kampf anführt. Es verlässt die Gruppe mit dem Gefährten. Sperre ein Banner im Inventar, damit es unberührt bleibt. Standardmäßig an." />
     <string id="CMS_Trip_McmMinBudget" text="Mindestbudget für eine Reise" />
     <string id="CMS_Trip_McmMinBudgetHint" text="Eine automatische Reise beginnt nur, wenn der Anführer mindestens so viel Gold ausgeben kann." />
     <string id="CMS_Trip_McmMaxDays" text="Längste Reisedauer (Tage)" />

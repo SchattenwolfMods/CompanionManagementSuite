@@ -61,6 +61,28 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
+        /// Game-free view of a banner item (effect id, level, signed bonus at its level and at level 3), or null when the item
+        /// carries no <see cref="BannerComponent"/> with an effect. Banners deliberately stay out of <see cref="ToView(ItemObject)"/>:
+        /// all banners share the same weapon stats, so the generic ranking cannot tell them apart.
+        /// </summary>
+        public static BannerView ToBannerView(ItemObject item)
+        {
+            BannerComponent component = item?.BannerComponent;
+            if (component == null || component.BannerEffect == null)
+            {
+                return null;
+            }
+
+            return new BannerView(
+                item.StringId,
+                component.BannerEffect.StringId,
+                component.BannerLevel,
+                component.BannerEffect.GetBonusAtLevel(component.BannerLevel),
+                component.BannerEffect.GetBonusAtLevel(3),
+                (int)item.Tier);
+        }
+
+        /// <summary>
         /// Modifier-aware view, used by market shopping only (Auto-Equip keeps <see cref="ToView(ItemObject)"/>). The market
         /// snapshot of a main-party companion rates the modifier factor through <see cref="ToView(EquipmentElement, System.Func{double, double})"/> instead.
         /// Without a modifier it equals the base view. With one, the item id becomes "id|modifier" (so two

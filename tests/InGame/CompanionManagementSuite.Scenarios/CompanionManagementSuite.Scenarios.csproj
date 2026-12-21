@@ -156,6 +156,7 @@
     <Compile Include="MusterRecruitScenario.cs" />
     <Compile Include="MusterTripReleaseScenario.cs" />
     <Compile Include="MusterSharesRig.cs" />
+    <Compile Include="BannerEquipScenario.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">
