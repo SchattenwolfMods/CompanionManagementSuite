@@ -95,11 +95,18 @@ namespace CompanionSuite.UI.Gauntlet
             get { return _partyCount; }
         }
 
-        /// <summary>Fill bar maximum (the target; 0 keeps the bar empty).</summary>
+        /// <summary>Fill bar maximum (the target); the bar is hidden while it is 0 (see <see cref="HasTarget"/>).</summary>
         [DataSourceProperty]
         public int BarMax
         {
             get { return _target; }
+        }
+
+        /// <summary>True when a target is set; the fill bar is only shown then (a bar with maximum 0 renders as a broken empty frame).</summary>
+        [DataSourceProperty]
+        public bool HasTarget
+        {
+            get { return _target > 0; }
         }
 
         /// <summary>"12 / 20", or "-" while no target is set.</summary>
@@ -159,6 +166,7 @@ namespace CompanionSuite.UI.Gauntlet
             OnPropertyChangedWithValue(TargetText, nameof(TargetText));
             OnPropertyChangedWithValue(BarMax, nameof(BarMax));
             OnPropertyChangedWithValue(BarText, nameof(BarText));
+            OnPropertyChangedWithValue(HasTarget, nameof(HasTarget));
         }
 
         private static int Clamp(int value)

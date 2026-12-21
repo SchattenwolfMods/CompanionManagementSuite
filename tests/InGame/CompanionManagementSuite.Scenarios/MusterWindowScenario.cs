@@ -244,6 +244,8 @@ namespace CompanionManagementSuite.Scenarios
                 // sees it, then with every optional row shown (the tallest layout the body has to hold).
                 yield return ScenarioStep.Ticks(GeometrySettleTicks);
                 CheckGeometry(ctx, win.Root);
+                CheckRowGeometry(ctx, win.Root, false);
+                CheckRightColumnFit(ctx, win.Root);
                 foreach (ScenarioStep step in ctx.Screenshot("muster-window"))
                 {
                     yield return step;
@@ -281,6 +283,10 @@ namespace CompanionManagementSuite.Scenarios
                 row.ExecuteIncrease();
                 ctx.Check("steppers.clamp-high", high == 9999 && row.Target == 9999, "9995 +10 clamps at 9999, +1 stays 9999",
                     "after +10 " + high + ", after +1 " + row.Target);
+
+                // longest bar text and the bar shown: nothing may run past the row edge
+                yield return ScenarioStep.Ticks(GeometrySettleTicks);
+                CheckRowGeometry(ctx, win.Root, true);
 
                 ctx.Check("steppers.composition-bar", bar,
                     "TargetPercent of the edited class (" + row.TroopClass + ") > 0 while its row has a target",
@@ -669,6 +675,259 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("muster.geometry.allowance-content", overflow == null,
                 "the allowance content (MusterAllowanceContent) ends inside the fixed allowance block (tolerance " + GeometryTolerance + " px)",
                 overflow ?? "ok or block hidden in this state");
+        }
+
+        /// <summary>
+        /// Row-level layout, independent of resolution and language (only relative rects and measured text sizes):
+        /// muster.geometry.row-name-fit (two-line names lie inside their row, the first row inside the list clip),
+        /// row-stepper-label-fit (the -10 / +10 labels fit their buttons on one line), row-stepper-gaps (number to -10 and
+        /// between the buttons > tolerance), row-bar-state (bar hidden without a target, bar text fits), row-right-edge
+        /// (nothing past the right edge of its row or of the list clip). Call with the first row's target at 0 and again with
+        /// <paramref name="maxTargetOnly"/> while it holds the longest bar text.
+        /// </summary>
+        private static void CheckRowGeometry(IScenarioContext ctx, Widget root, bool maxTargetOnly)
+        {
+            Widget list = root.FindChild("TroopList", true);
+            Widget clip = root.FindChild("ClipRect", true);
+            var rows = new List<Widget>();
+            for (int i = 0; list != null && i < list.ChildCount; i++)
+            {
+                rows.Add(list.GetChild(i));
+            }
+
+            if (list == null || clip == null || rows.Count == 0)
+            {
+                ctx.Check("muster.geometry.row-right-edge", false, "TroopList with rows and ClipRect exist",
+                    "TroopList found " + (list != null) + ", ClipRect found " + (clip != null) + ", rows " + rows.Count);
+                return;
+            }
+
+            WidgetRect clipRect = WidgetRect.Of(clip);
+            var edge = new List<string>();
+            var bar = new List<string>();
+            var names = new List<string>();
+            var labels = new List<string>();
+            var gaps = new List<string>();
+            int twoLine = 0;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                Widget row = rows[i];
+                string tag = "row " + i + ": ";
+                WidgetRect rowRect = WidgetRect.Of(row);
+                if (rowRect.Right > clipRect.Right + GeometryTolerance)
+                {
+                    edge.Add(tag + "row " + rowRect + " past list clip " + clipRect);
+                }
+
+                foreach (Widget child in row.GetAllChildrenOfTypeRecursive<Widget>(w => w.IsRecursivelyVisible()))
+                {
+                    WidgetRect rect = WidgetRect.Of(child);
+                    if (rect.Right > rowRect.Right + GeometryTolerance)
+                    {
+                        edge.Add(tag + (string.IsNullOrEmpty(child.Id) ? child.GetType().Name : child.Id) + " " + rect + " past row right edge " + rowRect.Right.ToString("0.#", CultureInfo.InvariantCulture));
+                    }
+                }
+
+                Widget barWidget = row.FindChild("RowBar", true);
+                TextWidget barText = row.FindChild("RowBarText", true) as TextWidget;
+                string barFit = barText == null ? "RowBarText missing" : TextMeasureProblem(barText);
+                if (barFit != null)
+                {
+                    bar.Add(tag + "bar text: " + barFit);
+                }
+
+                if (barWidget != null && barWidget.IsRecursivelyVisible() != (i == 0 && maxTargetOnly))
+                {
+                    bar.Add(tag + "bar visible " + barWidget.IsRecursivelyVisible() + (i == 0 && maxTargetOnly ? " but the row has a target" : " but the row has no target"));
+                }
+                else if (barWidget == null)
+                {
+                    bar.Add(tag + "RowBar missing");
+                }
+
+                if (maxTargetOnly)
+                {
+                    continue;
+                }
+
+                TextWidget name = row.FindChild("RowName", true) as TextWidget;
+                float nameHeight;
+                int nameLines;
+                float nameWidth;
+                if (name == null || !TryTextMetrics(name, out nameLines, out nameWidth, out nameHeight))
+                {
+                    names.Add(tag + "RowName text not measurable");
+                }
+                else
+                {
+                    if (nameLines >= 2)
+                    {
+                        twoLine++;
+                    }
+
+                    WidgetRect nameRect = WidgetRect.Of(name);
+                    float top = nameRect.Top + (nameRect.Bottom - nameRect.Top - nameHeight) / 2f;
+                    float bottom = top + nameHeight;
+                    if (top < rowRect.Top - GeometryTolerance || bottom > rowRect.Bottom + GeometryTolerance)
+                    {
+                        names.Add(tag + nameLines + " line(s), text y " + top.ToString("0.#", CultureInfo.InvariantCulture) + ".." + bottom.ToString("0.#", CultureInfo.InvariantCulture) + " outside row " + rowRect);
+                    }
+
+                    if (i == 0 && top < clipRect.Top - GeometryTolerance)
+                    {
+                        names.Add(tag + "first row name text starts at y " + top.ToString("0.#", CultureInfo.InvariantCulture) + " above the list clip top " + clipRect.Top.ToString("0.#", CultureInfo.InvariantCulture));
+                    }
+
+                    if (nameWidth > nameRect.Right - nameRect.Left + 0.5f)
+                    {
+                        names.Add(tag + "name text width " + nameWidth + " wider than its cell " + (nameRect.Right - nameRect.Left));
+                    }
+                }
+
+                foreach (string id in new[] { "RowDecreaseTenLabel", "RowIncreaseTenLabel" })
+                {
+                    TextWidget label = row.FindChild(id, true) as TextWidget;
+                    string problem = label == null ? id + " missing" : TextMeasureProblem(label);
+                    if (problem != null)
+                    {
+                        labels.Add(tag + id + ": " + problem);
+                    }
+                }
+
+                Widget party = row.FindChild("RowParty", true);
+                Widget[] chain = { party, row.FindChild("RowDecreaseTen", true), row.FindChild("RowDecrease", true), row.FindChild("RowIncrease", true), row.FindChild("RowIncreaseTen", true) };
+                if (chain.Any(w => w == null))
+                {
+                    gaps.Add(tag + "a stepper element is missing");
+                }
+                else
+                {
+                    for (int k = 0; k < chain.Length - 1; k++)
+                    {
+                        float gap = WidgetRect.Of(chain[k + 1]).Left - WidgetRect.Of(chain[k]).Right;
+                        if (gap <= GeometryTolerance)
+                        {
+                            gaps.Add(tag + chain[k].Id + " -> " + chain[k + 1].Id + " gap " + gap.ToString("0.#", CultureInfo.InvariantCulture));
+                        }
+                    }
+                }
+            }
+
+            ctx.Check("muster.geometry.row-right-edge" + (maxTargetOnly ? "-max-target" : string.Empty), edge.Count == 0,
+                "every visible element of every troop row ends at or before the row's right edge and the row inside the list clip (tolerance " + GeometryTolerance + " px)"
+                + (maxTargetOnly ? ", with the first row at target 9999" : string.Empty),
+                edge.Count == 0 ? "ok, " + rows.Count + " rows" : string.Join("; ", edge.Take(6).ToArray()));
+            ctx.Check("muster.geometry.row-bar-state" + (maxTargetOnly ? "-max-target" : string.Empty), bar.Count == 0,
+                maxTargetOnly ? "first row at target 9999: bar shown and its text on one line within its widget"
+                    : "rows without a target: bar hidden (no empty frame) and the dash text on one line within its widget",
+                bar.Count == 0 ? "ok" : string.Join("; ", bar.Take(6).ToArray()));
+            if (maxTargetOnly)
+            {
+                return;
+            }
+
+            ctx.Check("muster.geometry.row-name-fit", names.Count == 0,
+                "every troop name text (also two-line names) lies inside its row; the first row's text does not start above the list clip",
+                names.Count == 0 ? "ok, " + rows.Count + " rows, " + twoLine + " with two lines" : string.Join("; ", names.Take(6).ToArray()));
+            ctx.Check("muster.geometry.row-stepper-label-fit", labels.Count == 0,
+                "the -10 and +10 labels render on one line and fit their button label area",
+                labels.Count == 0 ? "ok" : string.Join("; ", labels.Take(6).ToArray()));
+            ctx.Check("muster.geometry.row-stepper-gaps", gaps.Count == 0,
+                "gap > " + GeometryTolerance + " px between the in-party number and -10, -10 and -, + and +10 (and none overlapping)",
+                gaps.Count == 0 ? "ok" : string.Join("; ", gaps.Take(6).ToArray()));
+        }
+
+        /// <summary>
+        /// Reports muster.geometry.right-column-fit (measured text, so EN and DE): the composition legend (both entries on one line,
+        /// end inside the column), the presets selector and every composition row (bars and percent texts) lie inside MusterRightColumn.
+        /// </summary>
+        private static void CheckRightColumnFit(IScenarioContext ctx, Widget root)
+        {
+            const string expected = "composition legend (both entries on one line), presets selector and composition rows (bars and percent texts) lie inside MusterRightColumn (tolerance 1 px)";
+            Widget column = root.FindChild("MusterRightColumn", true);
+            var problems = new List<string>();
+            if (column == null)
+            {
+                ctx.Check("muster.geometry.right-column-fit", false, expected, "MusterRightColumn missing");
+                return;
+            }
+
+            WidgetRect area = WidgetRect.Of(column);
+            foreach (string id in new[] { "MusterCompositionLegend", "MusterPresetsSelector", "MusterCompositionBars" })
+            {
+                Widget part = root.FindChild(id, true);
+                if (part == null)
+                {
+                    problems.Add(id + " missing");
+                    continue;
+                }
+
+                foreach (Widget child in part.GetAllChildrenOfTypeRecursive<Widget>(w => w.IsRecursivelyVisible()))
+                {
+                    WidgetRect rect = WidgetRect.Of(child);
+                    if (rect.Right > area.Right + GeometryTolerance || rect.Left < area.Left - GeometryTolerance)
+                    {
+                        problems.Add(id + "/" + (string.IsNullOrEmpty(child.Id) ? child.GetType().Name : child.Id) + " " + rect + " outside column " + area);
+                    }
+                }
+            }
+
+            foreach (string id in new[] { "MusterLegendTargetText", "MusterLegendCurrentText", "CompositionTargetText", "CompositionCurrentText" })
+            {
+                foreach (TextWidget text in root.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.Id == id && t.IsRecursivelyVisible()))
+                {
+                    string problem = TextMeasureProblem(text);
+                    if (problem != null)
+                    {
+                        problems.Add(id + ": " + problem);
+                    }
+                }
+            }
+
+            ctx.Check("muster.geometry.right-column-fit", problems.Count == 0, expected,
+                problems.Count == 0 ? "ok, column " + area : string.Join("; ", problems.Take(6).ToArray()));
+        }
+
+        /// <summary>Null when the text renders on one line within the widget width, else what was measured.</summary>
+        private static string TextMeasureProblem(TextWidget widget)
+        {
+            int lines;
+            float width;
+            float height;
+            if (!TryTextMetrics(widget, out lines, out width, out height))
+            {
+                return "text not measurable";
+            }
+
+            float cell = widget.Size.X;
+            return lines <= 1 && width <= cell + 0.5f ? null : "lines " + lines + ", text width " + width + ", widget width " + cell;
+        }
+
+        /// <summary>Reads LineCount, Width and Height of the widget's internal Text by reflection; false when the engine does not offer them.</summary>
+        private static bool TryTextMetrics(TextWidget widget, out int lines, out float width, out float height)
+        {
+            lines = 0;
+            width = 0f;
+            height = 0f;
+            FieldInfo field = typeof(TextWidget).GetField("_text", BindingFlags.Instance | BindingFlags.NonPublic);
+            object text = field == null ? null : field.GetValue(widget);
+            if (text == null)
+            {
+                return false;
+            }
+
+            PropertyInfo lineCount = text.GetType().GetProperty("LineCount");
+            PropertyInfo textWidth = text.GetType().GetProperty("Width");
+            PropertyInfo textHeight = text.GetType().GetProperty("Height");
+            if (lineCount == null || textWidth == null || textHeight == null)
+            {
+                return false;
+            }
+
+            lines = Convert.ToInt32(lineCount.GetValue(text, null));
+            width = Convert.ToSingle(textWidth.GetValue(text, null));
+            height = Convert.ToSingle(textHeight.GetValue(text, null));
+            return true;
         }
 
         /// <summary>

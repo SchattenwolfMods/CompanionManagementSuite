@@ -17,7 +17,7 @@
     <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
       <Children>
 
-        <Widget Id="MusterContainer" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="1400" SuggestedHeight="1000" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Widget Id="MusterContainer" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="1440" SuggestedHeight="1000" HorizontalAlignment="Center" VerticalAlignment="Center">
           <Children>
 
             <!--Contents, inset so the close button can overhang the corner-->
@@ -173,8 +173,12 @@
                     <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
                       <Children>
 
-                        <!--Left column-->
-                        <ListPanel WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="880" StackLayout.LayoutMethod="VerticalTopToBottom">
+                        <!--
+                          Left column. Row width = 960 - 26 (scrollbar gutter) = 934 and the row columns must sum to at most that, or the last
+                          column is clipped by the list: portrait 52 + name 150 + tier 40 + class 14+116 + party 76 + stepper 20+276 + bar 14+172 = 930, leaving 4 for rounding at fractional scales.
+                          Right column = 1440 - 35 - 60 - 960 - 20 = 365.
+                        -->
+                        <ListPanel WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="960" StackLayout.LayoutMethod="VerticalTopToBottom">
                           <Children>
 
                             <!--Culture switch-->
@@ -211,8 +215,8 @@
                                 <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="40" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@ColumnTierText" />
                                 <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="116" MarginLeft="14" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@ColumnClassText" />
                                 <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="76" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@ColumnPartyText" />
-                                <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="248" MarginLeft="14" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="@ColumnTargetText" />
-                                <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="190" MarginLeft="14" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@ColumnProgressText" />
+                                <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="276" MarginLeft="20" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="@ColumnTargetText" />
+                                <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="172" MarginLeft="14" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@ColumnProgressText" />
                               </Children>
                             </ListPanel>
 
@@ -228,7 +232,7 @@
                                       <Children>
                                         <ListPanel Id="TroopList" DataSource="{Rows}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
                                           <ItemTemplate>
-                                            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="54">
+                                            <Widget Id="TroopRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="60">
                                               <Children>
 
                                                 <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
@@ -241,57 +245,57 @@
                                                       </Children>
                                                     </Widget>
 
-                                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="150" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@NameText" />
+                                                    <TextWidget Id="RowName" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="150" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@NameText" />
                                                     <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="40" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@TierText" />
                                                     <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="116" MarginLeft="14" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@ClassText" />
-                                                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="76" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@PartyCountText" />
+                                                    <TextWidget Id="RowParty" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="76" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@PartyCountText" />
 
                                                     <!--Stepper: -10 - value + +10-->
-                                                    <ListPanel WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="248" MarginLeft="14" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                                    <ListPanel WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="276" MarginLeft="20" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                                       <Children>
-                                                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="52" SuggestedHeight="44" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteDecreaseTen">
+                                                        <ButtonWidget Id="RowDecreaseTen" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="56" SuggestedHeight="44" MarginRight="6" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteDecreaseTen">
                                                           <Children>
-                                                            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="-10" />
+                                                            <TextWidget Id="RowDecreaseTenLabel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Text="-10" />
                                                           </Children>
                                                         </ButtonWidget>
-                                                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="44" SuggestedHeight="44" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteDecrease">
+                                                        <ButtonWidget Id="RowDecrease" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="44" SuggestedHeight="44" MarginRight="6" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteDecrease">
                                                           <Children>
                                                             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="-" />
                                                           </Children>
                                                         </ButtonWidget>
-                                                        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="56">
+                                                        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="52" MarginRight="6">
                                                           <Children>
                                                             <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Clan.Stat.Value.Text" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="@TargetText" />
                                                             <HintWidget DataSource="{TargetHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
                                                           </Children>
                                                         </Widget>
-                                                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="44" SuggestedHeight="44" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteIncrease">
+                                                        <ButtonWidget Id="RowIncrease" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="44" SuggestedHeight="44" MarginRight="6" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteIncrease">
                                                           <Children>
                                                             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="+" />
                                                           </Children>
                                                         </ButtonWidget>
-                                                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="52" SuggestedHeight="44" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteIncreaseTen">
+                                                        <ButtonWidget Id="RowIncreaseTen" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="56" SuggestedHeight="44" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteIncreaseTen">
                                                           <Children>
-                                                            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="+10" />
+                                                            <TextWidget Id="RowIncreaseTenLabel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Text="+10" />
                                                           </Children>
                                                         </ButtonWidget>
                                                       </Children>
                                                     </ListPanel>
 
                                                     <!--Party / target fill bar with text-->
-                                                    <ListPanel WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="190" MarginLeft="14" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                                    <ListPanel WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="172" MarginLeft="14" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                                       <Children>
-                                                        <FillBarWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="120" SuggestedHeight="14" VerticalAlignment="Center" ContainerWidget="ContainerWidget" FillWidget="FillBarParent\FillWidget" InitialAmount="@BarCurrent" MaxAmount="@BarMax">
+                                                        <FillBarWidget Id="RowBar" IsVisible="@HasTarget" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="92" SuggestedHeight="14" VerticalAlignment="Center" ContainerWidget="ContainerWidget" FillWidget="FillBarParent\FillWidget" InitialAmount="@BarCurrent" MaxAmount="@BarMax">
                                                           <Children>
-                                                            <Widget Id="FillBarParent" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="113" SuggestedHeight="7" HorizontalAlignment="Center" VerticalAlignment="Center" MarginLeft="6" MarginRight="6">
+                                                            <Widget Id="FillBarParent" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="85" SuggestedHeight="7" HorizontalAlignment="Center" VerticalAlignment="Center" MarginLeft="6" MarginRight="6">
                                                               <Children>
-                                                                <Widget Id="FillWidget" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="113" SuggestedHeight="7" Sprite="Clan\progress_bar" />
+                                                                <Widget Id="FillWidget" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="85" SuggestedHeight="7" Sprite="Clan\progress_bar" />
                                                               </Children>
                                                             </Widget>
                                                             <Widget Id="ContainerWidget" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="Clan\progress_bar_frame" />
                                                           </Children>
                                                         </FillBarWidget>
-                                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@BarText" />
+                                                        <TextWidget Id="RowBarText" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@BarText" />
                                                       </Children>
                                                     </ListPanel>
 
@@ -299,7 +303,7 @@
                                                 </ListPanel>
 
                                                 <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="2" VerticalAlignment="Bottom" Sprite="Clan\divider_mid" AlphaFactor="0.4" />
-                                                <HintWidget DataSource="{BarHint}" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="190" HorizontalAlignment="Right" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                                                <HintWidget DataSource="{BarHint}" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="172" HorizontalAlignment="Right" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
 
                                               </Children>
                                             </Widget>
@@ -329,7 +333,7 @@
                         </ListPanel>
 
                         <!--Right column-->
-                        <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="VerticalTopToBottom">
+                        <ListPanel Id="MusterRightColumn" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" StackLayout.LayoutMethod="VerticalTopToBottom">
                           <Children>
 
                             <!--Composition: target vs current share per class, with legend-->
@@ -338,9 +342,9 @@
                             <ListPanel Id="MusterCompositionLegend" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6" StackLayout.LayoutMethod="HorizontalLeftToRight">
                               <Children>
                                 <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="12" VerticalAlignment="Center" Sprite="Clan\progress_bar" SaturationFactor="-100" />
-                                <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="8" MarginRight="30" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@LegendTargetText" />
+                                <TextWidget Id="MusterLegendTargetText" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="8" MarginRight="30" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@LegendTargetText" />
                                 <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="12" VerticalAlignment="Center" Sprite="Clan\progress_bar" />
-                                <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="8" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@LegendCurrentText" />
+                                <TextWidget Id="MusterLegendCurrentText" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="8" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@LegendCurrentText" />
                               </Children>
                             </ListPanel>
 
@@ -366,7 +370,7 @@
                                                 <Widget Id="ContainerWidget" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="Clan\progress_bar_frame" />
                                               </Children>
                                             </FillBarWidget>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@TargetText" />
+                                            <TextWidget Id="CompositionTargetText" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@TargetText" />
                                           </Children>
                                         </ListPanel>
 
@@ -383,7 +387,7 @@
                                                 <Widget Id="ContainerWidget" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="Clan\progress_bar_frame" />
                                               </Children>
                                             </FillBarWidget>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@CurrentText" />
+                                            <TextWidget Id="CompositionCurrentText" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@CurrentText" />
                                           </Children>
                                         </ListPanel>
                                       </Children>
@@ -401,7 +405,7 @@
 
                             <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6">
                               <Children>
-                                <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                <ListPanel Id="MusterPresetsSelector" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                   <Children>
                                     <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="43" VerticalAlignment="Center" DoNotAcceptEvents="true">
                                       <Children>
