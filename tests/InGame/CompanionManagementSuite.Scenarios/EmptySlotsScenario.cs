@@ -20,8 +20,8 @@ namespace CompanionManagementSuite.Scenarios
     /// a sword in Weapon0 and a body armor; Head, Gloves and Weapon1 (the shield slot) are empty, and the inventory holds a
     /// cap, gloves and a shield. Leg and Cape stay empty with nothing fitting in the inventory. Equip now runs once; the
     /// three emptied slots must be filled, no item may be lost or duplicated, no weapon id may sit in two weapon slots,
-    /// the civilian set must not change, and the proof log must give a reason for the Leg slot. Phase 2: a better one-hander in the
-    /// inventory replaces the worn weaker one (the old one returns to the inventory) instead of being worn next to it.
+    /// the civilian set must not change, and the proof log must give a reason for the Leg slot. Phase 2: two better one-handers in the
+    /// inventory replace the worn weaker one (the old one returns to the inventory) instead of it staying as the kit's backup.
     /// Phase 3: after a role change from Archer to Infantry the bow and arrows return to the inventory and the Infantry kit is worn;
     /// the bow is player-forged during that pass and must not be sold (T-0687 rule). The companion and the
     /// added items are removed at the end; the parked party gear is put back. No screenshot (the CS suite is at the cap).
@@ -37,6 +37,8 @@ namespace CompanionManagementSuite.Scenarios
         private const string ShieldId = "leather_round_shield";
         // Phase 2: a clearly better one-hander (Fine Steel Spatha, tier 4, crafted in weapons.xml) than SwordId (tier 2).
         private const string BetterSwordId = "empire_sword_4_t4";
+        // Phase 2: a second better one-hander (Thamaskene Steel Spathion, tier 5, crafted in weapons.xml), so SwordId is not the backup.
+        private const string BestSwordId = "empire_sword_6_t5";
         // Phase 3: the Archer kit worn before a role change to Infantry (ids as in SkirmisherEquipScenario, weapons.xml).
         private const string BowId = "hunting_bow";
         private const string ArrowsId = "default_arrows";
@@ -50,7 +52,7 @@ namespace CompanionManagementSuite.Scenarios
                 yield break;
             }
 
-            string[] ids = { SwordId, BodyId, CapId, GlovesId, ShieldId, BetterSwordId, BowId, ArrowsId };
+            string[] ids = { SwordId, BodyId, CapId, GlovesId, ShieldId, BetterSwordId, BestSwordId, BowId, ArrowsId };
             string missing = string.Join(", ", ids.Where(id => Item(id) == null));
             ctx.Check("setup.items", missing.Length == 0, "all " + ids.Length + " item ids exist", missing.Length == 0 ? "ok" : "missing: " + missing);
             if (missing.Length > 0)
@@ -62,6 +64,7 @@ namespace CompanionManagementSuite.Scenarios
                 && Item(CapId).Type == ItemObject.ItemTypeEnum.HeadArmor && Item(GlovesId).Type == ItemObject.ItemTypeEnum.HandArmor
                 && Item(ShieldId).Type == ItemObject.ItemTypeEnum.Shield && Item(BetterSwordId).Type == ItemObject.ItemTypeEnum.OneHandedWeapon
                 && Item(BetterSwordId).Value > Item(SwordId).Value
+                && Item(BestSwordId).Type == ItemObject.ItemTypeEnum.OneHandedWeapon && Item(BestSwordId).Value > Item(SwordId).Value
                 && Item(BowId).Type == ItemObject.ItemTypeEnum.Bow && Item(ArrowsId).Type == ItemObject.ItemTypeEnum.Arrows;
             ctx.Check("setup.item-types", typesOk, "sword/body/cap/gloves/shield/better-sword ids have the expected ItemTypeEnum and the better sword is worth more",
                 string.Join(", ", ids.Select(id => id + "=" + Item(id).Type + "/" + Item(id).Value)));
@@ -159,12 +162,16 @@ namespace CompanionManagementSuite.Scenarios
                         leg ? "ok" : "not found in " + appended.Length + " appended chars");
                 }
 
-                // Phase 2: an upgrade replaces the worn weapon instead of sitting next to it.
+                // Phase 2: an upgrade replaces the worn weapon instead of sitting next to it. The Infantry kit keeps the
+                // second-best one-hander as a backup (WeaponSelector.BuildMeleeLoadout), so two better one-handers are given:
+                // the worn weak sword drops out of the kit and must be swapped out, not kept as the backup.
                 CompanionFixture.ClearBattleEquipment(hero);
                 hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Weapon0, new EquipmentElement(Item(SwordId)));
                 hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Weapon1, new EquipmentElement(Item(ShieldId)));
                 roster.AddToCounts(Item(BetterSwordId), 1);
+                roster.AddToCounts(Item(BestSwordId), 1);
                 given.Add(Item(BetterSwordId));
+                given.Add(Item(BestSwordId));
                 given.Add(Item(SwordId));
                 yield return ScenarioStep.Ticks(1);
 
@@ -174,9 +181,9 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Log("upgrade: EquipNow changed " + upgradeChanged + ", battle " + Describe(hero.BattleEquipment));
 
                 List<string> upgraded = WeaponIds(hero);
-                bool bWorn = upgraded.Contains(BetterSwordId);
+                bool bWorn = upgraded.Contains(BetterSwordId) && upgraded.Contains(BestSwordId);
                 bool aWorn = upgraded.Contains(SwordId);
-                ctx.Check("empty-slots.upgrade-replaces", bWorn && !aWorn, BetterSwordId + " worn and " + SwordId + " not worn anymore",
+                ctx.Check("empty-slots.upgrade-replaces", bWorn && !aWorn, BestSwordId + " and " + BetterSwordId + " worn and " + SwordId + " not worn anymore",
                     "weapon slots: " + (upgraded.Count == 0 ? "(none)" : string.Join(", ", upgraded)));
                 Dictionary<string, int> upgradeAfter = Totals(roster, hero);
                 bool upgradeConserved = upgradeBefore.Count == upgradeAfter.Count

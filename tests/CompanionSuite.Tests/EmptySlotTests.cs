@@ -192,6 +192,27 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void InfantryKit_WithTwoOneHanders_KeepsTheWornWorseOneAsBackupAndPutsTheBetterInAnEmptySlot()
+        {
+            // Rig job 20261221-190419-3ed3 (companion.empty-slots, phase 2): Infantry kit = best melee + shield + next-best melee as
+            // backup (WeaponSelector.BuildMeleeLoadout). With only two one-handers the worn tier-2 sword is itself a kit item, so
+            // T-0686 keeps it in its slot and the tier-4 sword takes an empty slot.
+            var worse = Item("empire_sword_1_t2", ItemCategory.OneHandedWeapon, 68f);
+            var better = Item("empire_sword_4_t4", ItemCategory.OneHandedWeapon, 82f);
+            var shield = Item("leather_round_shield", ItemCategory.Shield, 110f);
+            IReadOnlyList<ItemView> kit = new WeaponSelector().SelectWeapons(
+                CombatArchetype.Infantry, new List<ItemView> { worse, better, shield }, new FakeHeroStats());
+
+            Assert.Equal(new[] { "empire_sword_4_t4", "leather_round_shield", "empire_sword_1_t2" }, kit.Select(k => k.ItemId).ToArray());
+
+            ItemView[] plan = WeaponSlotPlanner.Assign(kit, new string[] { "empire_sword_1_t2", "leather_round_shield", null, null }, NoLocks);
+            Assert.Equal("empire_sword_1_t2", plan[0].ItemId);
+            Assert.Equal("leather_round_shield", plan[1].ItemId);
+            Assert.Equal("empire_sword_4_t4", plan[2].ItemId);
+            Assert.Null(plan[3]);
+        }
+
+        [Fact]
         public void CavalryKit_NeverPlacesTheSameOneHanderInTwoSlots()
         {
             // The selector never repeats an item id for one kit ...
