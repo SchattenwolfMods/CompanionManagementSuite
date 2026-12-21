@@ -23,7 +23,7 @@ namespace CompanionManagementSuite.Scenarios
     /// own gold, and vanilla's AI recruiting takes nobody for it.
     /// Setup: a second party of a hired companion sits in a friendly town of the plan culture, leader gold granted, wage
     /// limit off. Every notable's volunteer array of the town is saved and emptied; one notable (relation raised to the
-    /// maximum so the base model allows all six slots) gets a mix: off-plan troops (a root of another culture) and the
+    /// maximum between the clan leaders vanilla's effective-relation reads, so the base model allows all six slots) gets a mix: off-plan troops (a root of another culture) and the
     /// planned culture's root, which is on a path to the planned troop.
     /// (a) The decorated model returns -1 for the leader and the base value for <c>Hero.MainHero</c> (recruit screen) and
     /// for a lord of another clan.
@@ -37,7 +37,7 @@ namespace CompanionManagementSuite.Scenarios
     /// (e) The real event path: leaving and re-entering the town recruits again through <c>SettlementEntered</c>.
     /// (f) A party without gold buys nothing and logs one summary skip line per day, however often it is asked.
     /// (d) A party without a plan is not gated.
-    /// Never saves; hires and destroys its own companion and party; restores volunteer arrays, relation, gold, plan.
+    /// Never saves; hires and destroys its own companion and party; restores volunteer arrays, the relation pair, gold, plan.
     /// </summary>
     public sealed class MusterRecruitScenario : IScenario
     {
@@ -147,6 +147,8 @@ namespace CompanionManagementSuite.Scenarios
             bool limitChanged = false;
             bool relationChanged = false;
             int originalRelation = 0;
+            Hero relationBuyer = null;
+            Hero relationSeller = null;
             try
             {
                 if (!CompanionFixture.CheckJoined(ctx, leader, "RecruitLeader"))
@@ -198,9 +200,32 @@ namespace CompanionManagementSuite.Scenarios
                     goto cleanupChecks;
                 }
 
-                originalRelation = CharacterRelationManager.GetHeroRelation(leader, seeded);
-                CharacterRelationManager.SetHeroRelation(leader, seeded, 100);
-                relationChanged = true;
+                // Vanilla reads Hero.GetRelation -> DiplomacyModel.GetEffectiveRelation, which compares the two CLAN LEADERS
+                // (the player for a companion of the player clan), not the two heroes. So the relation is raised between the
+                // effective pair; setting it between the companion and the notable would change nothing the base model sees.
+                Hero effectiveBuyer;
+                Hero effectiveSeller;
+                Campaign.Current.Models.DiplomacyModel.GetHeroesForEffectiveRelation(leader, seeded, out effectiveBuyer, out effectiveSeller);
+                bool pairUsable = effectiveBuyer != null && effectiveSeller != null && effectiveBuyer != effectiveSeller;
+                if (pairUsable)
+                {
+                    relationBuyer = effectiveBuyer;
+                    relationSeller = effectiveSeller;
+                    originalRelation = CharacterRelationManager.GetHeroRelation(relationBuyer, relationSeller);
+                    CharacterRelationManager.SetHeroRelation(relationBuyer, relationSeller, 100);
+                    relationChanged = true;
+                }
+
+                int effectiveRelation = leader.GetRelation(seeded);
+                ctx.Check("setup.relation-raised", pairUsable && effectiveRelation >= 100,
+                    "the leader's effective relation to the seeded notable is at the maximum (100)",
+                    pairUsable ? "effective pair " + effectiveBuyer.Name + " / " + effectiveSeller.Name + ", effective relation " + effectiveRelation
+                        : "no usable effective pair (" + (effectiveBuyer != null ? effectiveBuyer.Name.ToString() : "null") + " / "
+                            + (effectiveSeller != null ? effectiveSeller.Name.ToString() : "null") + ")");
+                if (!pairUsable || effectiveRelation < 100)
+                {
+                    goto cleanupChecks;
+                }
 
                 int baseMax = realBase.MaximumIndexHeroCanRecruitFromHero(leader, seeded);
                 ctx.Check("setup.base-allows-all-slots", baseMax >= Slots, "the base model lets the leader recruit every slot of the seeded notable",
@@ -357,9 +382,9 @@ namespace CompanionManagementSuite.Scenarios
                 {
                     try
                     {
-                        if (relationChanged && leader != null)
+                        if (relationChanged)
                         {
-                            CharacterRelationManager.SetHeroRelation(leader, seeded, originalRelation);
+                            CharacterRelationManager.SetHeroRelation(relationBuyer, relationSeller, originalRelation);
                         }
                     }
                     finally

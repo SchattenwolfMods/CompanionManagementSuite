@@ -145,11 +145,16 @@ namespace CompanionManagementSuite.Scenarios
                     goto cleanupChecks;
                 }
 
+                // All weights are measured first: comparing while filling would read slots not measured yet (default 0).
                 float[] baseWeights = new float[branches.Length];
-                int plannedIdx = branches.Length - 1;
                 for (int i = 0; i < branches.Length; i++)
                 {
                     baseWeights[i] = realBase.GetUpgradeChanceForTroopUpgrade(party.Party, sourceTroop, i);
+                }
+
+                int plannedIdx = branches.Length - 1;
+                for (int i = 0; i < branches.Length; i++)
+                {
                     if (baseWeights[i] <= baseWeights[plannedIdx])
                     {
                         plannedIdx = i;
