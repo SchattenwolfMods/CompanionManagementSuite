@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
 using CompanionSuite.Integration;
 using CompanionSuite.Muster;
 using TaleWorlds.CampaignSystem;
@@ -754,7 +755,7 @@ namespace CompanionSuite.UI.Gauntlet
                 int current = ArchetypeChoice(setup.GetArchetype(_leader, out pinned), pinned);
                 int count = LeaderSetupService.AssignableArchetypes.Length + 1;
                 int next = (current + delta + count) % count;
-                if (!setup.SetArchetype(_leader, next == 0 ? (CombatArchetype?)null : LeaderSetupService.AssignableArchetypes[next - 1]))
+                if (!setup.SetArchetype(_leader, next == 0 ? (CombatArchetype?)null : LeaderSetupService.AssignableArchetypes[next - 1], RoleMountTrigger.PlayerMuster))
                 {
                     ShowSetupFailed();
                 }

@@ -4,6 +4,7 @@ using System.Linq;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
 using CompanionSuite.Integration;
 using CompanionSuite.PartyRoles;
 using CompanionSuite.Persistence;
@@ -987,21 +988,23 @@ namespace CompanionSuite.UI.Gauntlet
             CompanionProfile profile = behavior.GetProfile(_hero);
             CombatArchetype before = profile.Archetype;
             ValueSource beforeSource = profile.ArchetypeSource;
-            if (option.IsReset)
-            {
-                // Drop the pin and re-apply the current suggestion immediately.
-                profile.ResetArchetypeToAuto();
-                profile.ApplySuggestedArchetype(behavior.SuggestArchetype(_hero).Archetype);
-                SuiteLog.Line("player reset " + HeroName + " archetype to automatic (was " + before + "/" + beforeSource + ")");
-            }
-            else
-            {
-                SuiteLog.Line("player set " + HeroName + " archetype to " + option.Archetype
+            SuiteLog.Line(option.IsReset
+                ? "player reset " + HeroName + " archetype to automatic (was " + before + "/" + beforeSource + ")"
+                : "player set " + HeroName + " archetype to " + option.Archetype
                     + " (was " + before + "/" + beforeSource + ") - pinned as manual override");
-                profile.SetManualArchetype(option.Archetype);
+
+            // The one funnel: stores the role (Automatic drops the pin and re-applies the suggestion) and moves the horse.
+            LeaderSetupService setup = SuiteServices.LeaderSetupService;
+            if (setup == null || !setup.SetArchetype(
+                _hero,
+                option.IsReset ? (CombatArchetype?)null : option.Archetype,
+                option.IsReset ? RoleMountTrigger.PlayerAutomatic : RoleMountTrigger.PlayerDetail))
+            {
+                Result("role", "not changed");
+                return;
             }
 
-            behavior.SetProfile(_hero, profile);
+            profile = behavior.GetProfile(_hero);
             Result(option.IsReset ? "role automatic" : "role", before + " -> " + profile.Archetype + " (" + profile.ArchetypeSource + ")");
             Rebuild();
             ResultText = option.IsReset

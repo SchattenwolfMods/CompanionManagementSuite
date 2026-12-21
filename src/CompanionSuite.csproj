@@ -58,6 +58,10 @@
       <HintPath>$(BannerlordBinPath)\TaleWorlds.Localization.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="TaleWorlds.DotNet">
+      <HintPath>$(BannerlordBinPath)\TaleWorlds.DotNet.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="TaleWorlds.InputSystem">
       <HintPath>$(BannerlordBinPath)\TaleWorlds.InputSystem.dll</HintPath>
       <Private>False</Private>

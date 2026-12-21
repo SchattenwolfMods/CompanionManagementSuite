@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
 
@@ -133,18 +134,25 @@ namespace CompanionSuite.Integration
             return _behavior.SuggestArchetype(hero).Archetype;
         }
 
-        /// <summary>Pins an archetype; null drops the pin and re-applies the suggestion (as the roster role editor does). False when it failed.</summary>
-        public bool SetArchetype(Hero hero, CombatArchetype? archetype)
+        /// <summary>
+        /// Pins an archetype; null drops the pin and re-applies the suggestion (as the roster role editor does). False when it failed.
+        /// The one funnel for every player role write: after the role is stored, <see cref="RoleMountService"/> moves the horse
+        /// for a foot or mounted role (T-0705). Role editing is open to any manageable hero, the player included.
+        /// </summary>
+        public bool SetArchetype(Hero hero, CombatArchetype? archetype, RoleMountTrigger trigger)
         {
-            if (!CanSetup(hero))
+            if (!HeroEligibility.IsManageable(hero))
             {
                 return false;
             }
 
+            CombatArchetype roleBefore;
+            CombatArchetype roleAfter;
             try
             {
                 bool wasPinned;
-                string archetypeBefore = GetArchetype(hero, out wasPinned) + (wasPinned ? " (pinned)" : " (automatic)");
+                roleBefore = GetArchetype(hero, out wasPinned);
+                string archetypeBefore = roleBefore + (wasPinned ? " (pinned)" : " (automatic)");
                 CompanionProfile profile = _behavior.GetProfile(hero);
                 if (archetype.HasValue)
                 {
@@ -162,6 +170,7 @@ namespace CompanionSuite.Integration
                     ? profile.Archetype
                     : _behavior.SuggestArchetype(hero).Archetype;
                 string archetypeAfter = shown + (isPinned ? " (pinned)" : " (automatic)");
+                roleAfter = shown;
                 _behavior.SetProfile(hero, profile);
                 SuiteLog.Decision("setup", hero.Name.ToString(), "player choice", "set archetype", archetypeBefore, archetypeAfter);
                 SuiteLog.Count("setup", ProofOutcome.Changed);
@@ -173,6 +182,7 @@ namespace CompanionSuite.Integration
                 return false;
             }
 
+            RoleMountService.ApplyRoleChange(hero, roleAfter, roleBefore, trigger);
             NotifyChanged(hero);
             return true;
         }

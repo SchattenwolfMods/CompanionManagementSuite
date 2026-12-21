@@ -114,6 +114,8 @@
     <string id="CMS_Trip_McmAutoHint" text="Anführer mit Budget reisen von selbst in eine befreundete Stadt, wenn sie eine Weile nichts gekauft haben. Nie in einer Armee, einem Kampf oder einer Belagerung." />
     <string id="CMS_Trip_McmDays" text="Tage ohne Einkauf bis zur Reise" />
     <string id="CMS_Trip_McmDaysHint" text="Wie viele Tage ein Anführer nichts kaufen darf, bevor eine automatische Reise beginnt." />
+    <string id="CMS_Role_McmDropHorse" text="Fußrollen legen das Pferd ab" />
+    <string id="CMS_Role_McmDropHorseHint" text="Wählst du für einen Gefährten eine Fußrolle (Infanterie, Bogenschütze, Armbrustschütze, Plänkler), kommen Pferd und Pferderüstung ins Gruppeninventar; eine berittene Rolle nimmt das beste nutzbare Pferd wieder auf. Nur deine eigenen Rollenklicks lösen das aus, nie der automatische Vorschlag. Nichts wird verkauft oder geht verloren." />
     <string id="CMS_Trip_McmMinBudget" text="Mindestbudget für eine Reise" />
     <string id="CMS_Trip_McmMinBudgetHint" text="Eine automatische Reise beginnt nur, wenn der Anführer mindestens so viel Gold ausgeben kann." />
     <string id="CMS_Trip_McmMaxDays" text="Längste Reisedauer (Tage)" />

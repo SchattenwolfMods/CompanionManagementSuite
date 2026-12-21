@@ -292,6 +292,16 @@ namespace CompanionSuite.Persistence
             var changes = new List<EquipChange>();
             equip.RunDailyPass(changes, allowShopping ? "daily" : "session-start");
 
+            // Once per day: an Auto hero whose suggested role is a foot role but who still wears a horse (T-0705).
+            if (allowShopping)
+            {
+                int warnDay = (int)CampaignTime.Now.ToDays;
+                foreach (Hero hero in new List<Hero>(ManagedHeroes()))
+                {
+                    RoleMountService.WarnFootWithHorse(hero, GetProfile(hero), warnDay);
+                }
+            }
+
             // Auto heroes outside the main party (clan party members and leaders, governors) feed the same
             // list, so the day still gets exactly one summary line.
             int day = (int)CampaignTime.Now.ToDays;

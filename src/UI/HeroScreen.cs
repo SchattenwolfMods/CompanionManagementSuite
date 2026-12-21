@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
 using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
@@ -96,7 +97,9 @@ namespace CompanionSuite.UI
             {
                 SuiteLog.Line("player set " + hero.Name + " archetype to " + archetype
                     + " (was " + profile.Archetype + "/" + profile.ArchetypeSource + ") - pinned as manual override");
-                profile.SetManualArchetype(archetype);
+                SetRoleThroughFunnel(hero, archetype, RoleMountTrigger.PlayerLegacy);
+                RosterScreen.Open();
+                return;
             }
             else if (Equals(identifier, EquipNowId))
             {
@@ -125,13 +128,24 @@ namespace CompanionSuite.UI
             {
                 // Reset to automatic: drop the pin and re-apply the current suggestion immediately.
                 CombatArchetype before = profile.Archetype;
-                profile.ResetArchetypeToAuto();
-                profile.ApplySuggestedArchetype(behavior.SuggestArchetype(hero).Archetype);
-                SuiteLog.UiResult("role editor " + hero.Name, "reset role to automatic", before + " -> " + profile.Archetype);
+                SetRoleThroughFunnel(hero, null, RoleMountTrigger.PlayerAutomatic);
+                SuiteLog.UiResult("role editor " + hero.Name, "reset role to automatic", before + " -> " + behavior.GetProfile(hero).Archetype);
+                RosterScreen.Open();
+                return;
             }
 
             behavior.SetProfile(hero, profile);
             RosterScreen.Open();
+        }
+
+        /// <summary>Writes the role through the setup service, so the horse follows the role (T-0705). Null = Automatic.</summary>
+        private static void SetRoleThroughFunnel(Hero hero, CombatArchetype? archetype, RoleMountTrigger trigger)
+        {
+            LeaderSetupService setup = SuiteServices.LeaderSetupService;
+            if (setup == null || !setup.SetArchetype(hero, archetype, trigger))
+            {
+                SuiteLog.UiResult("role editor " + hero.Name, "role", "not changed");
+            }
         }
 
         /// <summary>Equip one hero on demand and report what changed, then return to the roster.</summary>

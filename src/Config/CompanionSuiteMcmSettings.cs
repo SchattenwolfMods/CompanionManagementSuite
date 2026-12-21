@@ -237,6 +237,13 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
         public int MusterReleaseMaxPerWeek { get; set; } = 5;
 
+        [SettingPropertyBool("{=CMS_Role_McmDropHorse}Foot roles put down the horse", Order = 8, RequireRestart = false,
+            HintText = "{=CMS_Role_McmDropHorseHint}When you pick a foot role (Infantry, Archer, Crossbow, Skirmisher) for a companion, "
+                       + "the horse and its harness go into the party inventory; a mounted role takes the best usable horse back. "
+                       + "Only your own role clicks do this - never the automatic suggestion. Nothing is sold or lost.")]
+        [SettingPropertyGroup(MusterTripsGroup, GroupOrder = 7)]
+        public bool RoleDropsHorse { get; set; } = true;
+
         // --- 9. Your character ------------------------------------------------
 
         [SettingPropertyBool("{=CMS_Player_McmArmor}Auto-equip armor for the player", Order = 0, RequireRestart = false,
@@ -300,6 +307,7 @@ namespace CompanionSuite.Config
             muster.MaxReleasedPerWeek = MusterReleaseMaxPerWeek;
 
             PlayerArmorSettings.Enabled = PlayerArmorAutoEquip;
+            RoleMountSettings.Enabled = RoleDropsHorse;
             DevelopmentService.AllowIrreversibleAutomation = AllowIrreversibleAutomation;
             AutoBuildBehavior.Enabled = AutoBuild;
             RoleAwareEquipmentSelectionModel.Enabled = RoleAwareLordEquipment;
