@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CompanionSuite.Core;
 using CompanionSuite.Suitability;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
@@ -12,46 +13,48 @@ namespace CompanionSuite.Integration
     /// </summary>
     public sealed class HeroStatsAdapter : IHeroStats
     {
-        private static readonly Dictionary<string, SkillObject> SkillMap = new Dictionary<string, SkillObject>
+        // Resolvers, not SkillObjects: DefaultSkills belongs to Game.Current and is created anew for every
+        // loaded save. A cached SkillObject from the first save misses every lookup in the next one (reference
+        // equality), which read all skills and focus as 0 and spent focus points on dead keys (T-0692).
+        private static readonly LiveLookup<SkillObject> SkillMap = CreateSkillMap();
+
+        private static LiveLookup<SkillObject> CreateSkillMap()
         {
-            { Skills.OneHanded, DefaultSkills.OneHanded },
-            { Skills.TwoHanded, DefaultSkills.TwoHanded },
-            { Skills.Polearm, DefaultSkills.Polearm },
-            { Skills.Bow, DefaultSkills.Bow },
-            { Skills.Crossbow, DefaultSkills.Crossbow },
-            { Skills.Throwing, DefaultSkills.Throwing },
-            { Skills.Riding, DefaultSkills.Riding },
-            { Skills.Athletics, DefaultSkills.Athletics },
+            var map = new LiveLookup<SkillObject>();
+            map.Add(Skills.OneHanded, () => DefaultSkills.OneHanded);
+            map.Add(Skills.TwoHanded, () => DefaultSkills.TwoHanded);
+            map.Add(Skills.Polearm, () => DefaultSkills.Polearm);
+            map.Add(Skills.Bow, () => DefaultSkills.Bow);
+            map.Add(Skills.Crossbow, () => DefaultSkills.Crossbow);
+            map.Add(Skills.Throwing, () => DefaultSkills.Throwing);
+            map.Add(Skills.Riding, () => DefaultSkills.Riding);
+            map.Add(Skills.Athletics, () => DefaultSkills.Athletics);
 
             // Party support role skills. Missing entries here read as 0, which silently made every
             // role candidate score zero and left the roles permanently unassigned.
-            { Skills.Scouting, DefaultSkills.Scouting },
-            { Skills.Steward, DefaultSkills.Steward },
-            { Skills.Engineering, DefaultSkills.Engineering },
-            { Skills.Medicine, DefaultSkills.Medicine },
+            map.Add(Skills.Scouting, () => DefaultSkills.Scouting);
+            map.Add(Skills.Steward, () => DefaultSkills.Steward);
+            map.Add(Skills.Engineering, () => DefaultSkills.Engineering);
+            map.Add(Skills.Medicine, () => DefaultSkills.Medicine);
 
             // Governing skills.
-            { Skills.Leadership, DefaultSkills.Leadership },
-            { Skills.Charm, DefaultSkills.Charm },
-            { Skills.Trade, DefaultSkills.Trade },
-            { Skills.Tactics, DefaultSkills.Tactics },
-        };
+            map.Add(Skills.Leadership, () => DefaultSkills.Leadership);
+            map.Add(Skills.Charm, () => DefaultSkills.Charm);
+            map.Add(Skills.Trade, () => DefaultSkills.Trade);
+            map.Add(Skills.Tactics, () => DefaultSkills.Tactics);
+            return map;
+        }
 
         /// <summary>The vanilla skill behind one of the mod's skill ids, or null if unknown.</summary>
         public static SkillObject SkillFor(string skillId)
         {
-            if (skillId == null)
-            {
-                return null;
-            }
-
-            return SkillMap.TryGetValue(skillId, out SkillObject skill) ? skill : null;
+            return SkillMap.Get(skillId);
         }
 
         /// <summary>Every skill id the adapter can resolve.</summary>
         public static IEnumerable<string> KnownSkillIds()
         {
-            return SkillMap.Keys;
+            return SkillMap.Ids;
         }
 
         private readonly Hero _hero;
@@ -63,12 +66,8 @@ namespace CompanionSuite.Integration
 
         public int GetSkill(string skillId)
         {
-            if (_hero == null || !SkillMap.TryGetValue(skillId, out SkillObject skill))
-            {
-                return 0;
-            }
-
-            return _hero.GetSkillValue(skill);
+            SkillObject skill = _hero != null ? SkillMap.Get(skillId) : null;
+            return skill != null ? _hero.GetSkillValue(skill) : 0;
         }
     }
 }

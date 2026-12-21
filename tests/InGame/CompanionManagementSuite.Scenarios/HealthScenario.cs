@@ -8,6 +8,7 @@ using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.ComponentInterfaces;
+using TaleWorlds.Core;
 using TestRig.Harness.Logic;
 
 namespace CompanionManagementSuite.Scenarios
@@ -47,6 +48,7 @@ namespace CompanionManagementSuite.Scenarios
             // it. The first call is told apart by the missing baseline, not by Day == 0.
             if (!_baselineTaken)
             {
+                CheckSkillReads(ctx);
                 TakeLogBaseline(ctx);
             }
             else
@@ -100,6 +102,90 @@ namespace CompanionManagementSuite.Scenarios
                 errors.Count == 0 ? "none" : errors.Count + ", first: " + errors[0]);
 
             CheckSessionStart(ctx);
+            CheckSkillReadLine(ctx);
+        }
+
+        /// <summary>
+        /// T-0692: what the suite reads for skills and focus (through <see cref="HeroStatsAdapter"/>, the path
+        /// every pass uses) equals the game's own values read with the CURRENT game's registered skill
+        /// objects, for every player-clan hero. A static cache of an earlier save's skills reads 0 here.
+        /// </summary>
+        private static void CheckSkillReads(IScenarioContext ctx)
+        {
+            var heroes = new HashSet<Hero>();
+            if (Clan.PlayerClan != null)
+            {
+                heroes.UnionWith(Clan.PlayerClan.Heroes.Where(h => h.IsAlive));
+                heroes.UnionWith(Clan.PlayerClan.Companions.Where(h => h.IsAlive));
+            }
+
+            int stale = 0, skillMismatch = 0, focusMismatch = 0, compared = 0;
+            string firstSkill = null, firstFocus = null;
+            foreach (string id in HeroStatsAdapter.KnownSkillIds())
+            {
+                SkillObject current = Game.Current.ObjectManager.GetObject<SkillObject>(id);
+                SkillObject used = HeroStatsAdapter.SkillFor(id);
+                if (!ReferenceEquals(current, used))
+                {
+                    stale++;
+                }
+
+                foreach (Hero hero in heroes)
+                {
+                    compared++;
+                    int suite = new HeroStatsAdapter(hero).GetSkill(id);
+                    int game = current != null ? hero.GetSkillValue(current) : -1;
+                    if (suite != game)
+                    {
+                        skillMismatch++;
+                        firstSkill = firstSkill ?? hero.StringId + " " + id + " suite " + suite + " game " + game;
+                    }
+
+                    if (hero.HeroDeveloper != null && used != null && current != null)
+                    {
+                        int suiteFocus = hero.HeroDeveloper.GetFocus(used);
+                        int gameFocus = hero.HeroDeveloper.GetFocus(current);
+                        if (suiteFocus != gameFocus)
+                        {
+                            focusMismatch++;
+                            firstFocus = firstFocus ?? hero.StringId + " " + id + " suite " + suiteFocus + " game " + gameFocus;
+                        }
+                    }
+                }
+            }
+
+            ctx.Log("skill read check: " + heroes.Count + " player-clan hero(es), " + compared + " hero-skill pair(s)");
+            ctx.Check("skills.current-objects", stale == 0,
+                "every skill the suite resolves is the current game's registered SkillObject", stale + " stale");
+            ctx.Check("skills.read-match", heroes.Count > 0 && skillMismatch == 0,
+                "suite skill reads == hero.GetSkillValue(current skill) for every player-clan hero",
+                heroes.Count == 0 ? "no player-clan hero" : skillMismatch == 0 ? "0 mismatches" : skillMismatch + " mismatches, first: " + firstSkill);
+            ctx.Check("focus.read-match", heroes.Count > 0 && focusMismatch == 0,
+                "suite focus reads == HeroDeveloper.GetFocus(current skill) for every player-clan hero",
+                heroes.Count == 0 ? "no player-clan hero" : focusMismatch == 0 ? "0 mismatches" : focusMismatch + " mismatches, first: " + firstFocus);
+        }
+
+        /// <summary>T-0692: the load-time "skills read:" line is written exactly once since the load, with no all-zero hero.</summary>
+        private void CheckSkillReadLine(IScenarioContext ctx)
+        {
+            string whole;
+            try
+            {
+                whole = ReadFrom(_logPath, 0);
+            }
+            catch (IOException ex)
+            {
+                ctx.Check("skills.read-line", false, "mod log readable", ex.Message);
+                return;
+            }
+
+            int from = whole.LastIndexOf("=== Game initialization finished ===", StringComparison.Ordinal);
+            string[] lines = (from >= 0 ? whole.Substring(from) : whole).Split('\n')
+                .Where(l => l.Contains("skills read: ")).ToArray();
+            bool clean = lines.Length == 1 && lines[0].Contains(" 0 heroes all-zero");
+            ctx.Check("skills.read-line", clean,
+                "exactly 1 'skills read:' line since the load, reporting 0 heroes all-zero",
+                lines.Length == 1 ? (clean ? "1 line, 0 all-zero" : lines[0].Trim()) : lines.Length + " line(s)");
         }
 
         /// <summary>

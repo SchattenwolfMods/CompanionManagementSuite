@@ -142,6 +142,15 @@ namespace CompanionSuite.Persistence
             SuiteLog.Section("Session start");
             SuiteLog.Kv("player clan", Clan.PlayerClan != null ? Clan.PlayerClan.Name.ToString() : "(none)");
 
+            try
+            {
+                LogSkillReadCensus();
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("skill read check", ex);
+            }
+
             // Separate try blocks: a fault in one step must not skip the roster dump or the chat line.
             // Governor shopping is excluded here (money safety, see the spec); the daily tick does it.
             try
@@ -368,6 +377,28 @@ namespace CompanionSuite.Persistence
             }
 
             return outcome == AutoDefaultsOutcome.Applied;
+        }
+
+        /// <summary>
+        /// One line per loaded session proving the skill reads see the current save's skills: a hero whose
+        /// every skill reads 0 means stale skill objects (T-0692).
+        /// </summary>
+        private void LogSkillReadCensus()
+        {
+            var census = new SkillReadCensus();
+            foreach (Hero hero in ManagedHeroes())
+            {
+                census.Add(hero.Name.ToString(), new HeroStatsAdapter(hero), HeroStatsAdapter.KnownSkillIds());
+            }
+
+            if (census.AllZero == 0)
+            {
+                SuiteLog.Notice(census.Describe());
+            }
+            else
+            {
+                SuiteLog.Warn(census.Describe());
+            }
         }
 
         /// <summary>Dump the managed roster and each hero's facet settings - the baseline for review.</summary>
