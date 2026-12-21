@@ -19,6 +19,7 @@ using TaleWorlds.Engine.GauntletUI;
 using TaleWorlds.GauntletUI.BaseTypes;
 using TaleWorlds.ObjectSystem;
 using TaleWorlds.ScreenSystem;
+using TwoDimText = TaleWorlds.TwoDimension.Text;
 using TestRig.Harness.Fixtures;
 using TestRig.Harness.Logic;
 
@@ -37,6 +38,9 @@ namespace CompanionManagementSuite.Scenarios
         private const int CloseWaitTicks = 20;
         private const int GeometrySettleTicks = 3;
         private const float GeometryTolerance = 1f;
+        private const float ScaleEpsilon = 0.01f;
+        private const float TextPadding = 0.5f;
+        private const float TextLinePadding = 5f;
         private const string PresetName = "CmsRigPreset";
 
         /// <summary>Content elements of the popup as (check suffix, widget Id), each laid out inside MusterContent.</summary>
@@ -173,7 +177,8 @@ namespace CompanionManagementSuite.Scenarios
                 // Seed the party with known troops so PartyCount has something to compare against.
                 CharacterObject seedA = MBObjectManager.Instance.GetObject<CharacterObject>(lines[0].Id);
                 CharacterObject seedB = MBObjectManager.Instance.GetObject<CharacterObject>(lines[1].Id);
-                party.MemberRoster.AddToCounts(seedA, 7);
+                // 150 = a three-digit party count in the first row, so the bar text ("150 / 9999") is checked at its realistic worst case.
+                party.MemberRoster.AddToCounts(seedA, 150);
                 party.MemberRoster.AddToCounts(seedB, 3);
                 int expectedA = RosterCount(party, lines[0].Id);
                 int expectedB = RosterCount(party, lines[1].Id);
@@ -224,7 +229,7 @@ namespace CompanionManagementSuite.Scenarios
                 MusterTroopRowVM rowA = win.Vm.Rows.FirstOrDefault(r => r.TroopId == lines[0].Id);
                 MusterTroopRowVM rowB = win.Vm.Rows.FirstOrDefault(r => r.TroopId == lines[1].Id);
                 bool counts = rowA != null && rowB != null && rowA.PartyCount == expectedA && rowB.PartyCount == expectedB
-                    && expectedA >= 7 && expectedB >= 3;
+                    && expectedA >= 150 && expectedB >= 3;
                 ctx.Check("open.party-counts", counts,
                     "row PartyCount == roster count (" + lines[0].Id + " " + expectedA + ", " + lines[1].Id + " " + expectedB + ")",
                     "rowA " + (rowA == null ? "missing" : rowA.PartyCount.ToString()) + ", rowB " + (rowB == null ? "missing" : rowB.PartyCount.ToString()));
@@ -679,11 +684,14 @@ namespace CompanionManagementSuite.Scenarios
 
         /// <summary>
         /// Row-level layout, independent of resolution and language (only relative rects and measured text sizes):
-        /// muster.geometry.row-name-fit (two-line names lie inside their row, the first row inside the list clip),
-        /// row-stepper-label-fit (the -10 / +10 labels fit their buttons on one line), row-stepper-gaps (number to -10 and
-        /// between the buttons > tolerance), row-bar-state (bar hidden without a target, bar text fits), row-right-edge
-        /// (nothing past the right edge of its row or of the list clip). Call with the first row's target at 0 and again with
-        /// <paramref name="maxTargetOnly"/> while it holds the longest bar text.
+        /// muster.geometry.row-name-fit (every name wraps to at most two lines, no word wider than the cell, not shrunk by the engine,
+        /// estimated text height inside its row and, for the first row, the list clip; measured at scroll position 0 only),
+        /// row-stepper-label-fit (the -10 / +10 labels fit their buttons on one line), row-stepper-gaps (number column to -10 and
+        /// between the buttons at least the button brush sprite extend, read from the brush), row-bar-state (bar hidden without a
+        /// target, bar text fits and starts at the same x with and without a target), row-column-text-fit (column headers and the
+        /// class cells fit their column), row-opens-at-scroll-0 and row-right-edge (nothing past the right edge of its row or of the
+        /// list clip). Call with the first row's target at 0 and again with <paramref name="maxTargetOnly"/> while it holds the
+        /// longest bar text (first row: three-digit party count, target 9999).
         /// </summary>
         private static void CheckRowGeometry(IScenarioContext ctx, Widget root, bool maxTargetOnly)
         {
@@ -708,6 +716,9 @@ namespace CompanionManagementSuite.Scenarios
             var names = new List<string>();
             var labels = new List<string>();
             var gaps = new List<string>();
+            var columns = new List<string>();
+            var barTextLeft = new float[2];
+            float requiredGap = 0f;
             int twoLine = 0;
             for (int i = 0; i < rows.Count; i++)
             {
@@ -736,6 +747,20 @@ namespace CompanionManagementSuite.Scenarios
                     bar.Add(tag + "bar text: " + barFit);
                 }
 
+                if (i < 2 && barText != null)
+                {
+                    barTextLeft[i] = WidgetRect.Of(barText).Left;
+                }
+
+                if (i == 0 && maxTargetOnly)
+                {
+                    TextWidget partyText = row.FindChild("RowParty", true) as TextWidget;
+                    if (partyText == null || partyText.Text == null || partyText.Text.Length < 3)
+                    {
+                        bar.Add(tag + "in-party count is not three-digit (" + (partyText == null ? "RowParty missing" : "\"" + partyText.Text + "\"") + "), the worst-case bar text is not covered");
+                    }
+                }
+
                 if (barWidget != null && barWidget.IsRecursivelyVisible() != (i == 0 && maxTargetOnly))
                 {
                     bar.Add(tag + "bar visible " + barWidget.IsRecursivelyVisible() + (i == 0 && maxTargetOnly ? " but the row has a target" : " but the row has no target"));
@@ -751,37 +776,40 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 TextWidget name = row.FindChild("RowName", true) as TextWidget;
-                float nameHeight;
-                int nameLines;
-                float nameWidth;
-                if (name == null || !TryTextMetrics(name, out nameLines, out nameWidth, out nameHeight))
+                TextMeasure nameMeasure = new TextMeasure();
+                string nameProblem = name == null ? "RowName missing" : TryMeasure(name, out nameMeasure) ?? FitProblem(name, 2);
+                if (nameProblem != null)
                 {
-                    names.Add(tag + "RowName text not measurable");
+                    names.Add(tag + nameProblem);
                 }
                 else
                 {
-                    if (nameLines >= 2)
+                    if (nameMeasure.Lines >= 2)
                     {
                         twoLine++;
                     }
 
+                    // The cell is centred vertically in the row; the text height is lines * line height (Text.LineHeight).
+                    float nameHeight = nameMeasure.Lines * nameMeasure.LineHeight;
                     WidgetRect nameRect = WidgetRect.Of(name);
                     float top = nameRect.Top + (nameRect.Bottom - nameRect.Top - nameHeight) / 2f;
                     float bottom = top + nameHeight;
                     if (top < rowRect.Top - GeometryTolerance || bottom > rowRect.Bottom + GeometryTolerance)
                     {
-                        names.Add(tag + nameLines + " line(s), text y " + top.ToString("0.#", CultureInfo.InvariantCulture) + ".." + bottom.ToString("0.#", CultureInfo.InvariantCulture) + " outside row " + rowRect);
+                        names.Add(tag + nameMeasure.Lines + " line(s), text y " + top.ToString("0.#", CultureInfo.InvariantCulture) + ".." + bottom.ToString("0.#", CultureInfo.InvariantCulture) + " outside row " + rowRect);
                     }
 
                     if (i == 0 && top < clipRect.Top - GeometryTolerance)
                     {
                         names.Add(tag + "first row name text starts at y " + top.ToString("0.#", CultureInfo.InvariantCulture) + " above the list clip top " + clipRect.Top.ToString("0.#", CultureInfo.InvariantCulture));
                     }
+                }
 
-                    if (nameWidth > nameRect.Right - nameRect.Left + 0.5f)
-                    {
-                        names.Add(tag + "name text width " + nameWidth + " wider than its cell " + (nameRect.Right - nameRect.Left));
-                    }
+                TextWidget classText = row.FindChild("RowClass", true) as TextWidget;
+                string classProblem = classText == null ? "RowClass missing" : FitProblem(classText, 2);
+                if (classProblem != null)
+                {
+                    columns.Add(tag + "class cell: " + classProblem);
                 }
 
                 foreach (string id in new[] { "RowDecreaseTenLabel", "RowIncreaseTenLabel" })
@@ -804,13 +832,29 @@ namespace CompanionManagementSuite.Scenarios
                 {
                     for (int k = 0; k < chain.Length - 1; k++)
                     {
-                        float gap = WidgetRect.Of(chain[k + 1]).Left - WidgetRect.Of(chain[k]).Right;
-                        if (gap <= GeometryTolerance)
+                        string extendProblem;
+                        float required = Math.Max(SpriteExtentPx(chain[k], false, out extendProblem), SpriteExtentPx(chain[k + 1], true, out extendProblem));
+                        if (extendProblem != null)
                         {
-                            gaps.Add(tag + chain[k].Id + " -> " + chain[k + 1].Id + " gap " + gap.ToString("0.#", CultureInfo.InvariantCulture));
+                            gaps.Add(tag + chain[k].Id + " -> " + chain[k + 1].Id + ": " + extendProblem);
+                            continue;
+                        }
+
+                        requiredGap = Math.Max(requiredGap, required);
+                        float gap = WidgetRect.Of(chain[k + 1]).Left - WidgetRect.Of(chain[k]).Right;
+                        if (gap < required - 0.5f)
+                        {
+                            gaps.Add(tag + chain[k].Id + " -> " + chain[k + 1].Id + " gap " + gap.ToString("0.#", CultureInfo.InvariantCulture)
+                                + " px < sprite extent " + required.ToString("0.#", CultureInfo.InvariantCulture) + " px");
                         }
                     }
                 }
+            }
+
+            if (maxTargetOnly && rows.Count >= 2 && Math.Abs(barTextLeft[0] - barTextLeft[1]) > GeometryTolerance)
+            {
+                bar.Add("bar text starts at x " + barTextLeft[0].ToString("0.#", CultureInfo.InvariantCulture) + " with a target but at x "
+                    + barTextLeft[1].ToString("0.#", CultureInfo.InvariantCulture) + " without one");
             }
 
             ctx.Check("muster.geometry.row-right-edge" + (maxTargetOnly ? "-max-target" : string.Empty), edge.Count == 0,
@@ -818,7 +862,7 @@ namespace CompanionManagementSuite.Scenarios
                 + (maxTargetOnly ? ", with the first row at target 9999" : string.Empty),
                 edge.Count == 0 ? "ok, " + rows.Count + " rows" : string.Join("; ", edge.Take(6).ToArray()));
             ctx.Check("muster.geometry.row-bar-state" + (maxTargetOnly ? "-max-target" : string.Empty), bar.Count == 0,
-                maxTargetOnly ? "first row at target 9999: bar shown and its text on one line within its widget"
+                maxTargetOnly ? "first row at party count >= 100 and target 9999: bar shown, its text on one line within its widget (not shrunk), starting at the same x as in a row without a target"
                     : "rows without a target: bar hidden (no empty frame) and the dash text on one line within its widget",
                 bar.Count == 0 ? "ok" : string.Join("; ", bar.Take(6).ToArray()));
             if (maxTargetOnly)
@@ -826,15 +870,35 @@ namespace CompanionManagementSuite.Scenarios
                 return;
             }
 
+            // Rows are laid out at scroll 0 here: this proves the names fit when the list is not scrolled, not the scrolled states.
             ctx.Check("muster.geometry.row-name-fit", names.Count == 0,
-                "every troop name text (also two-line names) lies inside its row; the first row's text does not start above the list clip",
+                "every troop name wraps to at most 2 lines, has no word wider than its cell, is not shrunk by the engine, and its estimated text height (lines * line height) lies inside its row; the first row's text does not start above the list clip (scroll 0 only)",
                 names.Count == 0 ? "ok, " + rows.Count + " rows, " + twoLine + " with two lines" : string.Join("; ", names.Take(6).ToArray()));
             ctx.Check("muster.geometry.row-stepper-label-fit", labels.Count == 0,
                 "the -10 and +10 labels render on one line and fit their button label area",
                 labels.Count == 0 ? "ok" : string.Join("; ", labels.Take(6).ToArray()));
             ctx.Check("muster.geometry.row-stepper-gaps", gaps.Count == 0,
-                "gap > " + GeometryTolerance + " px between the in-party number and -10, -10 and -, + and +10 (and none overlapping)",
-                gaps.Count == 0 ? "ok" : string.Join("; ", gaps.Take(6).ToArray()));
+                "gap between the in-party column and -10, -10 and -, - and +, + and +10 is at least the sprite extend of the button brush (ExtendLeft/ExtendRight of its layers, read from the brush, in screen px)",
+                gaps.Count == 0 ? "ok, required " + requiredGap.ToString("0.#", CultureInfo.InvariantCulture) + " px" : string.Join("; ", gaps.Take(6).ToArray()));
+
+            foreach (string id in new[] { "HeaderTier", "HeaderParty", "HeaderClass" })
+            {
+                TextWidget header = root.FindChild(id, true) as TextWidget;
+                string problem = header == null ? id + " missing" : FitProblem(header, 1);
+                if (problem != null)
+                {
+                    columns.Add(id + ": " + problem);
+                }
+            }
+
+            ctx.Check("muster.geometry.row-column-text-fit", columns.Count == 0,
+                "the Tier, In party and Class column headers fit their column on one line and every class cell fits on at most 2 lines (no word wider than the cell, not shrunk)",
+                columns.Count == 0 ? "ok" : string.Join("; ", columns.Take(6).ToArray()));
+
+            float scrolled = WidgetRect.Of(rows[0]).Top - clipRect.Top;
+            ctx.Check("muster.geometry.row-opens-at-scroll-0", Math.Abs(scrolled) <= GeometryTolerance,
+                "right after opening, the first troop row starts at the top of the list clip (list not scrolled)",
+                "first row top - clip top = " + scrolled.ToString("0.#", CultureInfo.InvariantCulture) + " px");
         }
 
         /// <summary>
@@ -888,46 +952,134 @@ namespace CompanionManagementSuite.Scenarios
                 problems.Count == 0 ? "ok, column " + area : string.Join("; ", problems.Take(6).ToArray()));
         }
 
-        /// <summary>Null when the text renders on one line within the widget width, else what was measured.</summary>
+        /// <summary>Null when the text renders on one line within the widget width and is not shrunk, else what was measured.</summary>
         private static string TextMeasureProblem(TextWidget widget)
         {
-            int lines;
-            float width;
-            float height;
-            if (!TryTextMetrics(widget, out lines, out width, out height))
-            {
-                return "text not measurable";
-            }
-
-            float cell = widget.Size.X;
-            return lines <= 1 && width <= cell + 0.5f ? null : "lines " + lines + ", text width " + width + ", widget width " + cell;
+            return FitProblem(widget, 1);
         }
 
-        /// <summary>Reads LineCount, Width and Height of the widget's internal Text by reflection; false when the engine does not offer them.</summary>
-        private static bool TryTextMetrics(TextWidget widget, out int lines, out float width, out float height)
+        /// <summary>
+        /// Null when the text fits its widget: at most <paramref name="maxLines"/> lines, the whole text (one line) or its widest word
+        /// (several lines) not wider than the widget, the engine did not have to shrink it, lines * line height not taller than the widget.
+        /// Not laid out yet counts as a problem, never as a pass.
+        /// </summary>
+        private static string FitProblem(TextWidget widget, int maxLines)
         {
-            lines = 0;
-            width = 0f;
-            height = 0f;
+            TextMeasure m;
+            string notMeasured = TryMeasure(widget, out m);
+            if (notMeasured != null)
+            {
+                return notMeasured;
+            }
+
+            var problems = new List<string>();
+            float cell = widget.Size.X;
+            float needed = maxLines <= 1 ? m.NaturalWidth : m.WidestWord;
+            if (m.Lines > maxLines)
+            {
+                problems.Add("lines " + m.Lines + " > " + maxLines);
+            }
+
+            if (needed > cell + 0.5f)
+            {
+                problems.Add((maxLines <= 1 ? "text width " : "widest word ") + needed.ToString("0.#", CultureInfo.InvariantCulture) + " > cell " + cell.ToString("0.#", CultureInfo.InvariantCulture));
+            }
+
+            if (m.ScaleToFit < 1f - ScaleEpsilon)
+            {
+                problems.Add("engine shrank the text to " + m.ScaleToFit.ToString("0.##", CultureInfo.InvariantCulture));
+            }
+
+            if (m.Lines * m.LineHeight > widget.Size.Y + GeometryTolerance)
+            {
+                problems.Add("text height " + (m.Lines * m.LineHeight).ToString("0.#", CultureInfo.InvariantCulture) + " > cell " + widget.Size.Y.ToString("0.#", CultureInfo.InvariantCulture));
+            }
+
+            return problems.Count == 0 ? null : string.Join(", ", problems.ToArray()) + " (\"" + widget.Text + "\")";
+        }
+
+        /// <summary>Real text measures: not the widget box (Text.Width/Height are set from the widget rectangle and say nothing about the text).</summary>
+        private struct TextMeasure
+        {
+            /// <summary>Text.LineCount, set by the layout pass at the widget width.</summary>
+            public int Lines;
+
+            /// <summary>Width of the whole text on one line, from the font's character advances at the applied font size.</summary>
+            public float NaturalWidth;
+
+            /// <summary>Width of the widest space-separated word at the applied font size.</summary>
+            public float WidestWord;
+
+            /// <summary>Height of one line, as the engine computes it ((Font.Base + 5) * font scale).</summary>
+            public float LineHeight;
+
+            /// <summary>Text.ScaleToFitTextInLayout: below 1 while the engine still has to shrink the text to fit.</summary>
+            public float ScaleToFit;
+        }
+
+        /// <summary>
+        /// Measures the widget's internal engine Text (field _text, reached by reflection). Returns null on success, else why it could not
+        /// be measured (engine layout not run yet, empty text): callers report that as a failure, so a check never passes before the first layout.
+        /// </summary>
+        private static string TryMeasure(TextWidget widget, out TextMeasure measure)
+        {
+            measure = new TextMeasure();
             FieldInfo field = typeof(TextWidget).GetField("_text", BindingFlags.Instance | BindingFlags.NonPublic);
-            object text = field == null ? null : field.GetValue(widget);
+            TwoDimText text = field == null ? null : field.GetValue(widget) as TwoDimText;
             if (text == null)
             {
-                return false;
+                return "engine text not reachable (TextWidget._text)";
             }
 
-            PropertyInfo lineCount = text.GetType().GetProperty("LineCount");
-            PropertyInfo textWidth = text.GetType().GetProperty("Width");
-            PropertyInfo textHeight = text.GetType().GetProperty("Height");
-            if (lineCount == null || textWidth == null || textHeight == null)
+            if (string.IsNullOrEmpty(text.Value))
             {
-                return false;
+                return "text is empty";
             }
 
-            lines = Convert.ToInt32(lineCount.GetValue(text, null));
-            width = Convert.ToSingle(textWidth.GetValue(text, null));
-            height = Convert.ToSingle(textHeight.GetValue(text, null));
-            return true;
+            if (widget.Size.X <= 0f || widget.Size.Y <= 0f || text.LineCount < 1 || text.FontSize <= 0f || text.Font == null)
+            {
+                return "text not laid out yet (widget " + widget.Size.X + "x" + widget.Size.Y + ", lines " + text.LineCount + ", font size " + text.FontSize + ")";
+            }
+
+            float scale = text.FontSize / text.Font.Size;
+            measure.Lines = text.LineCount;
+            measure.NaturalWidth = text.Font.GetWordWidth(text.Value, TextPadding) * scale;
+            foreach (string word in text.Value.Split(' '))
+            {
+                measure.WidestWord = Math.Max(measure.WidestWord, text.Font.GetWordWidth(word, TextPadding) * scale);
+            }
+
+            measure.LineHeight = (text.Font.Base + TextLinePadding) * scale;
+            measure.ScaleToFit = text.ScaleToFitTextInLayout;
+            return null;
+        }
+
+        /// <summary>
+        /// How far the button sprite is drawn beyond the widget on one side, in screen px: the largest ExtendLeft (or ExtendRight) of the
+        /// brush layers, times the widget scale. 0 for widgets that are no button. <paramref name="problem"/> is set when a button has no brush.
+        /// </summary>
+        private static float SpriteExtentPx(Widget widget, bool leftSide, out string problem)
+        {
+            problem = null;
+            ButtonWidget button = widget as ButtonWidget;
+            if (button == null)
+            {
+                return 0f;
+            }
+
+            if (button.ReadOnlyBrush == null || button.SuggestedWidth <= 0f)
+            {
+                problem = "button brush or suggested width missing";
+                return 0f;
+            }
+
+            float extend = 0f;
+            foreach (TaleWorlds.GauntletUI.BrushLayer layer in button.ReadOnlyBrush.Layers)
+            {
+                extend = Math.Max(extend, leftSide ? layer.ExtendLeft : layer.ExtendRight);
+            }
+
+            return extend * (button.Size.X / button.SuggestedWidth);
         }
 
         /// <summary>
