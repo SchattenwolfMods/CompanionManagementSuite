@@ -234,7 +234,7 @@ namespace CompanionSuite.Integration
             AllowanceAccount account;
             return _allowance != null
                 && _allowance.TryGetAccount(hero, out account)
-                && AutonomousMode.IsOn(account.WeeklyAmount, account.Unlimited, GetDevelopment(hero), account.ShopsOnOwn);
+                && AutonomousMode.IsOn(account.Percent, account.Unlimited, GetDevelopment(hero), account.ShopsOnOwn);
         }
 
         /// <summary>True when development is Auto but the global irreversible-automation switch is off (Auto then does not act).</summary>
@@ -277,11 +277,11 @@ namespace CompanionSuite.Integration
 
                 AllowanceAccount account = hadAccount
                     ? stored
-                    : new AllowanceAccount(AllowanceSettings.Current.DefaultWeeklyAmount, false, 0, true);
-                previousAccount = new AllowanceAccount(account.WeeklyAmount, account.Unlimited, account.Balance, account.ShopsOnOwn);
+                    : new AllowanceAccount(AllowanceSettings.Current.DefaultPercent, false, 0, true);
+                previousAccount = new AllowanceAccount(account.Percent, account.Unlimited, account.Balance, account.ShopsOnOwn);
 
                 AutonomousChange change = on
-                    ? AutonomousMode.TurnOn(account.WeeklyAmount, account.Unlimited, AllowanceSettings.Current.AutonomousDefaultWeeklyAmount)
+                    ? AutonomousMode.TurnOn(account.Percent, account.Unlimited, AllowanceSettings.Current.AutonomousDefaultPercent)
                     : AutonomousMode.TurnOff();
                 if (change == null)
                 {
@@ -291,9 +291,9 @@ namespace CompanionSuite.Integration
                 CompanionProfile profile = _behavior.GetProfile(hero);
                 previousLevel = profile.DevelopmentAutomation;
 
-                if (change.WeeklyAmount.HasValue)
+                if (change.Percent.HasValue)
                 {
-                    account.SetWeeklyAmount(change.WeeklyAmount.Value);
+                    account.SetPercent(change.Percent.Value);
                 }
 
                 account.SetShopsOnOwn(change.ShopsOnOwn);
@@ -303,9 +303,9 @@ namespace CompanionSuite.Integration
                 accountWritten = true;
                 _behavior.SetProfile(hero, profile);
                 SuiteLog.Decision("setup", hero.Name.ToString(), "player choice", "set autonomous " + (on ? "on" : "off"),
-                    "weekly " + (previousAccount.Unlimited ? "unlimited" : previousAccount.WeeklyAmount.ToString())
+                    "weekly " + (previousAccount.Unlimited ? "unlimited" : previousAccount.Percent.ToString())
                         + ", shops " + previousAccount.ShopsOnOwn + ", development " + previousLevel,
-                    "weekly " + (account.Unlimited ? "unlimited" : account.WeeklyAmount.ToString())
+                    "weekly " + (account.Unlimited ? "unlimited" : account.Percent.ToString())
                         + ", shops " + account.ShopsOnOwn + ", development " + profile.DevelopmentAutomation);
                 SuiteLog.Count("setup", ProofOutcome.Changed);
             }

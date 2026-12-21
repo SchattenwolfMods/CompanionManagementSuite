@@ -30,6 +30,16 @@ namespace CompanionSuite.Integration
         // Not saved: the town each party already shopped in during its current visit.
         private readonly Dictionary<MobileParty, Settlement> _shoppedThisVisit = new Dictionary<MobileParty, Settlement>();
 
+        // Not saved: the weekly net income the percentages apply to (rolling average, seeded from the projection after a load).
+        private readonly IncomeBasis _basis = new IncomeBasis();
+        private bool _basisSeeded;
+
+        // Not saved: whether the loaded entries were checked for the gold -> percent migration (once per load).
+        private bool _migrated;
+
+        // Not saved: account holders who led an own party at the last check; a reservation is released when that ends.
+        private readonly HashSet<Hero> _leaders = new HashSet<Hero>();
+
         /// <summary>Set during module init; runs market shopping when a leader's party enters a town.</summary>
         public LeaderShoppingService Shopping { get; set; }
 
@@ -63,6 +73,15 @@ namespace CompanionSuite.Integration
             CampaignEvents.DailyTickEvent.AddNonSerializedListener(this, OnDailyTick);
             CampaignEvents.WarDeclared.AddNonSerializedListener(this, OnWarDeclared);
             CampaignEvents.OnSiegeEventStartedEvent.AddNonSerializedListener(this, OnSiegeEventStarted);
+
+            // Reservation release (T-0682 design B): when a leader's party ends. The events react at once; the hourly tick
+            // catches an end the events do not report (e.g. a party destroyed while its leader was still set).
+            CampaignEvents.HeroPrisonerTaken.AddNonSerializedListener(this, (capturer, prisoner) => CheckPartyEnds());
+            CampaignEvents.OnGovernorChangedEvent.AddNonSerializedListener(this, (town, oldGovernor, newGovernor) => CheckPartyEnds());
+            CampaignEvents.OnPartyDisbandedEvent.AddNonSerializedListener(this, (party, settlement) => CheckPartyEnds());
+            CampaignEvents.MobilePartyDestroyed.AddNonSerializedListener(this, (party, destroyer) => CheckPartyEnds());
+            CampaignEvents.OnHeroJoinedPartyEvent.AddNonSerializedListener(this, (hero, party) => CheckPartyEnds());
+            CampaignEvents.HourlyTickEvent.AddNonSerializedListener(this, CheckPartyEnds);
         }
 
         public override void SyncData(IDataStore dataStore)
@@ -71,6 +90,14 @@ namespace CompanionSuite.Integration
             if (_accounts == null)
             {
                 _accounts = new Dictionary<Hero, AllowanceData>();
+            }
+
+            if (dataStore.IsLoading)
+            {
+                // Freshly loaded entries may still hold gold amounts, and the in-memory basis belongs to the old session.
+                _migrated = false;
+                _basisSeeded = false;
+                _leaders.Clear();
             }
 
             dataStore.SyncData("CompanionManagementSuite_MusterPlans", ref _musterPlans);
@@ -82,6 +109,7 @@ namespace CompanionSuite.Integration
 
         public bool TryGetAccount(Hero hero, out AllowanceAccount account)
         {
+            EnsureReady();
             account = null;
             if (hero != null && _accounts.TryGetValue(hero, out AllowanceData data) && data != null)
             {
@@ -100,7 +128,7 @@ namespace CompanionSuite.Integration
             }
 
             // D3: a new account starts at the configured default (shipped 0); no gold is committed.
-            account = new AllowanceAccount(AllowanceSettings.Current.DefaultWeeklyAmount, false, 0, true);
+            account = new AllowanceAccount(AllowanceSettings.Current.DefaultPercent, false, 0, true);
             SetAccount(hero, account);
             return account;
         }
@@ -124,6 +152,8 @@ namespace CompanionSuite.Integration
             {
                 return;
             }
+
+            EnsureReady();
 
             // Update in place: the entry also carries the trip fields, which a fresh object would wipe.
             AllowanceData data;
@@ -293,6 +323,7 @@ namespace CompanionSuite.Integration
             {
                 // First, so the summary line covers the day that just ended, not the work of this tick.
                 SuiteLog.FlushSummaries();
+                SampleIncome();
                 Trips?.RunDaily();
             }
             catch (System.Exception ex)
@@ -345,6 +376,7 @@ namespace CompanionSuite.Integration
             try
             {
                 PruneDeadHeroes();
+                EnsureReady();
             }
             catch (System.Exception ex)
             {
@@ -363,6 +395,13 @@ namespace CompanionSuite.Integration
                     Trips?.Drop(victim, TripCancelReason.LeaderLost);
                 }
 
+                AllowanceData victimData;
+                if (victim != null && _accounts.TryGetValue(victim, out victimData) && victimData != null && victimData.Balance > 0)
+                {
+                    LogRelease(victim, victimData.Balance, ReleaseTrigger.Killed);
+                }
+
+                _leaders.Remove(victim);
                 if (victim != null && _accounts.Remove(victim))
                 {
                     SuiteLog.Decision("allowance", victim.Name.ToString(), "hero died", "remove account", "account", "removed");
@@ -545,6 +584,7 @@ namespace CompanionSuite.Integration
                 return;
             }
 
+            EnsureReady();
             SuiteLog.Section("Allowance payday");
             try
             {
@@ -562,7 +602,7 @@ namespace CompanionSuite.Integration
                     AllowanceAccount account;
                     if (!TryGetAccount(leader, out account))
                     {
-                        if (settings.DefaultWeeklyAmount <= 0)
+                        if (settings.DefaultPercent <= 0)
                         {
                             continue;
                         }
@@ -588,7 +628,7 @@ namespace CompanionSuite.Integration
                     AllowanceAccount account;
                     if (!TryGetAccount(governor, out account))
                     {
-                        if (settings.DefaultWeeklyAmount <= 0)
+                        if (settings.DefaultPercent <= 0)
                         {
                             continue;
                         }
@@ -611,15 +651,29 @@ namespace CompanionSuite.Integration
                     }
                 }
 
-                PaydayResult result = AllowancePayday.CreditAll(accounts, settings.AllowanceCap);
+                int basis = _basis.Weekly;
+                int total = 0;
+                int recipients = 0;
                 for (int i = 0; i < heroes.Count; i++)
                 {
+                    int before = accounts[i].Balance;
+                    int credited = accounts[i].CreditWeekly(basis, settings.AllowanceCap);
                     SetAccount(heroes[i], accounts[i]);
+                    if (credited > 0)
+                    {
+                        total += credited;
+                        recipients++;
+                    }
+
+                    SuiteLog.Decision("allowance", heroes[i].Name.ToString(),
+                        "pct " + (accounts[i].Unlimited ? "unlimited" : accounts[i].Percent + " %") + ", basis " + basis + "/week (" + _basis.Describe() + ")",
+                        "payday", "reserved " + before, "amount " + credited + ", reserved " + accounts[i].Balance);
                 }
 
+                var result = new PaydayResult(total, recipients);
                 if (result.Recipients > 0)
                 {
-                    SuiteLog.Decision("allowance", "clan", heroes.Count + " hero(es) with an account, cap " + settings.AllowanceCap,
+                    SuiteLog.Decision("allowance", "clan", heroes.Count + " hero(es) with an account, basis " + basis + "/week, cap " + settings.AllowanceCap,
                         "payday", "balances unchanged", "credited " + result.TotalCredited + " to " + result.Recipients + " recipient(s)");
                     SuiteLog.Count("allowance", ProofOutcome.Changed);
                 }
@@ -667,6 +721,205 @@ namespace CompanionSuite.Integration
 
             return result;
         }
+
+        #region Income basis, migration and reservation release (T-0682)
+
+        /// <summary>The weekly net income the percentages apply to right now (rolling average; may be 0 or negative).</summary>
+        public int WeeklyIncomeBasis
+        {
+            get
+            {
+                EnsureReady();
+                return _basis.Weekly;
+            }
+        }
+
+        /// <summary>Sum of the income percentages of all stored allowances of living heroes (unlimited ones count 0).</summary>
+        public int ClanTotalPercent()
+        {
+            int total = 0;
+            foreach (KeyValuePair<Hero, AllowanceData> entry in _accounts)
+            {
+                if (entry.Key != null && entry.Key.IsAlive && entry.Value != null && entry.Value.Unlimited == 0)
+                {
+                    total += AllowanceIncome.NeedsMigration(entry.Value.Version) ? 0 : entry.Value.Percent;
+                }
+            }
+
+            return total;
+        }
+
+        /// <summary>
+        /// Releases the hero's reservation (balance to 0, rule D1: no gold moves) and writes one proof line. Returns the
+        /// amount released; 0 when there was nothing reserved, so a second release does nothing.
+        /// </summary>
+        public int ReleaseReservation(Hero hero, ReleaseTrigger trigger)
+        {
+            AllowanceAccount account;
+            if (hero == null || !TryGetAccount(hero, out account))
+            {
+                return 0;
+            }
+
+            int released = AllowanceRelease.Release(account, trigger);
+            if (released > 0)
+            {
+                SetAccount(hero, account);
+                LogRelease(hero, released, trigger);
+            }
+
+            return released;
+        }
+
+        private static void LogRelease(Hero hero, int amount, ReleaseTrigger trigger)
+        {
+            SuiteLog.Decision("allowance", hero.Name.ToString(), AllowanceRelease.Describe(trigger),
+                "release reservation", "reserved " + amount, "reserved 0 (no gold moved, it stayed in the purse)");
+            SuiteLog.Count("allowance", ProofOutcome.Changed);
+        }
+
+        /// <summary>Releases the reservation of every account holder whose own party ended since the last check.</summary>
+        private void CheckPartyEnds()
+        {
+            try
+            {
+                if (Clan.PlayerClan == null || _accounts.Count == 0)
+                {
+                    _leaders.Clear();
+                    return;
+                }
+
+                EnsureReady();
+                var heroes = new List<Hero>(_accounts.Keys);
+                foreach (Hero hero in heroes)
+                {
+                    if (hero == null)
+                    {
+                        continue;
+                    }
+
+                    bool isLeader = HeroEligibility.IsOwnPartyLeader(hero);
+                    ReleaseTrigger trigger = AllowanceRelease.TriggerFor(_leaders.Contains(hero), isLeader, !hero.IsAlive,
+                        hero.IsPrisoner, hero.GovernorOf != null, hero.PartyBelongedTo == MobileParty.MainParty);
+                    if (trigger != ReleaseTrigger.None)
+                    {
+                        ReleaseReservation(hero, trigger);
+                    }
+
+                    if (isLeader && hero.IsAlive && !hero.IsPrisoner)
+                    {
+                        _leaders.Add(hero);
+                    }
+                    else
+                    {
+                        _leaders.Remove(hero);
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("allowance release check", ex);
+                SuiteLog.Count("allowance", ProofOutcome.Failed);
+            }
+        }
+
+        /// <summary>
+        /// Once per load (as soon as the campaign models exist): seeds the income basis from the current projection,
+        /// migrates entries that still hold gold into a percentage, and notes who leads an own party.
+        /// </summary>
+        private void EnsureReady()
+        {
+            if (_basisSeeded && _migrated)
+            {
+                return;
+            }
+
+            if (!TrySeedBasis())
+            {
+                return;
+            }
+
+            _migrated = true;
+            int basis = _basis.Weekly;
+            foreach (KeyValuePair<Hero, AllowanceData> entry in _accounts)
+            {
+                int oldGold;
+                if (entry.Value != null && entry.Value.MigrateToPercent(basis, out oldGold))
+                {
+                    SuiteLog.Decision("allowance", entry.Key != null ? entry.Key.Name.ToString() : "(unknown hero)",
+                        "save from before the income percentage", "migrate allowance", "weekly " + oldGold + " gold",
+                        "migrated " + oldGold + " gold -> " + entry.Value.Percent + " % (basis " + basis + "/week)");
+                    SuiteLog.Count("allowance", ProofOutcome.Changed);
+                }
+
+                if (entry.Key != null && HeroEligibility.IsOwnPartyLeader(entry.Key))
+                {
+                    _leaders.Add(entry.Key);
+                }
+            }
+        }
+
+        /// <summary>Seeds the basis once from the projection; false while the campaign models are not available yet.</summary>
+        private bool TrySeedBasis()
+        {
+            if (_basisSeeded)
+            {
+                return true;
+            }
+
+            int? projection = ProjectedWeeklyNet();
+            if (!projection.HasValue)
+            {
+                return false;
+            }
+
+            _basis.Seed(projection.Value);
+            _basisSeeded = true;
+            SuiteLog.Line("allowance basis: " + _basis.Describe() + ", " + _basis.Weekly + "/week");
+            return true;
+        }
+
+        private void SampleIncome()
+        {
+            int? projection = ProjectedWeeklyNet();
+            if (!projection.HasValue)
+            {
+                return;
+            }
+
+            if (!_basisSeeded)
+            {
+                TrySeedBasis();
+                return;
+            }
+
+            _basis.Add(projection.Value);
+            SuiteLog.Trace("allowance basis: " + _basis.Describe() + ", " + _basis.Weekly + "/week");
+        }
+
+        /// <summary>The clan's projected daily net gold change (the vanilla daily change, no side effects) x 7; null without a campaign.</summary>
+        private static int? ProjectedWeeklyNet()
+        {
+            Campaign campaign = Campaign.Current;
+            if (campaign == null || campaign.Models == null || campaign.Models.ClanFinanceModel == null || Clan.PlayerClan == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                float daily = campaign.Models.ClanFinanceModel.CalculateClanGoldChange(Clan.PlayerClan, false, false, false).ResultNumber;
+                return IncomeBasis.WeeklyFromDaily(daily);
+            }
+            catch (System.Exception ex)
+            {
+                // During campaign creation the finance model can run into parts that do not exist yet: try again later.
+                SuiteLog.Error("allowance income projection", ex);
+                return null;
+            }
+        }
+
+        #endregion
 
         #region Muster plans (slice M1)
 

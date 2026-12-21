@@ -39,7 +39,10 @@ namespace CompanionManagementSuite.Scenarios
         private const string PanelId = "CmsAllowancePanel";
         private const string WageParentId = "PartiesWageCapParent";
         private const int Step = 4;
-        private const int ExpectedWeekly = Step * 500;
+        private const int ExpectedWeekly = Step;
+
+        // Reservation the scenario sets before the release click.
+        private const int ReservedBalance = 1234;
         private const int ScreenWaitTicks = 60;
         private const int MusterSettleTicks = 30;
 
@@ -70,7 +73,7 @@ namespace CompanionManagementSuite.Scenarios
 
             AllowanceSettings settings = AllowanceSettings.Current;
             bool enabled = settings.Enabled;
-            int defaultWeekly = settings.DefaultWeeklyAmount;
+            int defaultWeekly = settings.DefaultPercent;
 
             bool created = parties.CreatePartyFor(leader);
             ctx.Check("setup.party-created", created, "CreatePartyFor returns true", created ? "ok" : "false");
@@ -94,7 +97,7 @@ namespace CompanionManagementSuite.Scenarios
 
                 // No account is pre-created and the default is 0: viewing must not create one (D3), and
                 // the write of step 4 is then a real change from 0.
-                settings.DefaultWeeklyAmount = 0;
+                settings.DefaultPercent = 0;
 
                 PartyBase leaderParty = leader.PartyBelongedTo?.Party;
                 if (leaderParty == null)
@@ -144,7 +147,7 @@ namespace CompanionManagementSuite.Scenarios
                 AllowanceAccount viewed;
                 bool exists = service.TryGetAccount(leader, out viewed);
                 ctx.Check("panel.no-account-on-view", !exists, "TryGetAccount(leader) == false after viewing the panel",
-                    exists ? "account exists, weekly " + viewed.WeeklyAmount : "no account");
+                    exists ? "account exists, weekly " + viewed.Percent : "no account");
 
                 // panel.mixin: the mixin property resolves through the VM's own binding map (what Gauntlet uses).
                 object visible = ((ViewModel)row).GetPropertyValue("CmsAllowanceVisible");
@@ -193,16 +196,48 @@ namespace CompanionManagementSuite.Scenarios
                 ((ViewModel)row).SetPropertyValue("CmsAllowanceStep", Step);
                 AllowanceAccount stored;
                 bool have = service.TryGetAccount(leader, out stored);
-                bool written = have && stored.WeeklyAmount == ExpectedWeekly;
-                ctx.Check("panel.write", written, "WeeklyAmount == " + ExpectedWeekly + " after CmsAllowanceStep = " + Step,
-                    have ? stored.WeeklyAmount.ToString() : "no account");
+                bool written = have && stored.Percent == ExpectedWeekly;
+                ctx.Check("panel.write", written, "Percent == " + ExpectedWeekly + " after CmsAllowanceStep = " + Step,
+                    have ? stored.Percent.ToString() : "no account");
+
+                // A reservation to show and release (T-0682 design B); the account is the one panel.write just created.
+                if (have)
+                {
+                    service.Save(leader, new AllowanceAccount(stored.Percent, false, ReservedBalance, stored.ShopsOnOwn));
+                    LeaderSetupService.NotifyChanged(leader);
+                }
 
                 // allowance.*: layout of the block (balance row visible = the tallest state) at the rig's resolution.
                 yield return ScenarioStep.Ticks(3);
                 AllowancePanelLayout.Check(ctx, "allowance.", layer?.UIContext?.Root, "Fully autonomous");
+                AllowancePanelLayout.CheckTexts(ctx, "allowance.", layer?.UIContext?.Root, false, ExpectedWeekly, service.WeeklyIncomeBasis, ReservedBalance);
                 foreach (ScenarioStep step in ctx.Screenshot("allowance-panel-1080"))
                 {
                     yield return step;
+                }
+
+                // release.*: a real hit-test click on "Release reservation" zeroes the balance (no gold moves) and disables the button.
+                Widget releasePanel = layer?.UIContext?.Root?.FindChild(PanelId, true);
+                ButtonWidget releaseButton = releasePanel?.FindChild("CmsReleaseButton", true) as ButtonWidget;
+                bool releaseReady = releaseButton != null && releaseButton.IsRecursivelyVisible() && releaseButton.IsEnabled;
+                ctx.Check("release.button-enabled", releaseReady, "release button visible and enabled with " + ReservedBalance + " reserved",
+                    Describe(releaseButton));
+                if (releaseReady)
+                {
+                    int goldBefore = Hero.MainHero.Gold;
+                    UiClickResult release = UiClick.Click(releaseButton);
+                    yield return ScenarioStep.Ticks(3);
+                    AllowanceAccount released;
+                    bool haveReleased = service.TryGetAccount(leader, out released);
+                    ctx.Check("release.click", release.HitTarget && release.Clicked && haveReleased && released.Balance == 0,
+                        "a real click hits the button and the balance is 0 afterwards",
+                        release.Describe() + "; balance " + (haveReleased ? released.Balance.ToString() : "no account"));
+                    ctx.Check("release.no-gold-moved", Hero.MainHero.Gold == goldBefore, "the player's gold is unchanged (rule D1)",
+                        goldBefore + " -> " + Hero.MainHero.Gold);
+                    ButtonWidget releaseAfter = layer?.UIContext?.Root?.FindChild(PanelId, true)?.FindChild("CmsReleaseButton", true) as ButtonWidget;
+                    ctx.Check("release.button-disabled", releaseAfter != null && !releaseAfter.IsEnabled, "release button disabled at 0",
+                        Describe(releaseAfter));
+                    AllowancePanelLayout.CheckTexts(ctx, "release.", layer?.UIContext?.Root, false, ExpectedWeekly, service.WeeklyIncomeBasis, 0);
                 }
 
                 // allowance.treasury-on: the treasury option disables the slider and replaces the balance line.
@@ -336,7 +371,7 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 settings.Enabled = enabled;
-                settings.DefaultWeeklyAmount = defaultWeekly;
+                settings.DefaultPercent = defaultWeekly;
                 SuiteServices.TripService?.CancelTrip(leader);
                 service.RemoveAccount(leader);
                 MobileParty party = leader.PartyBelongedTo;

@@ -7,21 +7,18 @@ namespace CompanionSuite.Tests
 {
     public class HeroShoppingRulesTests
     {
-        private const int Max = AllowanceAccount.MaxWeeklyAmount;
+        private const int Max = AllowanceAccount.MaxPercent;
 
         [Theory]
-        [InlineData(0, 1, 500)]
-        [InlineData(1000, 1, 1500)]
-        [InlineData(1200, 1, 1500)]
-        [InlineData(1200, -1, 1000)]
-        [InlineData(1000, -1, 500)]
-        [InlineData(500, -1, 0)]
+        [InlineData(0, 1, 1)]
+        [InlineData(10, 1, 11)]
+        [InlineData(10, -1, 9)]
+        [InlineData(1, -1, 0)]
         [InlineData(0, -1, 0)]
-        [InlineData(100, -1, 0)]
         [InlineData(Max, 1, Max)]
-        [InlineData(Max - 500, 1, Max)]
-        [InlineData(Max + 700, -1, Max - 500)]
-        [InlineData(-300, 1, 500)]
+        [InlineData(Max - 1, 1, Max)]
+        [InlineData(Max + 7, -1, Max - 1)]
+        [InlineData(-3, 1, 1)]
         public void NextAmount_steps_snaps_and_clamps(int current, int direction, int expected)
         {
             Assert.Equal(expected, HeroShoppingRules.NextAmount(current, direction, Max));
@@ -30,7 +27,7 @@ namespace CompanionSuite.Tests
         [Fact]
         public void NextAmount_with_an_off_grid_maximum_stays_on_the_grid()
         {
-            Assert.Equal(1000, HeroShoppingRules.NextAmount(1000, 1, 1200));
+            Assert.Equal(12, HeroShoppingRules.NextAmount(12, 1, 12));
         }
 
         [Fact]
@@ -40,7 +37,7 @@ namespace CompanionSuite.Tests
             Assert.False(HeroShoppingRules.PlusEnabled(true, true, 1000, Max));
             Assert.False(HeroShoppingRules.PlusEnabled(true, false, Max, Max));
             Assert.True(HeroShoppingRules.PlusEnabled(true, false, 0, Max));
-            Assert.True(HeroShoppingRules.PlusEnabled(true, false, Max - 500, Max));
+            Assert.True(HeroShoppingRules.PlusEnabled(true, false, Max - 1, Max));
         }
 
         [Fact]

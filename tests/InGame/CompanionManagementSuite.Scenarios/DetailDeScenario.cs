@@ -281,7 +281,7 @@ namespace CompanionManagementSuite.Scenarios
                 if (accountHad)
                 {
                     allowanceStore.TryGetAccount(hero, out found);
-                    foundWeekly = found.WeeklyAmount;
+                    foundWeekly = found.Percent;
                     foundUnlimited = found.Unlimited;
                     foundBalance = found.Balance;
                     foundShops = found.ShopsOnOwn;
@@ -290,9 +290,9 @@ namespace CompanionManagementSuite.Scenarios
                 var shoppingStates = new[]
                 {
                     new { Label = "no account (as hired)", Weekly = -1, Unlimited = false, Balance = 0, Shops = false },
-                    new { Label = "On, weekly max, balance 999999", Weekly = CompanionSuite.Allowance.AllowanceAccount.MaxWeeklyAmount, Unlimited = false, Balance = 999999, Shops = true },
+                    new { Label = "On, weekly max, balance 999999", Weekly = CompanionSuite.Allowance.AllowanceAccount.MaxPercent, Unlimited = false, Balance = 999999, Shops = true },
                     new { Label = "On, unlimited", Weekly = 1000, Unlimited = true, Balance = 0, Shops = true },
-                    new { Label = "Off, weekly max, balance 999999", Weekly = CompanionSuite.Allowance.AllowanceAccount.MaxWeeklyAmount, Unlimited = false, Balance = 999999, Shops = false },
+                    new { Label = "Off, weekly max, balance 999999", Weekly = CompanionSuite.Allowance.AllowanceAccount.MaxPercent, Unlimited = false, Balance = 999999, Shops = false },
                 };
                 var fitProblems = new List<string>();
                 var measured = new List<string>();
@@ -446,7 +446,7 @@ namespace CompanionManagementSuite.Scenarios
                 if (same && has)
                 {
                     store.TryGetAccount(hero, out nowAccount);
-                    same = nowAccount.WeeklyAmount == foundWeekly && nowAccount.Unlimited == foundUnlimited
+                    same = nowAccount.Percent == foundWeekly && nowAccount.Unlimited == foundUnlimited
                         && nowAccount.Balance == foundBalance && nowAccount.ShopsOnOwn == foundShops;
                 }
 
@@ -483,7 +483,7 @@ namespace CompanionManagementSuite.Scenarios
 
             AllowanceSettings settings = AllowanceSettings.Current;
             bool enabled = settings.Enabled;
-            int defaultWeekly = settings.DefaultWeeklyAmount;
+            int defaultWeekly = settings.DefaultPercent;
             Hero leader = CompanionFixture.Hire(ctx, "DE2");
             try
             {
@@ -508,7 +508,7 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 settings.Enabled = true;
-                settings.DefaultWeeklyAmount = 1000;
+                settings.DefaultPercent = 10;
                 Game.Current.GameStateManager.PushState(Game.Current.GameStateManager.CreateState<ClanState>(), 0);
                 GauntletClanScreen screen = null;
                 GauntletLayer layer = null;
@@ -539,6 +539,8 @@ namespace CompanionManagementSuite.Scenarios
 
                 yield return ScenarioStep.Ticks(3);
                 AllowancePanelLayout.Check(ctx, "de.allowance.", root, expectedAutonomous);
+                // No account yet: the panel shows the default percentage (10, set above) and nothing reserved.
+                AllowancePanelLayout.CheckTexts(ctx, "de.allowance.", root, true, settings.DefaultPercent, service.WeeklyIncomeBasis, 0);
                 foreach (ScenarioStep step in ctx.Screenshot("de-allowance-panel"))
                 {
                     yield return step;
@@ -552,7 +554,7 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 settings.Enabled = enabled;
-                settings.DefaultWeeklyAmount = defaultWeekly;
+                settings.DefaultPercent = defaultWeekly;
                 if (leader != null)
                 {
                     service.RemoveAccount(leader);

@@ -45,11 +45,11 @@ namespace CompanionManagementSuite.Scenarios
     {
         private const string WornBodyId = "padded_leather_shirt";
         private const string BetterBodyId = "lamellar_with_scale_skirt";
-        private const int Weekly = 1000;
+        private const int Weekly = 10;
         private const int Balance = 60000;
         private const int GoldAboveReserve = 150000;
         private const int TownGold = 400000;
-        private const int AutonomousDefault = 1500;
+        private const int AutonomousDefault = 7;
         private const int ReserveMin = 5000;
         private const int DefaultWageDays = 3;
         private const int MaxWageDays = 30;
@@ -221,7 +221,7 @@ namespace CompanionManagementSuite.Scenarios
                 SettingsBridge.Apply();
                 bool bridged = AllowanceSettings.Current.Enabled && AllowanceSettings.Current.PlayerMinimumReserve == ReserveMin
                     && AllowanceSettings.Current.WageDays == DefaultWageDays
-                    && AllowanceSettings.Current.AutonomousDefaultWeeklyAmount == AutonomousDefault && !PlayerArmorSettings.Enabled;
+                    && AllowanceSettings.Current.AutonomousDefaultPercent == AutonomousDefault && !PlayerArmorSettings.Enabled;
                 ctx.Check("setup.mcm-bridged", bridged, "allowance on, reserve " + ReserveMin + ", wage days " + DefaultWageDays + ", autonomous default "
                     + AutonomousDefault + ", player armor switch off", bridged ? "ok" : "MCM values did not arrive in the settings objects");
                 if (!bridged)
@@ -289,8 +289,8 @@ namespace CompanionManagementSuite.Scenarios
                 AllowanceAccount opened = StoredAccount(service, a);
                 ctx.Check("default.account-opened", opened != null, "the daily round opened an account for A (main party, Equip Auto)",
                     opened != null ? "account" : "none");
-                ctx.Check("default.weekly-autonomous", opened != null && opened.WeeklyAmount == AutonomousDefault,
-                    "weekly amount == the autonomous default " + AutonomousDefault, opened != null ? opened.WeeklyAmount.ToString() : "no account");
+                ctx.Check("default.weekly-autonomous", opened != null && opened.Percent == AutonomousDefault,
+                    "weekly amount == the autonomous default " + AutonomousDefault, opened != null ? opened.Percent.ToString() : "no account");
                 ctx.Check("default.balance-zero", opened != null && opened.Balance == 0, "balance 0", opened != null ? opened.Balance.ToString() : "no account");
                 ctx.Check("default.shops-on-own", opened != null && opened.ShopsOnOwn && !opened.Unlimited,
                     "shops on own on, not unlimited", opened != null ? "shops " + opened.ShopsOnOwn + ", unlimited " + opened.Unlimited : "no account");
@@ -314,17 +314,20 @@ namespace CompanionManagementSuite.Scenarios
 
                 dailyHandler.Invoke(profiles, null);
                 AllowanceAccount stays = StoredAccount(service, a);
-                ctx.Check("default.off-stays-off", stays != null && !stays.ShopsOnOwn && stays.WeeklyAmount == AutonomousDefault,
+                ctx.Check("default.off-stays-off", stays != null && !stays.ShopsOnOwn && stays.Percent == AutonomousDefault,
                     "after switching shops-on-own off another round keeps the account and leaves it off",
-                    stays == null ? "account gone" : "shops " + stays.ShopsOnOwn + ", weekly " + stays.WeeklyAmount);
+                    stays == null ? "account gone" : "shops " + stays.ShopsOnOwn + ", weekly " + stays.Percent);
 
                 // ---- payday.*
                 int goldBeforePayday = Hero.MainHero.Gold;
                 int balanceBefore = stays != null ? stays.Balance : -1;
+                // A holds AutonomousDefault % of income: the credit is that share of the mod's own weekly net basis (0 without a surplus).
+                int paydayBasis = service.WeeklyIncomeBasis;
+                int paydayAmount = AllowanceIncome.AmountFor(AutonomousDefault, paydayBasis);
                 allowance.RunPayday();
                 AllowanceAccount credited = StoredAccount(service, a);
-                ctx.Check("payday.credited", credited != null && credited.Balance == balanceBefore + AutonomousDefault,
-                    "A's balance rose by the weekly amount (" + balanceBefore + " + " + AutonomousDefault + ")",
+                ctx.Check("payday.credited", credited != null && credited.Balance == balanceBefore + paydayAmount,
+                    "A's balance rose by AmountFor(" + AutonomousDefault + " %, basis " + paydayBasis + ") (" + balanceBefore + " + " + paydayAmount + ")",
                     credited == null ? "no account" : credited.Balance.ToString());
                 ctx.Check("payday.gold-unchanged", Hero.MainHero.Gold == goldBeforePayday, "player gold unchanged",
                     (Hero.MainHero.Gold - goldBeforePayday).ToString("+0;-0;0"));
@@ -958,7 +961,7 @@ namespace CompanionManagementSuite.Scenarios
             return new AllowanceData
             {
                 Version = d.Version,
-                WeeklyAmount = d.WeeklyAmount,
+                Percent = d.Percent,
                 Unlimited = d.Unlimited,
                 Balance = d.Balance,
                 ShopsOnOwn = d.ShopsOnOwn,
@@ -1059,7 +1062,7 @@ namespace CompanionManagementSuite.Scenarios
 
         private static string AccountText(AllowanceData d)
         {
-            return "v" + d.Version + " weekly " + d.WeeklyAmount + ", unlimited " + d.Unlimited + ", balance " + d.Balance + ", shops " + d.ShopsOnOwn
+            return "v" + d.Version + " weekly " + d.Percent + ", unlimited " + d.Unlimited + ", balance " + d.Balance + ", shops " + d.ShopsOnOwn
                 + ", trip " + d.TripPhase + "/" + d.TripCancelReason + "/" + (d.TripTargetId ?? string.Empty) + "/" + d.TripStartedAtDays + ", last purchase " + d.LastPurchaseDay;
         }
 
@@ -1092,7 +1095,7 @@ namespace CompanionManagementSuite.Scenarios
                     Enabled = m.AllowanceEnabled,
                     Reserve = m.PlayerMinimumReserve,
                     WageDays = m.AllowanceWageDays,
-                    Autonomous = m.AllowanceAutonomousDefaultWeekly,
+                    Autonomous = m.AllowanceAutonomousDefaultPercent,
                     Cap = m.AllowanceCap,
                     Messages = m.ShowAllowanceMessages,
                     PlayerArmor = m.PlayerArmorAutoEquip,
@@ -1109,7 +1112,7 @@ namespace CompanionManagementSuite.Scenarios
                 m.AllowanceEnabled = enabled;
                 m.PlayerMinimumReserve = reserve;
                 m.AllowanceWageDays = wageDays;
-                m.AllowanceAutonomousDefaultWeekly = autonomous;
+                m.AllowanceAutonomousDefaultPercent = autonomous;
                 m.AllowanceCap = cap;
                 m.ShowAllowanceMessages = messages;
                 m.PlayerArmorAutoEquip = playerArmor;

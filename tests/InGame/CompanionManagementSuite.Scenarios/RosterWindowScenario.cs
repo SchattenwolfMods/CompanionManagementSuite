@@ -868,7 +868,7 @@ namespace CompanionManagementSuite.Scenarios
             r.AccountHad = accountFound != null;
             if (accountFound != null)
             {
-                r.AccountWeekly = accountFound.WeeklyAmount;
+                r.AccountWeekly = accountFound.Percent;
                 r.AccountUnlimited = accountFound.Unlimited;
                 r.AccountBalance = accountFound.Balance;
                 r.AccountShops = accountFound.ShopsOnOwn;
@@ -1248,12 +1248,12 @@ namespace CompanionManagementSuite.Scenarios
 
             AllowanceAccount accountNow = ReadAccount(hero);
             bool accountSame = r.AccountHad
-                ? accountNow != null && accountNow.WeeklyAmount == r.AccountWeekly && accountNow.Unlimited == r.AccountUnlimited
+                ? accountNow != null && accountNow.Percent == r.AccountWeekly && accountNow.Unlimited == r.AccountUnlimited
                     && accountNow.Balance == r.AccountBalance && accountNow.ShopsOnOwn == r.AccountShops
                 : accountNow == null;
             ctx.Check(r.Id("shopping.account-restored"), accountSame, "the allowance account is exactly as found before the clicks ("
                 + (r.AccountHad ? "weekly " + r.AccountWeekly + ", unlimited " + r.AccountUnlimited + ", balance " + r.AccountBalance + ", shops " + r.AccountShops : "no account") + ")",
-                accountNow == null ? "no account" : "weekly " + accountNow.WeeklyAmount + ", unlimited " + accountNow.Unlimited + ", balance " + accountNow.Balance + ", shops " + accountNow.ShopsOnOwn);
+                accountNow == null ? "no account" : "weekly " + accountNow.Percent + ", unlimited " + accountNow.Unlimited + ", balance " + accountNow.Balance + ", shops " + accountNow.ShopsOnOwn);
 
             CompanionProfile now = behavior.GetProfile(hero);
             ctx.Check(r.Id("profile-restored"), now.Archetype == original.Archetype && now.ArchetypeSource == original.ArchetypeSource
@@ -1314,7 +1314,7 @@ namespace CompanionManagementSuite.Scenarios
         private static string AccountState(Hero hero)
         {
             AllowanceAccount a = ReadAccount(hero);
-            return a == null ? "no account" : "weekly " + a.WeeklyAmount + ", unlimited " + a.Unlimited + ", balance " + a.Balance + ", shops " + a.ShopsOnOwn;
+            return a == null ? "no account" : "weekly " + a.Percent + ", unlimited " + a.Unlimited + ", balance " + a.Balance + ", shops " + a.ShopsOnOwn;
         }
 
         /// <summary>
@@ -1342,7 +1342,7 @@ namespace CompanionManagementSuite.Scenarios
             // Toggle twice from whatever was found.
             bool had = r.AccountHad;
             bool on = r.AccountHad && r.AccountShops;
-            int keptWeekly = r.AccountHad ? r.AccountWeekly : AllowanceSettings.Current.AutonomousDefaultWeeklyAmount;
+            int keptWeekly = r.AccountHad ? r.AccountWeekly : AllowanceSettings.Current.AutonomousDefaultPercent;
             bool keptUnlimited = r.AccountHad && r.AccountUnlimited;
             int keptBalance = r.AccountHad ? r.AccountBalance : 0;
             for (int click = 1; click <= 2; click++)
@@ -1360,12 +1360,12 @@ namespace CompanionManagementSuite.Scenarios
                             return "account " + AccountState(r.Hero) + ", expected shops " + after;
                         }
 
-                        if (openedNow && (a.WeeklyAmount != AllowanceSettings.Current.AutonomousDefaultWeeklyAmount || a.Balance != 0 || a.Unlimited))
+                        if (openedNow && (a.Percent != AllowanceSettings.Current.AutonomousDefaultPercent || a.Balance != 0 || a.Unlimited))
                         {
-                            return "opened account is not the default (weekly " + AllowanceSettings.Current.AutonomousDefaultWeeklyAmount + ", balance 0): " + AccountState(r.Hero);
+                            return "opened account is not the default (weekly " + AllowanceSettings.Current.AutonomousDefaultPercent + ", balance 0): " + AccountState(r.Hero);
                         }
 
-                        if (wasOpen && (a.WeeklyAmount != keptWeekly || a.Unlimited != keptUnlimited || a.Balance != keptBalance))
+                        if (wasOpen && (a.Percent != keptWeekly || a.Unlimited != keptUnlimited || a.Balance != keptBalance))
                         {
                             return "the toggle changed more than ShopsOnOwn: " + AccountState(r.Hero);
                         }
@@ -1387,33 +1387,33 @@ namespace CompanionManagementSuite.Scenarios
                 "switching shopping off keeps the account (it is the already-considered marker)", AccountState(r.Hero));
 
             // Plus / minus on a known account.
-            foreach (ScenarioStep step in ArrangeAccount(r, 1000, false, 400, true))
+            foreach (ScenarioStep step in ArrangeAccount(r, 10, false, 400, true))
             {
                 yield return step;
             }
 
-            ctx.Check(r.Id("shopping.amount-text"), r.Vm.AllowanceText.Contains("1000") && r.Vm.AllowanceText.Contains("400"),
-                "the amount text names the weekly amount and the saved balance", "'" + r.Vm.AllowanceText + "'");
+            ctx.Check(r.Id("shopping.amount-text"), r.Vm.AllowanceText.StartsWith("10 % ") && r.Vm.AllowanceText.Contains("400"),
+                "the amount text starts with the income percentage and names the reserved balance", "'" + r.Vm.AllowanceText + "'");
             foreach (ScenarioStep step in ClickInDetail(r, "shopping.plus", r.Find("DetailAllowancePlusButton"),
-                () => ReadAccount(r.Hero) != null && ReadAccount(r.Hero).WeeklyAmount == 1500 && ReadAccount(r.Hero).Balance == 400 ? null : "account " + AccountState(r.Hero),
-                () => r.Vm.AllowanceText.Contains("1500") ? null : "text '" + r.Vm.AllowanceText + "'",
+                () => ReadAccount(r.Hero) != null && ReadAccount(r.Hero).Percent == 11 && ReadAccount(r.Hero).Balance == 400 ? null : "account " + AccountState(r.Hero),
+                () => r.Vm.AllowanceText.StartsWith("11 % ") ? null : "text '" + r.Vm.AllowanceText + "'",
                 "UI click: hero detail allowance plus " + r.Name,
-                "UI result: hero detail allowance plus " + r.Name + ": 1000 -> 1500"))
+                "UI result: hero detail allowance plus " + r.Name + ": 10 -> 11"))
             {
                 yield return step;
             }
 
             foreach (ScenarioStep step in ClickInDetail(r, "shopping.minus", r.Find("DetailAllowanceMinusButton"),
-                () => ReadAccount(r.Hero) != null && ReadAccount(r.Hero).WeeklyAmount == 1000 ? null : "account " + AccountState(r.Hero),
-                () => r.Vm.AllowanceText.Contains("1000") ? null : "text '" + r.Vm.AllowanceText + "'",
+                () => ReadAccount(r.Hero) != null && ReadAccount(r.Hero).Percent == 10 ? null : "account " + AccountState(r.Hero),
+                () => r.Vm.AllowanceText.StartsWith("10 % ") ? null : "text '" + r.Vm.AllowanceText + "'",
                 "UI click: hero detail allowance minus " + r.Name,
-                "UI result: hero detail allowance minus " + r.Name + ": 1500 -> 1000"))
+                "UI result: hero detail allowance minus " + r.Name + ": 11 -> 10"))
             {
                 yield return step;
             }
 
             // Unlimited: plus is disabled, minus turns unlimited off and keeps the weekly amount.
-            foreach (ScenarioStep step in ArrangeAccount(r, 1000, true, 400, true))
+            foreach (ScenarioStep step in ArrangeAccount(r, 10, true, 400, true))
             {
                 yield return step;
             }
@@ -1422,10 +1422,10 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check(r.Id("shopping.unlimited-plus-disabled"), plus != null && !plus.IsEnabled && !r.Vm.ShoppingPlusEnabled,
                 "with an unlimited account plus is disabled", plus == null ? "button missing" : "enabled " + plus.IsEnabled);
             foreach (ScenarioStep step in ClickInDetail(r, "shopping.unlimited-minus", r.Find("DetailAllowanceMinusButton"),
-                () => ReadAccount(r.Hero) != null && !ReadAccount(r.Hero).Unlimited && ReadAccount(r.Hero).WeeklyAmount == 1000 ? null : "account " + AccountState(r.Hero),
+                () => ReadAccount(r.Hero) != null && !ReadAccount(r.Hero).Unlimited && ReadAccount(r.Hero).Percent == 10 ? null : "account " + AccountState(r.Hero),
                 null,
                 "UI click: hero detail allowance minus " + r.Name,
-                "UI result: hero detail allowance minus " + r.Name + ": unlimited -> 1000"))
+                "UI result: hero detail allowance minus " + r.Name + ": unlimited -> 10"))
             {
                 yield return step;
             }

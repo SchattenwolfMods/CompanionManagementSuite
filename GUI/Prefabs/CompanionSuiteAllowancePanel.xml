@@ -96,12 +96,29 @@
               </Children>
             </ListPanel>
 
-            <!--Balance with coin icon: only while the treasury option is off-->
-            <ListPanel Id="CmsBalanceRow" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" IsVisible="@CmsAllowanceBalanceVisible">
+            <!--Reservation with coin icon: only while the treasury option is off. Fixed height and the width of the block, so the
+                tooltip overlay can stretch over the whole row without inflating a CoverChildren parent.-->
+            <Widget Id="CmsBalanceRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="30" HorizontalAlignment="Left" IsVisible="@CmsAllowanceBalanceVisible">
               <Children>
-                <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="30" SuggestedHeight="30" VerticalAlignment="Center" Sprite="General\Icons\Coin@2x" />
-                <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="6" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@CmsAllowanceBalanceText" />
-                <HintWidget DataSource="{CmsAllowanceBalanceHint}" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="30" HorizontalAlignment="Left">
+                  <Children>
+                    <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="30" SuggestedHeight="30" VerticalAlignment="Center" Sprite="General\Icons\Coin@2x" />
+                    <TextWidget Id="CmsBalanceText" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="6" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@CmsAllowanceBalanceText" />
+                  </Children>
+                </ListPanel>
+                <HintWidget Id="CmsBalanceHint" DataSource="{CmsAllowanceBalanceHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+              </Children>
+            </Widget>
+
+            <!--Release the reservation (balance to 0, no gold moves): only while the treasury option is off-->
+            <ListPanel Id="CmsReleaseRow" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" MarginTop="2" IsVisible="@CmsAllowanceBalanceVisible">
+              <Children>
+                <ButtonWidget Id="CmsReleaseButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="36" Brush="ButtonBrush1" IsEnabled="@CmsReleaseEnabled" Command.Click="ExecuteCmsReleaseReservation">
+                  <Children>
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" MarginRight="8" Brush="Popup.Button.Text" Text="@CmsReleaseText" />
+                    <HintWidget DataSource="{CmsReleaseHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+                  </Children>
+                </ButtonWidget>
               </Children>
             </ListPanel>
 

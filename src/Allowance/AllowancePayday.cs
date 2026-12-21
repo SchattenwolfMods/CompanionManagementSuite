@@ -18,8 +18,8 @@ namespace CompanionSuite.Allowance
 
     public static class AllowancePayday
     {
-        /// <summary>Credits every account once; null entries are skipped. Only accounts that actually received something count as recipients.</summary>
-        public static PaydayResult CreditAll(IEnumerable<AllowanceAccount> accounts, int cap)
+        /// <summary>Credits every account once with its percentage of <paramref name="weeklyBasis"/>; null entries are skipped. Only accounts that actually received something count as recipients.</summary>
+        public static PaydayResult CreditAll(IEnumerable<AllowanceAccount> accounts, int weeklyBasis, int cap)
         {
             if (accounts == null)
             {
@@ -35,7 +35,7 @@ namespace CompanionSuite.Allowance
                     continue;
                 }
 
-                int credited = account.CreditWeekly(cap);
+                int credited = account.CreditWeekly(weeklyBasis, cap);
                 if (credited > 0)
                 {
                     total += credited;

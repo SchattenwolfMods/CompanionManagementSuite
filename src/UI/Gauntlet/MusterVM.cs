@@ -906,12 +906,10 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             HasAllowance = true;
-            AllowanceAmountText = new TextObject("{=CMS_Muster_AllowancePerWeek}{AMOUNT} per week")
-                .SetTextVariable("AMOUNT", account.WeeklyAmount)
-                .ToString();
+            AllowanceAmountText = ClanPartyAllowanceMixin.AmountText(account.Percent, service.WeeklyIncomeBasis);
             AllowanceBalanceText = account.Unlimited
                 ? new TextObject("{=CMS_Muster_AllowanceUnlimited}Unlimited, from the clan treasury").ToString()
-                : new TextObject("{=CMS_Muster_AllowanceBalance}Set aside: {BALANCE}")
+                : new TextObject("{=CMS_Allowance_Reserved}Reserved: {BALANCE} (still in your purse)")
                     .SetTextVariable("BALANCE", account.Balance)
                     .ToString();
             AllowanceShopsText = account.ShopsOnOwn

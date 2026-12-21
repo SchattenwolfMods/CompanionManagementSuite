@@ -31,7 +31,7 @@ namespace CompanionManagementSuite.Scenarios
         private const string WornItemId = "padded_leather_shirt";
         private const string BetterItemId = "lamellar_with_scale_skirt";
         private const int Balance = 40000;
-        private const int Weekly = 1000;
+        private const int Weekly = 10;
 
         public string Id => "companion.market-shopping";
 

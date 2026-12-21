@@ -8,9 +8,11 @@ namespace CompanionSuite.Allowance
     /// </summary>
     public sealed class AllowanceAccount
     {
-        public const int MaxWeeklyAmount = 50000;
+        /// <summary>Highest share of the clan's weekly net income one allowance may take, in percent.</summary>
+        public const int MaxPercent = 25;
 
-        public int WeeklyAmount { get; private set; }
+        /// <summary>Share of the clan's weekly net income set aside each payday, 0..<see cref="MaxPercent"/> percent (see <see cref="AllowanceIncome"/>).</summary>
+        public int Percent { get; private set; }
 
         /// <summary>Unlimited leaders spend from the player's purse without a balance.</summary>
         public bool Unlimited { get; private set; }
@@ -22,15 +24,15 @@ namespace CompanionSuite.Allowance
 
         public AllowanceAccount(int weeklyAmount, bool unlimited, int balance, bool shopsOnOwn)
         {
-            WeeklyAmount = ClampWeekly(weeklyAmount);
+            Percent = ClampWeekly(weeklyAmount);
             Unlimited = unlimited;
             Balance = Math.Max(0, balance);
             ShopsOnOwn = shopsOnOwn;
         }
 
-        public void SetWeeklyAmount(int amount)
+        public void SetPercent(int amount)
         {
-            WeeklyAmount = ClampWeekly(amount);
+            Percent = ClampWeekly(amount);
         }
 
         public void SetUnlimited(bool unlimited)
@@ -44,23 +46,24 @@ namespace CompanionSuite.Allowance
         }
 
         /// <summary>
-        /// Adds the weekly amount, but never lifts the balance above <paramref name="cap"/> (0 or less =
-        /// no cap). A balance already above a lowered cap is left alone. Returns the amount credited.
+        /// Adds <see cref="Percent"/> of <paramref name="weeklyBasis"/> (the clan's weekly net income; nothing when it is 0 or
+        /// less), but never lifts the balance above <paramref name="cap"/> (0 or less = no cap). A balance already above a
+        /// lowered cap is left alone. Returns the amount credited.
         /// </summary>
-        public int CreditWeekly(int cap)
+        public int CreditWeekly(int weeklyBasis, int cap)
         {
-            if (Unlimited || WeeklyAmount <= 0)
+            int credit = AllowanceIncome.AmountFor(Percent, weeklyBasis);
+            if (Unlimited || credit <= 0)
             {
                 return 0;
             }
 
-            int credit = WeeklyAmount;
             if (cap > 0)
             {
                 credit = Math.Min(credit, Math.Max(0, cap - Balance));
             }
 
-            Balance += credit;
+            Balance = (int)Math.Min(int.MaxValue, (long)Balance + credit);
             return credit;
         }
 
@@ -86,7 +89,10 @@ namespace CompanionSuite.Allowance
             Balance = (int)Math.Max(0, Math.Min(int.MaxValue, next));
         }
 
-        /// <summary>Zeroes the balance and returns what it was. Gold never left the player, so nothing else moves.</summary>
+        /// <summary>
+        /// Releases the reservation: zeroes the balance and returns what it was. Gold never left the player's purse (rule
+        /// D1), so nothing else moves. A second call returns 0, which is how callers avoid a double release.
+        /// </summary>
         public int HandBack()
         {
             int previous = Balance;
@@ -94,9 +100,9 @@ namespace CompanionSuite.Allowance
             return previous;
         }
 
-        private static int ClampWeekly(int amount)
+        private static int ClampWeekly(int percent)
         {
-            return Math.Max(0, Math.Min(MaxWeeklyAmount, amount));
+            return Math.Max(0, Math.Min(MaxPercent, percent));
         }
     }
 }

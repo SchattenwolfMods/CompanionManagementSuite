@@ -127,11 +127,11 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
         public bool AllowanceEnabled { get; set; } = true;
 
-        [SettingPropertyInteger("Default weekly allowance", 0, AllowanceAccount.MaxWeeklyAmount, "0", Order = 1, RequireRestart = false,
-            HintText = "Weekly amount for a party leader whose allowance has not been set yet. Leave at 0 so "
+        [SettingPropertyInteger("Default allowance (% of income)", 0, AllowanceAccount.MaxPercent, "0", Order = 1, RequireRestart = false,
+            HintText = "Share of the clan's weekly net income for a party leader whose allowance has not been set yet. Leave at 0 so "
                        + "no leader gets to spend your gold until you decide it per leader.")]
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
-        public int AllowanceDefaultWeekly { get; set; } = 0;
+        public int AllowanceDefaultPercent { get; set; } = 0;
 
         [SettingPropertyInteger("Allowance cap", 0, 200000, "0", Order = 2, RequireRestart = false,
             HintText = "Highest balance a leader can save up. Set to 0 for no cap.")]
@@ -155,11 +155,11 @@ namespace CompanionSuite.Config
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
         public bool ShowAllowanceMessages { get; set; } = true;
 
-        [SettingPropertyInteger("{=CMS_Allowance_McmAutonomousDefault}Autonomous default allowance", 500, AllowanceAccount.MaxWeeklyAmount, "0", Order = 6, RequireRestart = false,
-            HintText = "{=CMS_Allowance_McmAutonomousDefaultHint}Weekly amount the Autonomous toggle sets, and the amount a companion in your party starts with, "
+        [SettingPropertyInteger("{=CMS_Allowance_McmAutonomousDefault}Autonomous default allowance", 1, AllowanceAccount.MaxPercent, "0", Order = 6, RequireRestart = false,
+            HintText = "{=CMS_Allowance_McmAutonomousDefaultPctHint}Share of the clan's weekly net income (in %) the Autonomous toggle sets, and the share a companion in your party starts with, "
                        + "for a hero who has no allowance yet. A hero who already has one keeps it.")]
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
-        public int AllowanceAutonomousDefaultWeekly { get; set; } = 1000;
+        public int AllowanceAutonomousDefaultPercent { get; set; } = 5;
 
         // --- 7. Shopping -----------------------------------------------------
 
@@ -280,9 +280,9 @@ namespace CompanionSuite.Config
 
             AllowanceSettings allowance = AllowanceSettings.Current;
             allowance.Enabled = AllowanceEnabled;
-            // The Clan panel slider moves in steps of 500, so the default is a multiple of 500 too.
-            allowance.DefaultWeeklyAmount = (int)System.Math.Round(AllowanceDefaultWeekly / 500.0) * 500;
-            allowance.AutonomousDefaultWeeklyAmount = (int)System.Math.Round(AllowanceAutonomousDefaultWeekly / 500.0) * 500;
+            // Percentages of the clan's weekly net income; clamped like the Clan panel slider (0..25 in steps of 1).
+            allowance.DefaultPercent = System.Math.Max(0, System.Math.Min(AllowanceAccount.MaxPercent, AllowanceDefaultPercent));
+            allowance.AutonomousDefaultPercent = System.Math.Max(0, System.Math.Min(AllowanceAccount.MaxPercent, AllowanceAutonomousDefaultPercent));
             allowance.AllowanceCap = AllowanceCap;
             allowance.PlayerMinimumReserve = PlayerMinimumReserve;
             allowance.WageDays = AllowanceWageDays;

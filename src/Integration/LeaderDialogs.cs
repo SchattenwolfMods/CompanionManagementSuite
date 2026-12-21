@@ -204,7 +204,8 @@ namespace CompanionSuite.Integration
                     return 2;
                 }
 
-                if (account.WeeklyAmount > 0)
+                // A percentage without a surplus brings in nothing: answer as "nothing more comes in".
+                if (SuiteServices.AllowanceService.WeeklyAmountFor(account.Percent) > 0)
                 {
                     return 1;
                 }
@@ -228,7 +229,7 @@ namespace CompanionSuite.Integration
             }
 
             MBTextManager.SetTextVariable("BALANCE", account.Balance);
-            MBTextManager.SetTextVariable("AMOUNT", account.WeeklyAmount);
+            MBTextManager.SetTextVariable("AMOUNT", SuiteServices.AllowanceService.WeeklyAmountFor(account.Percent));
             return true;
         }
 

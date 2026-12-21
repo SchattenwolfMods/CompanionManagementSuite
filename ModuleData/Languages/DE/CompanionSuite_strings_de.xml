@@ -23,9 +23,7 @@
     <string id="CMS_Muster_SummaryNone" text="Noch keine Ziele. Mit + planst du eine Truppe ein." />
     <string id="CMS_Muster_Summary" text="{PLANNED} Truppen geplant, {PARTY} dieser Kultur jetzt in der Gruppe" />
     <string id="CMS_Muster_AllowanceNone" text="Kein Budget festgelegt. Lege es unter Clan > Gruppen fest." />
-    <string id="CMS_Muster_AllowancePerWeek" text="{AMOUNT} pro Woche" />
     <string id="CMS_Muster_AllowanceUnlimited" text="Unbegrenzt, aus der Clankasse" />
-    <string id="CMS_Muster_AllowanceBalance" text="Zurückgelegt: {BALANCE}" />
     <string id="CMS_Muster_ShopsOn" text="Kauft selbstständig ein: ja" />
     <string id="CMS_Muster_ShopsOff" text="Kauft selbstständig ein: nein" />
     <string id="CMS_Muster_PresetNone" text="Keine Vorlagen gespeichert" />
@@ -155,13 +153,9 @@
     <string id="CMS_Auto_DailyEntryMany" text="{NAME} ({COUNT} Plätze)" />
     <string id="CMS_Auto_SessionStart" text="Companion Suite: Automatische Ausrüstung aktiv für {EQUIP} von {TOTAL} Helden, Truppenrollen aktiv für {ROLES}. Mit Alt+A öffnest du das Gefährtenfenster." />
     <!-- Allowance (converted from the older keys) -->
-    <string id="CMS_Allowance_HintAmount" text="Gold, das du jede Woche für diesen Anführer zurücklegst. Der Anführer gibt nie etwas unter deiner Reserve aus (siehe Mod-Optionen). 0 schaltet das Einkaufen aus." />
-    <string id="CMS_Allowance_HintBalance" text="Gold, das du für diesen Anführer zurückgelegt hast. Es bleibt in deiner Börse, bis der Anführer etwas kauft." />
     <string id="CMS_Allowance_HintUnlimited" text="Der Anführer kauft ohne Wochenbetrag aus der Clankasse, aber nie unter deiner Reserve." />
     <string id="CMS_Allowance_HintShops" text="Der Anführer kauft beim Betreten einer Stadt von selbst Ausrüstung ein." />
     <string id="CMS_Allowance_Title" text="Einkaufsbudget" />
-    <string id="CMS_Allowance_PerWeek" text="{AMOUNT} pro Woche" />
-    <string id="CMS_Allowance_SetAside" text="Zurückgelegt: {BALANCE}" />
     <string id="CMS_Allowance_TreasuryLabel" text="Clankasse" />
     <string id="CMS_Allowance_AutonomousLabel" text="Ganz selbstständig" />
     <string id="CMS_Allowance_ShopsLabel" text="Kauft auf eigene Faust" />
@@ -169,9 +163,22 @@
     <string id="CMS_Allowance_RemainingUnlimited" text="Budget: unbegrenzt." />
     <string id="CMS_Allowance_Remaining" text="Verbleibendes Budget: {BUDGET} Gold." />
     <string id="CMS_Allowance_McmAutonomousDefault" text="Standardbudget für Autonom" />
-    <string id="CMS_Allowance_McmAutonomousDefaultHint" text="Wochenbetrag, den der Schalter Autonom setzt, und mit dem ein Gefährte in deiner Gruppe startet, der noch kein Budget hat. Wer schon eines hat, behält es." />
     <string id="CMS_Allowance_McmWageDays" text="Löhne in Reserve (Tage)" />
     <string id="CMS_Allowance_McmWageDaysHint" text="Deine Reserve ist der größere Wert aus der Mindestreserve und so vielen Tagen Lohn deiner Gruppe. 0 behält nur die Mindestreserve." />
+    <!-- Allowance: income percentage and reservation release (T-0682) -->
+    <string id="CMS_Allowance_HintPurse" text="Das reservierte Gold bleibt in deiner Kasse. Geld verlässt deine Kasse erst, wenn der Anführer etwas kauft; das Freigeben der Reservierung bewegt kein Gold." />
+    <string id="CMS_Allowance_PercentOfIncome" text="{PERCENT} % des Einkommens ≈ {AMOUNT} pro Woche" />
+    <string id="CMS_Allowance_PercentNoSurplus" text="{PERCENT} % des Einkommens (kein Überschuss)" />
+    <string id="CMS_Allowance_Reserved" text="Reserviert: {BALANCE} (noch in deiner Kasse)" />
+    <string id="CMS_Allowance_ReleaseButton" text="Reservierung freigeben" />
+    <string id="CMS_Allowance_HintRelease" text="Setzt die Reservierung von {AMOUNT} auf 0 zurück. Es bewegt sich kein Gold: Es hat deine Kasse nie verlassen." />
+    <string id="CMS_Allowance_HintReleaseNone" text="Für diesen Anführer ist nichts reserviert." />
+    <string id="CMS_Allowance_MsgReleased" text="Die Reservierung von {AMOUNT} für {LEADER} ist freigegeben. Das Gold bleibt in deiner Kasse." />
+    <string id="CMS_Allowance_HintWithPurse" text="{TEXT} {PURSE}" />
+    <string id="CMS_Allowance_HintPercent" text="Anteil am wöchentlichen Netto-Einkommen des Clans (Schnitt der letzten 21 Tage), der jede Woche für diesen Anführer reserviert wird. Ohne Überschuss wird nichts reserviert. Der Anführer gibt nie etwas unter deiner Reserve aus (siehe Mod-Optionen). 0 schaltet das Einkaufen aus. Alle Budgets zusammen: {TOTAL} % des Einkommens." />
+    <string id="CMS_Allowance_McmAutonomousDefaultPctHint" text="Anteil am wöchentlichen Netto-Einkommen des Clans (in %), den der Schalter Autonom setzt und mit dem ein Gefährte in deiner Gruppe startet, der noch kein Budget hat. Wer schon eines hat, behält es." />
+    <string id="CMS_Detail_ShopPercent" text="{PERCENT} % des Einkommens, {SAVED} reserviert" />
+    <string id="CMS_Detail_ShopStepHintPct" text="Ändert das Budget in Schritten von {STEP} % des wöchentlichen Netto-Einkommens des Clans; dieser Anteil wird an jedem Budgettag reserviert. Minus bei unbegrenztem Budget schaltet unbegrenzt aus." />
     <!-- Diagnostics (MCM) -->
     <string id="CMS_Diag_McmProofLog" text="Nachweis-Protokoll" />
     <string id="CMS_Diag_McmProofLogHint" text="Schreibt ins Sitzungsprotokoll, was belegt, dass ein Feature funktioniert: Entscheidungen, Ergebnisse (vorher -> nachher), Klicks, Gründe fürs Überspringen. Eine Zeile pro echtem Ereignis. Aus: nur Kopfzeile, Warnungen, Fehler und die Tageszusammenfassungen." />
@@ -358,10 +365,8 @@
     <string id="CMS_Detail_ShopOff" text="Städte-Einkauf: Aus" />
     <string id="CMS_Detail_ShopNoAllowance" text="Noch kein Budget" />
     <string id="CMS_Detail_ShopUnlimited" text="Budget: unbegrenzt" />
-    <string id="CMS_Detail_ShopAmount" text="{WEEKLY} Gold pro Woche, {SAVED} zurückgelegt" />
     <string id="CMS_Detail_ShopHint" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Der Einkauf wird aus deiner Börse bezahlt, höchstens bis zum zurückgelegten Budget. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
     <string id="CMS_Detail_ShopHintUnlimited" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Der Einkauf wird aus deiner Börse bezahlt; das Budget ist unbegrenzt. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
-    <string id="CMS_Detail_ShopStepHint" text="Ändert das Wochenbudget in Schritten von {STEP} Gold; es wird an jedem Budgettag zurückgelegt. Minus bei unbegrenztem Budget schaltet unbegrenzt aus." />
     <string id="CMS_Detail_ShopNoteAutoEquip" text="Auto-Ausrüstung ist aus, deshalb kauft dieser Held nicht ein." />
     <string id="CMS_Detail_ShopNoteReserve" text="Es wird nichts gekauft, solange dein Gold bei oder unter der Reserve von {RESERVE} liegt." />
     <string id="CMS_Detail_ShopNoteEmpty" text="Noch nichts zurückgelegt: am nächsten Budgettag kommen {AMOUNT} Gold dazu." />

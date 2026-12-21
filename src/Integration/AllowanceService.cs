@@ -42,7 +42,7 @@ namespace CompanionSuite.Integration
 
         /// <summary>
         /// D19 default, once per hero: opens the account of a companion in the main party whose Equip level is Auto and who
-        /// has none yet - weekly amount = MCM "Autonomous default allowance", balance 0, not unlimited, shops on own. The
+        /// has none yet - income percentage = MCM "Autonomous default allowance", balance 0, not unlimited, shops on own. The
         /// account itself is the "already considered" marker (no new save field): switching self-shopping off keeps the
         /// account, so the default does not come back. Returns true when an account was opened.
         /// </summary>
@@ -63,7 +63,7 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Opens the account of an eligible hero with the "Autonomous default allowance" (weekly amount from MCM, balance 0, not
+        /// Opens the account of an eligible hero with the "Autonomous default allowance" (income percentage from MCM, balance 0, not
         /// unlimited, shops on own). Used by the automation round and by the shopping toggle in view C. Returns the new account, or
         /// null if the hero is not eligible or already has one (never replaces an existing account).
         /// </summary>
@@ -75,11 +75,11 @@ namespace CompanionSuite.Integration
                 return null;
             }
 
-            int weekly = AllowanceSettings.Current.AutonomousDefaultWeeklyAmount;
+            int weekly = AllowanceSettings.Current.AutonomousDefaultPercent;
             var account = new AllowanceAccount(weekly, false, 0, true);
             _behavior.SetAccount(hero, account);
             SuiteLog.Decision("allowance", hero.Name.ToString(), reason,
-                "open default account", "no account", "weekly " + weekly + ", balance 0, shops on own");
+                "open default account", "no account", weekly + " % of income, balance 0, shops on own");
             SuiteLog.Count("allowance", ProofOutcome.Changed);
             return account;
         }
@@ -94,6 +94,27 @@ namespace CompanionSuite.Integration
         public void NotePurchase(Hero hero)
         {
             _behavior.SetLastPurchaseDay(hero, CampaignTime.Now.ToDays);
+        }
+
+        /// <summary>The clan's weekly net income the percentages apply to (rolling average; 0 or less = no surplus).</summary>
+        public int WeeklyIncomeBasis => _behavior.WeeklyIncomeBasis;
+
+        /// <summary>Gold one payday adds for <paramref name="percent"/> at the current basis (0 without a surplus).</summary>
+        public int WeeklyAmountFor(int percent)
+        {
+            return AllowanceIncome.AmountFor(percent, _behavior.WeeklyIncomeBasis);
+        }
+
+        /// <summary>Sum of all allowance percentages in the clan.</summary>
+        public int ClanTotalPercent()
+        {
+            return _behavior.ClanTotalPercent();
+        }
+
+        /// <summary>The player releases the hero's reservation (balance to 0, no gold moves); returns the amount released.</summary>
+        public int ReleaseReservation(Hero hero)
+        {
+            return _behavior.ReleaseReservation(hero, ReleaseTrigger.Manual);
         }
 
         /// <summary>Writes a changed account back to the save store.</summary>

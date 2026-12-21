@@ -7,14 +7,19 @@ namespace CompanionSuite.Persistence
     /// <summary>
     /// Flat, save-friendly representation of an <see cref="AllowanceAccount"/>. Booleans are stored
     /// as 0/1 ints; field ids 6-10 hold the leader's trip state (slice A3), 11-12 the trip purpose and the recruitment clock (slice M2c), 13 and up are left free.
-    /// Version 1 saves have no trip fields: they load as Idle with an unknown last purchase day.
+    /// Version 1 saves have no trip fields: they load as Idle with an unknown last purchase day. Below version 3 field 2
+    /// holds a fixed weekly gold amount; from version 3 on it holds the income percentage (see <see cref="AllowanceIncome"/>).
     /// </summary>
     public sealed class AllowanceData
     {
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = AllowanceIncome.PercentVersion;
+
+        /// <summary>The version that added the trip fields; writing trip data alone must not claim the percentage format.</summary>
+        public const int TripFieldsVersion = 2;
 
         [SaveableField(1)] public int Version;
-        [SaveableField(2)] public int WeeklyAmount;
+        /// <summary>Income percentage from version 3 on; a fixed weekly gold amount before (migrated on load).</summary>
+        [SaveableField(2)] public int Percent;
         [SaveableField(3)] public int Unlimited;
         [SaveableField(4)] public int Balance;
         [SaveableField(5)] public int ShopsOnOwn;
@@ -47,7 +52,7 @@ namespace CompanionSuite.Persistence
             return new AllowanceData
             {
                 Version = CurrentVersion,
-                WeeklyAmount = account.WeeklyAmount,
+                Percent = account.Percent,
                 Unlimited = account.Unlimited ? 1 : 0,
                 Balance = account.Balance,
                 ShopsOnOwn = account.ShopsOnOwn ? 1 : 0,
@@ -58,7 +63,7 @@ namespace CompanionSuite.Persistence
         public void ApplyDomain(AllowanceAccount account)
         {
             Version = CurrentVersion;
-            WeeklyAmount = account.WeeklyAmount;
+            Percent = account.Percent;
             Unlimited = account.Unlimited ? 1 : 0;
             Balance = account.Balance;
             ShopsOnOwn = account.ShopsOnOwn ? 1 : 0;
@@ -77,7 +82,7 @@ namespace CompanionSuite.Persistence
             string target;
             double started;
             state.ToFields(out phase, out reason, out target, out started);
-            Version = CurrentVersion;
+            Version = System.Math.Max(Version, TripFieldsVersion);
             TripPhase = phase;
             TripCancelReason = reason;
             TripTargetId = target ?? string.Empty;
@@ -85,23 +90,33 @@ namespace CompanionSuite.Persistence
             TripPurposeId = (int)state.Purpose;
         }
 
-        /// <summary>Sets the recruitment-trip clock (0 stops it).</summary>
+        /// <summary>Sets the recruitment-trip clock (0 stops it); like the other trip fields it never claims the percentage format.</summary>
         public void SetRecruitClockDay(double day)
         {
-            Version = CurrentVersion;
+            Version = System.Math.Max(Version, TripFieldsVersion);
             RecruitClockDay = day;
         }
 
-        /// <summary>Records the day of the leader's last purchase (a version 1 entry becomes version 2 here).</summary>
+        /// <summary>Records the day of the leader's last purchase (a version 1 entry becomes version 2 here, never 3).</summary>
         public void SetLastPurchaseDay(double day)
         {
-            Version = CurrentVersion;
+            Version = System.Math.Max(Version, TripFieldsVersion);
             LastPurchaseDay = day;
+        }
+
+        /// <summary>
+        /// Turns an old fixed gold amount into a percentage of <paramref name="weeklyBasis"/> once (only below version 3,
+        /// afterwards version 3). Returns true when it migrated; <paramref name="oldGold"/> is the amount it replaced.
+        /// </summary>
+        public bool MigrateToPercent(int weeklyBasis, out int oldGold)
+        {
+            oldGold = Percent;
+            return AllowanceIncome.MigrateEntry(ref Version, ref Percent, weeklyBasis);
         }
 
         public AllowanceAccount ToDomain()
         {
-            return new AllowanceAccount(WeeklyAmount, Unlimited != 0, Balance, ShopsOnOwn != 0);
+            return new AllowanceAccount(Percent, Unlimited != 0, Balance, ShopsOnOwn != 0);
         }
     }
 }

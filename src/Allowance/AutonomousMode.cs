@@ -3,17 +3,17 @@ using CompanionSuite.Core;
 
 namespace CompanionSuite.Allowance
 {
-    /// <summary>What the "Autonomous" toggle writes; a null <see cref="WeeklyAmount"/> leaves the allowance untouched.</summary>
+    /// <summary>What the "Autonomous" toggle writes; a null <see cref="Percent"/> leaves the allowance untouched.</summary>
     public sealed class AutonomousChange
     {
         public AutonomousChange(int? weeklyAmount, AutomationLevel development, bool shopsOnOwn)
         {
-            WeeklyAmount = weeklyAmount;
+            Percent = weeklyAmount;
             Development = development;
             ShopsOnOwn = shopsOnOwn;
         }
 
-        public int? WeeklyAmount { get; }
+        public int? Percent { get; }
 
         public AutomationLevel Development { get; }
 
@@ -45,7 +45,7 @@ namespace CompanionSuite.Allowance
             int amount = currentWeeklyAmount;
             if (amount <= 0 && !unlimited)
             {
-                amount = Math.Max(0, Math.Min(defaultWeeklyAmount, AllowanceAccount.MaxWeeklyAmount));
+                amount = Math.Max(0, Math.Min(defaultWeeklyAmount, AllowanceAccount.MaxPercent));
                 if (amount <= 0)
                 {
                     return null;

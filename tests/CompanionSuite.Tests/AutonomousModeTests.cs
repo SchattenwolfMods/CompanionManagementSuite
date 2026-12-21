@@ -9,9 +9,9 @@ namespace CompanionSuite.Tests
         [Fact]
         public void TurnOn_WithoutAllowance_TakesTheDefaultAmount_Auto_AndShopping()
         {
-            AutonomousChange change = AutonomousMode.TurnOn(0, false, 1000);
+            AutonomousChange change = AutonomousMode.TurnOn(0, false, 5);
 
-            Assert.Equal(1000, change.WeeklyAmount);
+            Assert.Equal(5, change.Percent);
             Assert.Equal(AutomationLevel.Auto, change.Development);
             Assert.True(change.ShopsOnOwn);
         }
@@ -19,21 +19,21 @@ namespace CompanionSuite.Tests
         [Fact]
         public void TurnOn_KeepsAnAmountThePlayerAlreadySet()
         {
-            Assert.Equal(7500, AutonomousMode.TurnOn(7500, false, 1000).WeeklyAmount);
+            Assert.Equal(12, AutonomousMode.TurnOn(12, false, 5).Percent);
         }
 
         [Fact]
         public void TurnOn_KeepsUnlimited_AndAddsNoAmount()
         {
-            Assert.Equal(0, AutonomousMode.TurnOn(0, true, 1000).WeeklyAmount);
+            Assert.Equal(0, AutonomousMode.TurnOn(0, true, 5).Percent);
         }
 
         [Theory]
-        [InlineData(999999, AllowanceAccount.MaxWeeklyAmount)]
-        [InlineData(500, 500)]
+        [InlineData(999999, AllowanceAccount.MaxPercent)]
+        [InlineData(5, 5)]
         public void TurnOn_ClampsTheDefaultAmount(int configured, int expected)
         {
-            Assert.Equal(expected, AutonomousMode.TurnOn(0, false, configured).WeeklyAmount);
+            Assert.Equal(expected, AutonomousMode.TurnOn(0, false, configured).Percent);
         }
 
         [Theory]
@@ -55,7 +55,7 @@ namespace CompanionSuite.Tests
         {
             AutonomousChange change = AutonomousMode.TurnOff();
 
-            Assert.Null(change.WeeklyAmount);
+            Assert.Null(change.Percent);
             Assert.Equal(AutonomousMode.OffDevelopmentLevel, change.Development);
             Assert.NotEqual(AutomationLevel.Auto, change.Development);
             Assert.False(change.ShopsOnOwn);
@@ -77,10 +77,10 @@ namespace CompanionSuite.Tests
         public void TurnOn_ThenIsOn_AndTurnOff_ThenNotOn()
         {
             AutonomousChange on = AutonomousMode.TurnOn(0, false, 1000);
-            Assert.True(AutonomousMode.IsOn(on.WeeklyAmount.Value, false, on.Development, on.ShopsOnOwn));
+            Assert.True(AutonomousMode.IsOn(on.Percent.Value, false, on.Development, on.ShopsOnOwn));
 
             AutonomousChange off = AutonomousMode.TurnOff();
-            Assert.False(AutonomousMode.IsOn(on.WeeklyAmount.Value, false, off.Development, off.ShopsOnOwn));
+            Assert.False(AutonomousMode.IsOn(on.Percent.Value, false, off.Development, off.ShopsOnOwn));
         }
 
         [Theory]

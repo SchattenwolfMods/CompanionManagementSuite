@@ -26,9 +26,9 @@ namespace CompanionManagementSuite.Scenarios
     {
         private const int ScreenWaitTicks = 60;
         private const int CloseWaitTicks = 20;
-        private const int KeptWeekly = 2500;
+        private const int KeptWeekly = 12;
         private const int Balance = 700;
-        private const int DefaultWeekly = 1000;
+        private const int DefaultWeekly = 5;
 
         public string Id => "companion.autonomous-setup";
 
@@ -60,8 +60,8 @@ namespace CompanionManagementSuite.Scenarios
             // Remember every global the scenario changes.
             AllowanceSettings settings = AllowanceSettings.Current;
             bool oldEnabled = settings.Enabled;
-            int oldDefaultWeekly = settings.DefaultWeeklyAmount;
-            int oldAutonomousDefault = settings.AutonomousDefaultWeeklyAmount;
+            int oldDefaultWeekly = settings.DefaultPercent;
+            int oldAutonomousDefault = settings.AutonomousDefaultPercent;
             bool oldIrreversible = DevelopmentService.AllowIrreversibleAutomation;
 
             bool created = parties.CreatePartyFor(leader);
@@ -86,8 +86,8 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 settings.Enabled = true;
-                settings.DefaultWeeklyAmount = 0;
-                settings.AutonomousDefaultWeeklyAmount = DefaultWeekly;
+                settings.DefaultPercent = 0;
+                settings.AutonomousDefaultPercent = DefaultWeekly;
                 DevelopmentService.AllowIrreversibleAutomation = true;
 
                 allowance.RemoveAccount(leader);
@@ -106,7 +106,7 @@ namespace CompanionManagementSuite.Scenarios
                 int gold = Hero.MainHero.Gold;
 
                 // ---- refused: default amount 0 and no allowance -> nothing is changed (no account, development untouched).
-                settings.AutonomousDefaultWeeklyAmount = 0;
+                settings.AutonomousDefaultPercent = 0;
                 bool zeroResult = setup.SetAutonomous(leader, true);
                 AllowanceAccount zeroAccount;
                 bool zeroHas = allowance.TryGetAccount(leader, out zeroAccount);
@@ -114,7 +114,7 @@ namespace CompanionManagementSuite.Scenarios
                     && !setup.IsAutonomous(leader),
                     "SetAutonomous(true) with default 0 and no allowance returns false and changes nothing",
                     "result " + zeroResult + ", account " + zeroHas + ", development " + setup.GetDevelopment(leader));
-                settings.AutonomousDefaultWeeklyAmount = DefaultWeekly;
+                settings.AutonomousDefaultPercent = DefaultWeekly;
 
                 // ---- refused: allowance master switch off.
                 settings.Enabled = false;
@@ -138,8 +138,8 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
-                ctx.Check("on.weekly-default", account.WeeklyAmount == DefaultWeekly,
-                    "weekly amount == autonomous default " + DefaultWeekly, account.WeeklyAmount.ToString());
+                ctx.Check("on.weekly-default", account.Percent == DefaultWeekly,
+                    "weekly amount == autonomous default " + DefaultWeekly, account.Percent.ToString());
                 ctx.Check("on.shops", account.ShopsOnOwn, "self-shopping on", account.ShopsOnOwn.ToString());
                 ctx.Check("on.development-auto", setup.GetDevelopment(leader) == AutomationLevel.Auto
                     && behavior.GetProfile(leader).DevelopmentAutomation == AutomationLevel.Auto,
@@ -150,10 +150,10 @@ namespace CompanionManagementSuite.Scenarios
                 allowance.Save(leader, new AllowanceAccount(KeptWeekly, false, 0, false));
                 setup.SetAutonomous(leader, true);
                 allowance.TryGetAccount(leader, out account);
-                ctx.Check("on.keeps-amount", account != null && account.WeeklyAmount == KeptWeekly && account.ShopsOnOwn
+                ctx.Check("on.keeps-amount", account != null && account.Percent == KeptWeekly && account.ShopsOnOwn
                     && setup.IsAutonomous(leader),
                     "existing weekly " + KeptWeekly + " kept, shopping on, autonomous",
-                    account == null ? "no account" : "weekly " + account.WeeklyAmount + ", shops " + account.ShopsOnOwn);
+                    account == null ? "no account" : "weekly " + account.Percent + ", shops " + account.ShopsOnOwn);
 
                 // ---- off: balance and amount stay, development Off, shopping off.
                 allowance.Save(leader, new AllowanceAccount(KeptWeekly, false, Balance, true));
@@ -164,8 +164,8 @@ namespace CompanionManagementSuite.Scenarios
                     "result " + offResult + ", autonomous " + setup.IsAutonomous(leader));
                 ctx.Check("off.balance-kept", account != null && account.Balance == Balance,
                     "balance still " + Balance, account == null ? "no account" : account.Balance.ToString());
-                ctx.Check("off.weekly-kept", account != null && account.WeeklyAmount == KeptWeekly,
-                    "weekly amount still " + KeptWeekly, account == null ? "no account" : account.WeeklyAmount.ToString());
+                ctx.Check("off.weekly-kept", account != null && account.Percent == KeptWeekly,
+                    "weekly amount still " + KeptWeekly, account == null ? "no account" : account.Percent.ToString());
                 ctx.Check("off.shops-off", account != null && !account.ShopsOnOwn, "self-shopping off",
                     account == null ? "no account" : account.ShopsOnOwn.ToString());
                 ctx.Check("off.development-off", setup.GetDevelopment(leader) == AutomationLevel.Off,
@@ -247,29 +247,29 @@ namespace CompanionManagementSuite.Scenarios
                 AllowanceAccount vmAccount;
                 bool vmHas = allowance.TryGetAccount(leader, out vmAccount);
                 ctx.Check("window.toggle-on", vmHas && vm.IsAutonomous && setup.IsAutonomous(leader)
-                    && vmAccount.WeeklyAmount == DefaultWeekly && vmAccount.ShopsOnOwn
+                    && vmAccount.Percent == DefaultWeekly && vmAccount.ShopsOnOwn
                     && behavior.GetProfile(leader).DevelopmentAutomation == AutomationLevel.Auto
                     && vm.DevelopmentNameText == DevLabel(AutomationLevel.Auto),
                     "VM toggle ON: account weekly " + DefaultWeekly + ", shopping on, profile development Auto, VM text Auto",
-                    vmHas ? "weekly " + vmAccount.WeeklyAmount + ", shops " + vmAccount.ShopsOnOwn + ", development "
+                    vmHas ? "weekly " + vmAccount.Percent + ", shops " + vmAccount.ShopsOnOwn + ", development "
                         + behavior.GetProfile(leader).DevelopmentAutomation + ", VM '" + vm.DevelopmentNameText + "'" : "no account");
                 ctx.Check("window.allowance-block", vm.HasAllowance && !vm.HasNoAllowance,
                     "allowance block of the window shows the new account", "HasAllowance " + vm.HasAllowance);
 
                 if (vmHas)
                 {
-                    allowance.Save(leader, new AllowanceAccount(vmAccount.WeeklyAmount, false, Balance, true));
+                    allowance.Save(leader, new AllowanceAccount(vmAccount.Percent, false, Balance, true));
                 }
 
                 vm.IsAutonomous = false;
                 AllowanceAccount vmOff;
                 bool vmOffHas = allowance.TryGetAccount(leader, out vmOff);
                 ctx.Check("window.toggle-off", vmOffHas && !vm.IsAutonomous && !setup.IsAutonomous(leader)
-                    && vmOff.Balance == Balance && vmOff.WeeklyAmount == DefaultWeekly && !vmOff.ShopsOnOwn
+                    && vmOff.Balance == Balance && vmOff.Percent == DefaultWeekly && !vmOff.ShopsOnOwn
                     && behavior.GetProfile(leader).DevelopmentAutomation == AutomationLevel.Off
                     && vm.DevelopmentNameText == DevLabel(AutomationLevel.Off),
                     "VM toggle OFF: balance " + Balance + " and weekly " + DefaultWeekly + " kept, shopping off, development Off",
-                    vmOffHas ? "balance " + vmOff.Balance + ", weekly " + vmOff.WeeklyAmount + ", shops " + vmOff.ShopsOnOwn
+                    vmOffHas ? "balance " + vmOff.Balance + ", weekly " + vmOff.Percent + ", shops " + vmOff.ShopsOnOwn
                         + ", development " + behavior.GetProfile(leader).DevelopmentAutomation : "no account");
                 DevelopmentService.AllowIrreversibleAutomation = true;
                 ctx.Check("window.gold-unchanged", Hero.MainHero.Gold == gold, "player gold unchanged", Hero.MainHero.Gold.ToString());
@@ -343,8 +343,8 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 settings.Enabled = oldEnabled;
-                settings.DefaultWeeklyAmount = oldDefaultWeekly;
-                settings.AutonomousDefaultWeeklyAmount = oldAutonomousDefault;
+                settings.DefaultPercent = oldDefaultWeekly;
+                settings.AutonomousDefaultPercent = oldAutonomousDefault;
                 DevelopmentService.AllowIrreversibleAutomation = oldIrreversible;
 
                 allowance.RemoveAccount(leader);
@@ -358,12 +358,12 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             // ---- cleanup, asserted after the finally block's work.
-            bool settingsBack = settings.Enabled == oldEnabled && settings.DefaultWeeklyAmount == oldDefaultWeekly
-                && settings.AutonomousDefaultWeeklyAmount == oldAutonomousDefault
+            bool settingsBack = settings.Enabled == oldEnabled && settings.DefaultPercent == oldDefaultWeekly
+                && settings.AutonomousDefaultPercent == oldAutonomousDefault
                 && DevelopmentService.AllowIrreversibleAutomation == oldIrreversible;
             ctx.Check("cleanup.settings", settingsBack, "global settings restored",
-                "enabled " + settings.Enabled + ", default " + settings.DefaultWeeklyAmount + ", autonomous default "
-                + settings.AutonomousDefaultWeeklyAmount + ", irreversible " + DevelopmentService.AllowIrreversibleAutomation);
+                "enabled " + settings.Enabled + ", default " + settings.DefaultPercent + ", autonomous default "
+                + settings.AutonomousDefaultPercent + ", irreversible " + DevelopmentService.AllowIrreversibleAutomation);
             AllowanceAccount leftover;
             bool noneLeft = !allowance.TryGetAccount(leader, out leftover);
             ctx.Check("cleanup.account-removed", noneLeft, "allowance account removed", noneLeft ? "removed" : "still stored");

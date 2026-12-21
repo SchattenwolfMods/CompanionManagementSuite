@@ -24,11 +24,13 @@ namespace CompanionSuite.UI
     [ViewModelMixin(handleDerived: true)]
     internal sealed class ClanPartyAllowanceMixin : BaseViewModelMixin<ClanPartyItemVM>, ISetupChangeListener
     {
-        /// <summary>The slider runs 0..100; one step is this many gold per week.</summary>
-        public const int GoldPerStep = 500;
+        /// <summary>Shared by the reservation line, its hint and the hints of the shopping toggles (rule D1, T-0682 design B).</summary>
+        internal const string PurseHintText =
+            "{=CMS_Allowance_HintPurse}The reserved gold stays in your purse. Money only leaves your purse when the leader buys something; releasing the reservation moves no gold.";
 
-        private readonly HintViewModel _amountHint;
+        private readonly HintViewModel _amountHint = new HintViewModel();
         private readonly HintViewModel _balanceHint;
+        private readonly HintViewModel _releaseHint = new HintViewModel();
         private readonly HintViewModel _unlimitedHint;
         private readonly HintViewModel _shopsHint;
         private readonly HintViewModel _sendHint = new HintViewModel();
@@ -37,14 +39,10 @@ namespace CompanionSuite.UI
         public ClanPartyAllowanceMixin(ClanPartyItemVM vm)
             : base(vm)
         {
-            _amountHint = new HintViewModel(new TextObject(
-                "{=CMS_Allowance_HintAmount}Gold set aside for this leader each week. The leader never spends below your reserve (see the mod options). 0 turns shopping off."));
-            _balanceHint = new HintViewModel(new TextObject(
-                "{=CMS_Allowance_HintBalance}Gold you have set aside for this leader. It stays in your purse until the leader buys something."));
+            _balanceHint = new HintViewModel(new TextObject(PurseHintText));
             _unlimitedHint = new HintViewModel(new TextObject(
                 "{=CMS_Allowance_HintUnlimited}The leader buys from the clan treasury without a weekly amount, still never below your reserve."));
-            _shopsHint = new HintViewModel(new TextObject(
-                "{=CMS_Allowance_HintShops}The leader shops for gear on their own when entering a town."));
+            _shopsHint = new HintViewModel();
             LeaderSetupService.Register(this);
         }
 
@@ -78,6 +76,7 @@ namespace CompanionSuite.UI
                 OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
                 RefreshTreasuryState();
                 OnPropertyChangedWithValue(CmsAllowanceShopsOnOwn, nameof(CmsAllowanceShopsOnOwn));
+                OnPropertyChangedWithValue(CmsAllowanceShopsHint, nameof(CmsAllowanceShopsHint));
                 RefreshAutonomous();
                 RefreshSendButton();
             }
@@ -229,7 +228,7 @@ namespace CompanionSuite.UI
                         true);
 
                     // The shopping visit ran at once: the balance changed.
-                    OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
+                    RefreshReservation();
                 }
                 // A trip that has to travel is announced by the trip service itself.
             }
@@ -249,18 +248,86 @@ namespace CompanionSuite.UI
         [DataSourceProperty]
         public string CmsAllowanceTitleText => new TextObject("{=CMS_Allowance_Title}Shopping allowance").ToString();
 
+        /// <summary>"10 % of income = 420 per week", or "(no surplus)" while the clan's weekly net income is 0 or less.</summary>
         [DataSourceProperty]
-        public string CmsAllowanceAmountText =>
-            new TextObject("{=CMS_Allowance_PerWeek}{AMOUNT} per week")
-                .SetTextVariable("AMOUNT", Read().WeeklyAmount)
-                .ToString();
+        public string CmsAllowanceAmountText => AmountText(Read().Percent, SuiteServices.AllowanceService?.WeeklyIncomeBasis ?? 0);
 
-        /// <summary>"Set aside: X"; shown only while the treasury option is off (with it on, its checkbox row says it all).</summary>
+        /// <summary>The amount line of the Clan panel and the Muster window.</summary>
+        internal static string AmountText(int percent, int weeklyBasis)
+        {
+            return weeklyBasis > 0
+                ? new TextObject("{=CMS_Allowance_PercentOfIncome}{PERCENT} % of income \u2248 {AMOUNT} per week")
+                    .SetTextVariable("PERCENT", percent)
+                    .SetTextVariable("AMOUNT", AllowanceIncome.AmountFor(percent, weeklyBasis))
+                    .ToString()
+                : new TextObject("{=CMS_Allowance_PercentNoSurplus}{PERCENT} % of income (no surplus)")
+                    .SetTextVariable("PERCENT", percent)
+                    .ToString();
+        }
+
+        /// <summary>"Reserved: X (still in your purse)"; shown only while the treasury option is off (with it on, its checkbox row says it all).</summary>
         [DataSourceProperty]
         public string CmsAllowanceBalanceText =>
-            new TextObject("{=CMS_Allowance_SetAside}Set aside: {BALANCE}")
+            new TextObject("{=CMS_Allowance_Reserved}Reserved: {BALANCE} (still in your purse)")
                 .SetTextVariable("BALANCE", Read().Balance)
                 .ToString();
+
+        [DataSourceProperty]
+        public string CmsReleaseText => new TextObject("{=CMS_Allowance_ReleaseButton}Release reservation").ToString();
+
+        /// <summary>Only with a stored account that has something reserved.</summary>
+        [DataSourceProperty]
+        public bool CmsReleaseEnabled
+        {
+            get
+            {
+                AllowanceService service = SuiteServices.AllowanceService;
+                Hero leader = ViewModel?.Leader;
+                return service != null && leader != null && service.TryGetAccount(leader, out AllowanceAccount account) && account.Balance > 0;
+            }
+        }
+
+        [DataSourceProperty]
+        public HintViewModel CmsReleaseHint
+        {
+            get
+            {
+                int balance = Read().Balance;
+                _releaseHint.HintText = balance > 0
+                    ? new TextObject("{=CMS_Allowance_HintRelease}Sets the reservation of {AMOUNT} back to 0. No gold moves: it never left your purse.")
+                        .SetTextVariable("AMOUNT", balance)
+                    : new TextObject("{=CMS_Allowance_HintReleaseNone}Nothing is reserved for this leader.");
+                return _releaseHint;
+            }
+        }
+
+        /// <summary>Releases the leader's reservation (bound to the panel button): balance to 0, no gold moves.</summary>
+        [DataSourceMethod]
+        public void ExecuteCmsReleaseReservation()
+        {
+            Hero leader = ViewModel?.Leader;
+            AllowanceService service = SuiteServices.AllowanceService;
+            SuiteLog.UiClick("clan panel", "Release reservation button of " + LeaderName());
+            if (service == null || leader == null)
+            {
+                SuiteLog.UiResult("clan panel", "release reservation " + LeaderName(), "allowance service unavailable");
+                return;
+            }
+
+            int released = service.ReleaseReservation(leader);
+            SuiteLog.UiResult("clan panel", "release reservation " + LeaderName(), released > 0 ? "released " + released : "nothing reserved");
+            if (released > 0)
+            {
+                PlayerMessages.Info(
+                    new TextObject("{=CMS_Allowance_MsgReleased}The reservation of {AMOUNT} for {LEADER} is released. The gold stays in your purse.")
+                        .SetTextVariable("AMOUNT", released)
+                        .SetTextVariable("LEADER", leader.Name),
+                    true);
+                LeaderSetupService.NotifyChanged(leader);
+            }
+
+            RefreshReservation();
+        }
 
         [DataSourceProperty]
         public bool CmsAllowanceBalanceVisible => !Read().Unlimited;
@@ -276,13 +343,13 @@ namespace CompanionSuite.UI
         public string CmsAllowanceShopsLabel => new TextObject("{=CMS_Allowance_ShopsLabel}Shops on their own").ToString();
 
         [DataSourceProperty]
-        public int CmsAllowanceMaxStep => AllowanceAccount.MaxWeeklyAmount / GoldPerStep;
+        public int CmsAllowanceMaxStep => AllowanceAccount.MaxPercent;
 
-        /// <summary>Slider position, 0..100; the weekly amount is this times <see cref="GoldPerStep"/>.</summary>
+        /// <summary>Slider position = the income percentage, 0..<see cref="AllowanceAccount.MaxPercent"/> in steps of 1.</summary>
         [DataSourceProperty]
         public int CmsAllowanceStep
         {
-            get => Read().WeeklyAmount / GoldPerStep;
+            get => Read().Percent;
             set
             {
                 int step = value < 0 ? 0 : (value > CmsAllowanceMaxStep ? CmsAllowanceMaxStep : value);
@@ -295,11 +362,11 @@ namespace CompanionSuite.UI
 
                 if (_sliderFromAmount == null)
                 {
-                    _sliderFromAmount = Read().WeeklyAmount;
+                    _sliderFromAmount = Read().Percent;
                 }
 
-                int amount = step * GoldPerStep;
-                Change(account => account.SetWeeklyAmount(amount));
+                int amount = step;
+                Change(account => account.SetPercent(amount));
                 _sliderLastAmount = amount;
                 _sliderLeaderName = ViewModel?.Leader != null ? ViewModel.Leader.Name.ToString() : _sliderLeaderName;
                 OnPropertyChangedWithValue(CmsAllowanceStep, nameof(CmsAllowanceStep));
@@ -401,8 +468,8 @@ namespace CompanionSuite.UI
         {
             get
             {
-                _autonomousHint.HintText = new TextObject(
-                    "{=CMS_Setup_HintAutonomous}One step: sets a weekly allowance (an amount you already set is kept), development to Auto and shopping on their own. Turning it off sets development to Off and stops the shopping; the allowance balance stays. Changes apply at once.");
+                _autonomousHint.HintText = WithPurseNote(CmsAutonomous, new TextObject(
+                    "{=CMS_Setup_HintAutonomous}One step: sets a weekly allowance (an amount you already set is kept), development to Auto and shopping on their own. Turning it off sets development to Off and stops the shopping; the allowance balance stays. Changes apply at once."));
                 return _autonomousHint;
             }
         }
@@ -419,8 +486,8 @@ namespace CompanionSuite.UI
             {
                 if (_sliderFromAmount.HasValue && _sliderLeaderName != null && _sliderFromAmount.Value != _sliderLastAmount)
                 {
-                    SuiteLog.UiResult("clan panel", "weekly amount of " + _sliderLeaderName,
-                        _sliderFromAmount.Value + " -> " + _sliderLastAmount);
+                    SuiteLog.UiResult("clan panel", "income percentage of " + _sliderLeaderName,
+                        _sliderFromAmount.Value + " % -> " + _sliderLastAmount + " %");
                 }
 
                 _sliderFromAmount = null;
@@ -435,9 +502,27 @@ namespace CompanionSuite.UI
         private void RefreshTreasuryState()
         {
             OnPropertyChangedWithValue(CmsAllowanceUnlimited, nameof(CmsAllowanceUnlimited));
-            OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
             OnPropertyChangedWithValue(CmsAllowanceBalanceVisible, nameof(CmsAllowanceBalanceVisible));
             OnPropertyChangedWithValue(CmsAllowanceAmountAlpha, nameof(CmsAllowanceAmountAlpha));
+            RefreshReservation();
+        }
+
+        /// <summary>The reservation line and the release button follow the balance.</summary>
+        private void RefreshReservation()
+        {
+            OnPropertyChangedWithValue(CmsAllowanceBalanceText, nameof(CmsAllowanceBalanceText));
+            OnPropertyChangedWithValue(CmsReleaseEnabled, nameof(CmsReleaseEnabled));
+            OnPropertyChangedWithValue(CmsReleaseHint, nameof(CmsReleaseHint));
+        }
+
+        /// <summary>Adds the purse note (same text as the reservation hint) while the toggle is on.</summary>
+        private static TextObject WithPurseNote(bool on, TextObject text)
+        {
+            return on
+                ? new TextObject("{=CMS_Allowance_HintWithPurse}{TEXT} {PURSE}")
+                    .SetTextVariable("TEXT", text)
+                    .SetTextVariable("PURSE", new TextObject(PurseHintText))
+                : text;
         }
 
         /// <summary>The computed toggle depends on the amount and the shopping toggle too, so every edit refreshes it.</summary>
@@ -445,10 +530,23 @@ namespace CompanionSuite.UI
         {
             OnPropertyChangedWithValue(CmsAutonomous, nameof(CmsAutonomous));
             OnPropertyChangedWithValue(CmsAutonomousGlobalOff, nameof(CmsAutonomousGlobalOff));
+            OnPropertyChangedWithValue(CmsAutonomousHint, nameof(CmsAutonomousHint));
+            OnPropertyChangedWithValue(CmsAllowanceShopsHint, nameof(CmsAllowanceShopsHint));
+            OnPropertyChangedWithValue(CmsAllowanceAmountHint, nameof(CmsAllowanceAmountHint));
         }
 
+        /// <summary>What the percentage means, plus the clan-wide sum of all allowance percentages.</summary>
         [DataSourceProperty]
-        public HintViewModel CmsAllowanceAmountHint => _amountHint;
+        public HintViewModel CmsAllowanceAmountHint
+        {
+            get
+            {
+                _amountHint.HintText = new TextObject(
+                    "{=CMS_Allowance_HintPercent}Share of the clan's weekly net income (average of the last 21 days) set aside for this leader each week. Nothing is set aside while there is no surplus. The leader never spends below your reserve (see the mod options). 0 turns shopping off. All allowances together: {TOTAL} % of income.")
+                    .SetTextVariable("TOTAL", SuiteServices.AllowanceService?.ClanTotalPercent() ?? 0);
+                return _amountHint;
+            }
+        }
 
         [DataSourceProperty]
         public HintViewModel CmsAllowanceBalanceHint => _balanceHint;
@@ -457,7 +555,15 @@ namespace CompanionSuite.UI
         public HintViewModel CmsAllowanceUnlimitedHint => _unlimitedHint;
 
         [DataSourceProperty]
-        public HintViewModel CmsAllowanceShopsHint => _shopsHint;
+        public HintViewModel CmsAllowanceShopsHint
+        {
+            get
+            {
+                _shopsHint.HintText = WithPurseNote(Read().ShopsOnOwn,
+                    new TextObject("{=CMS_Allowance_HintShops}The leader shops for gear on their own when entering a town."));
+                return _shopsHint;
+            }
+        }
 
         /// <summary>The stored account, or a throwaway copy of the defaults when none exists yet (nothing is created).</summary>
         private AllowanceAccount Read()
@@ -470,7 +576,7 @@ namespace CompanionSuite.UI
             }
 
             // Mirrors the defaults of a freshly created account (AllowanceBehavior.GetOrCreateAccount).
-            return new AllowanceAccount(AllowanceSettings.Current.DefaultWeeklyAmount, false, 0, true);
+            return new AllowanceAccount(AllowanceSettings.Current.DefaultPercent, false, 0, true);
         }
 
         /// <summary>Creates the account if needed, applies the change and writes it back (accounts are value copies).</summary>

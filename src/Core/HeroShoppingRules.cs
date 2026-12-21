@@ -27,13 +27,13 @@ namespace CompanionSuite.Core
     /// </summary>
     public static class HeroShoppingRules
     {
-        /// <summary>Gold per click of minus/plus (the Clan panel slider uses the same step).</summary>
-        public const int Step = 500;
+        /// <summary>Income percent per click of minus/plus (the Clan panel slider uses the same step).</summary>
+        public const int Step = 1;
 
         /// <summary>
-        /// The weekly amount after one click: <paramref name="direction"/> above 0 is plus, below 0 is minus. A value off the step
-        /// grid first snaps to the grid in the clicked direction (1200: plus 1500, minus 1000); the result stays within
-        /// 0..<paramref name="maxAmount"/>, itself snapped down to the grid.
+        /// The income percentage after one click: <paramref name="direction"/> above 0 is plus, below 0 is minus. A value off
+        /// the step grid first snaps to the grid in the clicked direction; the result stays within 0..<paramref name="maxAmount"/>,
+        /// itself snapped down to the grid.
         /// </summary>
         public static int NextAmount(int current, int direction, int maxAmount)
         {

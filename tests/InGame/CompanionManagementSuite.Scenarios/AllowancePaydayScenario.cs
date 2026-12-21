@@ -17,8 +17,8 @@ namespace CompanionManagementSuite.Scenarios
     /// </summary>
     public sealed class AllowancePaydayScenario : IScenario
     {
-        private const int Weekly = 1000;
-        private const int Cap = 1500;
+        // Income percentage of the test account; the gold per payday follows from the mod's own basis at runtime.
+        private const int Weekly = 10;
 
         public string Id => "companion.allowance-payday";
 
@@ -80,26 +80,31 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
-                account.SetWeeklyAmount(Weekly);
+                account.SetPercent(Weekly);
                 account.SetUnlimited(false);
                 account.HandBack();
                 service.Save(leader, account);
                 int goldBefore = Hero.MainHero.Gold;
 
-                // Payday 1: the balance is the weekly amount, no gold moves.
+                // Payday 1: the balance is Weekly % of the weekly net basis (0 without a surplus), no gold moves.
+                int basis = service.WeeklyIncomeBasis;
+                int expected = AllowanceIncome.AmountFor(Weekly, basis);
                 behavior.RunPayday();
                 AllowanceAccount afterFirst = StoredAccount(service, leader);
-                bool first = afterFirst != null && afterFirst.Balance == Weekly;
-                ctx.Check("payday.balance", first, "balance == " + Weekly, afterFirst == null ? "no account" : afterFirst.Balance.ToString());
+                bool first = afterFirst != null && afterFirst.Balance == expected;
+                ctx.Check("payday.balance", first, "balance == AmountFor(" + Weekly + " %, basis " + basis + ") = " + expected,
+                    afterFirst == null ? "no account" : afterFirst.Balance.ToString());
                 ctx.Check("payday.gold-unchanged", Hero.MainHero.Gold == goldBefore, "player gold unchanged",
                     Hero.MainHero.Gold == goldBefore ? "unchanged" : "changed by " + (Hero.MainHero.Gold - goldBefore));
 
-                // Payday 2 under a cap of 1,500: 1,000 + 1,000 would be 2,000.
-                settings.AllowanceCap = Cap;
+                // Payday 2 under a cap of 1.5 paydays: two credits would exceed it. Without a surplus nothing is credited at all.
+                int capValue = expected > 0 ? expected + expected / 2 : 1500;
+                int expectedSecond = System.Math.Min(2 * expected, capValue);
+                settings.AllowanceCap = capValue;
                 behavior.RunPayday();
                 AllowanceAccount afterSecond = StoredAccount(service, leader);
-                bool capped = afterSecond != null && afterSecond.Balance == Cap;
-                ctx.Check("payday.cap", capped, "balance == " + Cap + " (not " + (2 * Weekly) + ")",
+                bool capped = afterSecond != null && afterSecond.Balance == expectedSecond;
+                ctx.Check("payday.cap", capped, "balance == " + expectedSecond + " under cap " + capValue + " (two credits would be " + (2 * expected) + ")",
                     afterSecond == null ? "no account" : afterSecond.Balance.ToString());
                 ctx.Check("payday.gold-unchanged-cap", Hero.MainHero.Gold == goldBefore, "player gold unchanged",
                     Hero.MainHero.Gold == goldBefore ? "unchanged" : "changed by " + (Hero.MainHero.Gold - goldBefore));
@@ -108,11 +113,11 @@ namespace CompanionManagementSuite.Scenarios
                 if (afterSecond != null)
                 {
                     AllowanceAccount restored = AllowanceData.FromDomain(afterSecond).ToDomain();
-                    bool same = restored.WeeklyAmount == afterSecond.WeeklyAmount
+                    bool same = restored.Percent == afterSecond.Percent
                         && restored.Unlimited == afterSecond.Unlimited
                         && restored.Balance == afterSecond.Balance
                         && restored.ShopsOnOwn == afterSecond.ShopsOnOwn;
-                    ctx.Check("roundtrip.fields", same, "WeeklyAmount, Unlimited, Balance, ShopsOnOwn equal after FromDomain/ToDomain",
+                    ctx.Check("roundtrip.fields", same, "Percent, Unlimited, Balance, ShopsOnOwn equal after FromDomain/ToDomain",
                         same ? "equal" : "differs");
                 }
             }

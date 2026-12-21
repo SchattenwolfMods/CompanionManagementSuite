@@ -509,7 +509,7 @@ namespace CompanionSuite.UI.Gauntlet
             AllowanceAccount account;
             bool hasAccount = service.TryGetAccount(_hero, out account);
             int reserve = PlayerReserve.Current();
-            int weekly = hasAccount ? account.WeeklyAmount : 0;
+            int weekly = hasAccount ? account.Percent : 0;
             bool unlimited = hasAccount && account.Unlimited;
             SetShoppingEligible(true);
             IsShoppingOn = hasAccount && account.ShopsOnOwn;
@@ -520,15 +520,15 @@ namespace CompanionSuite.UI.Gauntlet
                 ? new TextObject("{=CMS_Detail_ShopNoAllowance}No allowance yet").ToString()
                 : unlimited
                     ? new TextObject("{=CMS_Detail_ShopUnlimited}Allowance: unlimited").ToString()
-                    : new TextObject("{=CMS_Detail_ShopAmount}{WEEKLY} gold per week, {SAVED} saved")
-                        .SetTextVariable("WEEKLY", weekly).SetTextVariable("SAVED", account.Balance).ToString();
+                    : new TextObject("{=CMS_Detail_ShopPercent}{PERCENT} % of income, {SAVED} reserved")
+                        .SetTextVariable("PERCENT", weekly).SetTextVariable("SAVED", account.Balance).ToString();
             ShoppingMinusEnabled = HeroShoppingRules.MinusEnabled(hasAccount, unlimited, weekly);
-            ShoppingPlusEnabled = HeroShoppingRules.PlusEnabled(hasAccount, unlimited, weekly, AllowanceAccount.MaxWeeklyAmount);
+            ShoppingPlusEnabled = HeroShoppingRules.PlusEnabled(hasAccount, unlimited, weekly, AllowanceAccount.MaxPercent);
             ShoppingHint.HintText = (unlimited
                     ? new TextObject("{=CMS_Detail_ShopHintUnlimited}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse; the allowance is unlimited. Nothing is bought while your gold is at or below the reserve of {RESERVE}.")
                     : new TextObject("{=CMS_Detail_ShopHint}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse, up to the saved allowance. Nothing is bought while your gold is at or below the reserve of {RESERVE}."))
                 .SetTextVariable("RESERVE", reserve);
-            AllowanceStepHint.HintText = new TextObject("{=CMS_Detail_ShopStepHint}Changes the weekly allowance in steps of {STEP} gold; it is saved on every allowance day. Minus on an unlimited allowance turns unlimited off.")
+            AllowanceStepHint.HintText = new TextObject("{=CMS_Detail_ShopStepHintPct}Changes the allowance in steps of {STEP} % of the clan's weekly net income; that share is reserved on every allowance day. Minus on an unlimited allowance turns unlimited off.")
                 .SetTextVariable("STEP", HeroShoppingRules.Step);
 
             MainPartyShoppingSkip skip = MainPartyShoppingRules.SkipFor(
@@ -874,7 +874,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         private static string AmountLabel(AllowanceAccount account)
         {
-            return account.Unlimited ? "unlimited" : account.WeeklyAmount.ToString();
+            return account.Unlimited ? "unlimited" : account.Percent.ToString();
         }
 
         /// <summary>Bound to "Shops in towns": On/Off. Without an account, On opens one with the default amount; Off keeps the account.</summary>
@@ -902,7 +902,7 @@ namespace CompanionSuite.UI.Gauntlet
 
             string result = after ? "On" : "Off";
             SuiteLog.Line("player set shopping on own for " + HeroName + " to " + result);
-            Result("shopping", before + " -> " + result + (account != null && !hasAccount ? " (opened with weekly " + account.WeeklyAmount + ")" : string.Empty));
+            Result("shopping", before + " -> " + result + (account != null && !hasAccount ? " (opened with " + account.Percent + " %)" : string.Empty));
             Rebuild();
             ResultText = string.Empty;
         }
@@ -930,8 +930,8 @@ namespace CompanionSuite.UI.Gauntlet
             AllowanceAccount account;
             bool hasAccount = service.TryGetAccount(_hero, out account);
             bool enabled = direction > 0
-                ? HeroShoppingRules.PlusEnabled(hasAccount, hasAccount && account.Unlimited, hasAccount ? account.WeeklyAmount : 0, AllowanceAccount.MaxWeeklyAmount)
-                : HeroShoppingRules.MinusEnabled(hasAccount, hasAccount && account.Unlimited, hasAccount ? account.WeeklyAmount : 0);
+                ? HeroShoppingRules.PlusEnabled(hasAccount, hasAccount && account.Unlimited, hasAccount ? account.Percent : 0, AllowanceAccount.MaxPercent)
+                : HeroShoppingRules.MinusEnabled(hasAccount, hasAccount && account.Unlimited, hasAccount ? account.Percent : 0);
             if (!enabled)
             {
                 Result(button, hasAccount ? "not available: nothing to change" : "not available: no allowance account");
@@ -946,11 +946,11 @@ namespace CompanionSuite.UI.Gauntlet
             }
             else
             {
-                account.SetWeeklyAmount(HeroShoppingRules.NextAmount(account.WeeklyAmount, direction, AllowanceAccount.MaxWeeklyAmount));
+                account.SetPercent(HeroShoppingRules.NextAmount(account.Percent, direction, AllowanceAccount.MaxPercent));
             }
 
             service.Save(_hero, account);
-            SuiteLog.Line("player set weekly allowance for " + HeroName + " to " + AmountLabel(account));
+            SuiteLog.Line("player set the income percentage for " + HeroName + " to " + AmountLabel(account));
             Result(button, before + " -> " + AmountLabel(account));
             Rebuild();
             ResultText = string.Empty;

@@ -24,7 +24,7 @@ namespace CompanionManagementSuite.Scenarios
     public sealed class ShoppingTripScenario : IScenario
     {
         private const int Balance = 5000;
-        private const int Weekly = 1000;
+        private const int Weekly = 10;
 
         public string Id => "companion.shopping-trip";
 
