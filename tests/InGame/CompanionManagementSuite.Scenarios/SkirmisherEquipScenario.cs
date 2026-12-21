@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using CompanionSuite.Core;
+using CompanionSuite.Equip;
 using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using CompanionSuite.UI;
@@ -101,6 +103,11 @@ namespace CompanionManagementSuite.Scenarios
                     yield return step;
                 }
 
+                foreach (ScenarioStep step in RoleHorsePhase(ctx, behavior, hero, roster))
+                {
+                    yield return step;
+                }
+
                 foreach (ScenarioStep step in UiPhase(ctx, behavior, hero))
                 {
                     yield return step;
@@ -191,6 +198,187 @@ namespace CompanionManagementSuite.Scenarios
             int used = weapons.Count;
             ctx.Check("mounted.shield-if-room", shield || used >= 4, "a shield, or all 4 weapon slots used",
                 "shield " + shield + ", weapon slots used " + used);
+        }
+
+        /// <summary>
+        /// T-0705: a foot role moves the worn horse and harness into the main inventory, a mounted role takes them back,
+        /// neither Equip now nor the daily pass undoes it, an empty horse stock skips with a log line, and an Auto hero
+        /// whose suggestion is a foot role while a horse is worn gets the daily WARN line (and nothing moves).
+        /// </summary>
+        private static IEnumerable<ScenarioStep> RoleHorsePhase(IScenarioContext ctx, CompanionSuiteBehavior behavior, Hero hero, ItemRoster roster)
+        {
+            MethodInfo daily = typeof(CompanionSuiteBehavior).GetMethod("OnDailyTick", BindingFlags.Instance | BindingFlags.NonPublic);
+            LeaderSetupService setup = SuiteServices.LeaderSetupService;
+            ctx.Check("rolehorse.setup", daily != null && setup != null && hero.PartyBelongedTo == MobileParty.MainParty,
+                "OnDailyTick and LeaderSetupService found, the hero is in MobileParty.MainParty",
+                "daily " + (daily != null) + ", setup " + (setup != null) + ", party " + hero.PartyBelongedTo);
+            if (daily == null || setup == null || hero.PartyBelongedTo != MobileParty.MainParty)
+            {
+                yield break;
+            }
+
+            ItemObject horse = Item(HorseId);
+            ItemObject harness = Item(HarnessId);
+            var otherProfiles = new Dictionary<Hero, CompanionProfile>();
+            try
+            {
+                // Other managed heroes must not take part in the daily pass (their profiles are put back in finally).
+                foreach (Hero other in behavior.ManagedHeroes().Where(h => h != hero).ToList())
+                {
+                    otherProfiles[other] = behavior.HasProfile(other) ? behavior.GetProfile(other) : null;
+                    CompanionProfile parked = behavior.GetProfile(other);
+                    parked.DefaultsApplied = true;
+                    parked.EquipAutomation = AutomationLevel.Off;
+                    behavior.SetProfile(other, parked);
+                }
+
+                // Start state: no weapons, the horse and the harness worn, none of them left in the inventory.
+                ReturnGear(hero, roster);
+                WearHorse(hero, roster, horse, harness);
+                int horse0 = CountOf(roster, horse);
+                int harness0 = CountOf(roster, harness);
+                ctx.Log("rolehorse: start gear " + Describe(hero) + ", inventory horse " + horse0 + ", harness " + harness0);
+                yield return ScenarioStep.Ticks(1);
+
+                // 1. Infantry by the player: horse and harness go to the main inventory.
+                bool ok = setup.SetArchetype(hero, CombatArchetype.Infantry, RoleMountTrigger.PlayerDetail);
+                ctx.Check("rolehorse.foot.call", ok, "SetArchetype(Infantry, PlayerDetail) is accepted", ok.ToString());
+                CheckMountSlots(ctx, "rolehorse.foot", hero, false);
+                ctx.Check("rolehorse.foot.inventory", CountOf(roster, horse) == horse0 + 1 && CountOf(roster, harness) == harness0 + 1,
+                    "main inventory holds one more horse and one more harness (" + (horse0 + 1) + "/" + (harness0 + 1) + ")",
+                    "horse " + CountOf(roster, horse) + ", harness " + CountOf(roster, harness));
+                CheckFormation(ctx, "rolehorse.foot.formation", hero, FormationClass.Infantry);
+
+                // 2. Equip now and the daily pass must not bring the horse back for a pinned foot role.
+                SuiteServices.EquipService.EquipNow(hero);
+                CheckMountSlots(ctx, "rolehorse.foot.after-equip-now", hero, false);
+                daily.Invoke(behavior, null);
+                CheckMountSlots(ctx, "rolehorse.foot.after-daily", hero, false);
+                ctx.Check("rolehorse.foot.inventory-after-passes", CountOf(roster, horse) == horse0 + 1 && CountOf(roster, harness) == harness0 + 1,
+                    "horse and harness still in the inventory after Equip now and the daily pass",
+                    "horse " + CountOf(roster, horse) + ", harness " + CountOf(roster, harness));
+                yield return ScenarioStep.Ticks(1);
+
+                // 3. Cavalry by the player: the best usable horse and its harness come back.
+                ok = setup.SetArchetype(hero, CombatArchetype.Cavalry, RoleMountTrigger.PlayerDetail);
+                ctx.Check("rolehorse.mounted.call", ok, "SetArchetype(Cavalry, PlayerDetail) is accepted", ok.ToString());
+                CheckMountSlots(ctx, "rolehorse.mounted", hero, true);
+                ctx.Check("rolehorse.mounted.inventory", CountOf(roster, horse) == horse0 && CountOf(roster, harness) == harness0,
+                    "main inventory is back to " + horse0 + " horse(s) and " + harness0 + " harness(es)",
+                    "horse " + CountOf(roster, horse) + ", harness " + CountOf(roster, harness));
+                CheckFormation(ctx, "rolehorse.mounted.formation", hero, FormationClass.Cavalry);
+                yield return ScenarioStep.Ticks(1);
+
+                // 4. Infantry again, the horses leave the inventory, then Cavalry: nothing to take, a skip line says so.
+                setup.SetArchetype(hero, CombatArchetype.Infantry, RoleMountTrigger.PlayerDetail);
+                RemoveHorsesFromRoster(roster);
+                long skipOffset = CompanionFixture.LogLength();
+                setup.SetArchetype(hero, CombatArchetype.Cavalry, RoleMountTrigger.PlayerDetail);
+                CheckMountSlots(ctx, "rolehorse.no-horse", hero, false);
+                string skipLog = CompanionFixture.ReadLogSince(skipOffset);
+                string heroName = hero.Name.ToString();
+                bool skipLine = skipLog != null && skipLog.Split('\n').Any(l => l.Contains("no usable horse in roster") && l.Contains(heroName));
+                ctx.Check("rolehorse.no-horse.log-skip", skipLine, "the mod log has a skip line 'no usable horse in roster' for " + heroName,
+                    skipLog == null ? "no mod log file" : skipLine ? "ok" : "not found in " + skipLog.Length + " appended chars");
+                yield return ScenarioStep.Ticks(1);
+
+                // 5. Auto role with a foot suggestion while a horse is worn: the daily pass warns and moves nothing.
+                // The suggestion follows the skills (melee on top, Riding below Athletics gives Infantry); the check
+                // is only meaningful when the live suggestion really is a foot role, so that is asserted first.
+                ReturnGear(hero, roster);
+                WearHorse(hero, roster, horse, harness);
+                CompanionFixture.SetSkill(hero, DefaultSkills.OneHanded, 200);
+                CompanionFixture.SetSkill(hero, DefaultSkills.Athletics, 100);
+                CompanionFixture.SetSkill(hero, DefaultSkills.Riding, 0);
+                CompanionProfile auto = behavior.GetProfile(hero);
+                auto.ResetArchetypeToAuto();
+                behavior.SetProfile(hero, auto);
+                CombatArchetype suggested = behavior.SuggestArchetype(hero).Archetype;
+                bool footSuggestion = CombatRoles.IsFootRole(suggested);
+                ctx.Check("rolehorse.warn.setup", footSuggestion && !hero.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty,
+                    "role Auto, the live suggestion is a foot role and a horse is worn",
+                    "suggestion " + suggested + ", worn " + Describe(hero));
+                if (footSuggestion)
+                {
+                    long warnOffset = CompanionFixture.LogLength();
+                    daily.Invoke(behavior, null);
+                    string warnLog = CompanionFixture.ReadLogSince(warnOffset);
+                    bool warned = warnLog != null && warnLog.Split('\n').Any(l => l.Contains("WARN") && l.Contains("role-mount " + heroName));
+                    ctx.Check("rolehorse.warn.line", warned, "the daily pass logs a WARN 'role-mount " + heroName + ": role Auto resolves to ...'",
+                        warnLog == null ? "no mod log file" : warned ? "ok" : "not found in " + warnLog.Length + " appended chars");
+                    ItemObject worn = hero.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).Item;
+                    ctx.Check("rolehorse.warn.nothing-moved", worn == horse, "the WARN changes nothing: " + HorseId + " still worn",
+                        worn == null ? "empty" : worn.StringId);
+                }
+            }
+            finally
+            {
+                foreach (KeyValuePair<Hero, CompanionProfile> pair in otherProfiles)
+                {
+                    if (pair.Value != null)
+                    {
+                        behavior.SetProfile(pair.Key, pair.Value);
+                    }
+                    else
+                    {
+                        behavior.RemoveProfile(pair.Key);
+                    }
+                }
+
+                // The hero is removed by the caller; the gear he wears goes back to the inventory for the final cleanup.
+                ReturnGear(hero, roster);
+            }
+        }
+
+        private static void CheckMountSlots(IScenarioContext ctx, string id, Hero hero, bool expectWorn)
+        {
+            ItemObject horse = hero.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).Item;
+            ItemObject harness = hero.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.HorseHarness).Item;
+            bool ok = expectWorn
+                ? horse != null && horse.Type == ItemObject.ItemTypeEnum.Horse && harness != null && harness.Type == ItemObject.ItemTypeEnum.HorseHarness
+                : horse == null && harness == null;
+            ctx.Check(id + ".slots", ok, expectWorn ? "Horse and HorseHarness slots filled" : "Horse and HorseHarness slots empty",
+                "horse " + (horse == null ? "empty" : horse.StringId) + ", harness " + (harness == null ? "empty" : harness.StringId));
+        }
+
+        private static void CheckFormation(IScenarioContext ctx, string id, Hero hero, FormationClass expected)
+        {
+            FormationClass formation = hero.CharacterObject.GetFormationClass();
+            ctx.Check(id, formation == expected, expected.ToString(), formation.ToString());
+        }
+
+        /// <summary>Takes one horse and one harness out of the inventory (adding them first when missing) and puts them on the hero.</summary>
+        private static void WearHorse(Hero hero, ItemRoster roster, ItemObject horse, ItemObject harness)
+        {
+            foreach (ItemObject item in new[] { horse, harness })
+            {
+                if (CountOf(roster, item) < 1)
+                {
+                    roster.AddToCounts(item, 1);
+                }
+
+                roster.AddToCounts(item, -1);
+                hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(
+                    item.Type == ItemObject.ItemTypeEnum.Horse ? EquipmentIndex.Horse : EquipmentIndex.HorseHarness, new EquipmentElement(item));
+            }
+        }
+
+        private static void RemoveHorsesFromRoster(ItemRoster roster)
+        {
+            var horses = new List<ItemRosterElement>();
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement row = roster.GetElementCopyAtIndex(i);
+                if (row.EquipmentElement.Item != null && row.EquipmentElement.Item.Type == ItemObject.ItemTypeEnum.Horse && row.Amount > 0)
+                {
+                    horses.Add(row);
+                }
+            }
+
+            foreach (ItemRosterElement row in horses)
+            {
+                roster.AddToCounts(row.EquipmentElement, -row.Amount);
+            }
         }
 
         private static IEnumerable<ScenarioStep> UiPhase(IScenarioContext ctx, CompanionSuiteBehavior behavior, Hero hero)
