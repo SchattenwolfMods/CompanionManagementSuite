@@ -202,8 +202,12 @@ muster plan. Every hook passes through unchanged for the main party, `Hero.MainH
 - **Recruit control (D8, `PlanAwareVolunteerModel`).** `MaximumIndexHeroCanRecruitFromHero` returns -1 when the buyer is
   the leader of a plan-managed party, so vanilla `RecruitVolunteersFromNotable` takes nobody; the player's recruitment
   screen (buyer `Hero.MainHero`) is unaffected. Tavern mercenaries are not gated by this model; steering them needs a
-  Harmony patch, so they stay vanilla (documented limit; the optional release, D9, catches unwanted ones).
-- **Recruiter (`MusterRecruiter`).** On settlement entry of a plan-managed party: per notable, the volunteers below the
+  Harmony patch, so they stay vanilla (documented limit; the optional release, D9, catches unwanted ones). The gate
+  applies only while the buyer's party is in the notable's settlement, which tells it from garrison recruiting (buyer =
+  garrison owner). Remaining theoretical case: a garrison owner who leads a plan-managed party in that same settlement
+  is gated too (player-clan garrisons are owned by the player, so it does not occur).
+- **Recruiter (`MusterRecruiter`).** On settlement entry of a plan-managed party and daily while it stays in a
+  settlement (vanilla recruits hourly while inside; no buying while the party is starving, as in vanilla): per notable, the volunteers below the
   base model's index limit form the offer, `MusterPlanner.RecruitList` picks, and each pick replays vanilla's AI sequence:
   cost from `PartyWageModel.GetTroopRecruitmentCost`, the same pre-checks (trade gold, wage budget, size and wage limit,
   notable alive), `GiveGoldAction.ApplyBetweenCharacters(leader, null, cost)`, `VolunteerTypes[i] = null`,

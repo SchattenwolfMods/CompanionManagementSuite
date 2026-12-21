@@ -145,6 +145,17 @@ namespace CompanionSuite
                 campaignStarter.AddModel<TaleWorlds.CampaignSystem.ComponentInterfaces.PartyTroopUpgradeModel>(upgradeModel);
                 SuiteLog.Line("plan-aware troop upgrade model registered, wraps "
                     + (upgradeModel.WrappedModelTypeName ?? "(unknown)"));
+
+                // Stops vanilla's AI recruiting for plan-managed parties (the MusterRecruiter buys the planned troops instead).
+                var volunteerModel = new PlanAwareVolunteerModel();
+                campaignStarter.AddModel<TaleWorlds.CampaignSystem.ComponentInterfaces.VolunteerModel>(volunteerModel);
+                if (SuiteServices.MusterRecruiter != null)
+                {
+                    SuiteServices.MusterRecruiter.VolunteerModel = volunteerModel;
+                }
+
+                SuiteLog.Line("plan-aware volunteer model registered, wraps "
+                    + (volunteerModel.WrappedModelTypeName ?? "(unknown)"));
             }
         }
 
@@ -183,6 +194,9 @@ namespace CompanionSuite
             SuiteServices.AwayEquipService = new AwayEquipService(behavior, _equipService, applier, shopping);
             var troopTree = new CultureTroopTree();
             SuiteServices.MusterService = new MusterService(allowanceBehavior, troopTree, new MusterPresetStore(troopTree));
+            var recruiter = new MusterRecruiter();
+            allowanceBehavior.Recruiter = recruiter;
+            SuiteServices.MusterRecruiter = recruiter;
             SuiteServices.ShoppingService = shopping;
             var tripService = new TripService(allowanceBehavior, new PartyTripController());
             allowanceBehavior.Trips = tripService;

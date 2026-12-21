@@ -39,6 +39,9 @@ namespace CompanionSuite.Integration
         /// <summary>Set during module init; runs the trip watchdog, automatic trips and arrival handling (slice A3).</summary>
         public TripService Trips { get; set; }
 
+        /// <summary>Set during module init; buys the volunteers a plan-managed party's muster plan wants when it enters a settlement (D8).</summary>
+        public MusterRecruiter Recruiter { get; set; }
+
         public override void RegisterEvents()
         {
             CampaignEvents.OnSessionLaunchedEvent.AddNonSerializedListener(this, OnSessionLaunched);
@@ -48,6 +51,8 @@ namespace CompanionSuite.Integration
             // SettlementEntered, so a later hook would find the loot already gone. CurrentSettlement is already set here.
             CampaignEvents.BeforeSettlementEnteredEvent.AddNonSerializedListener(this, OnBeforeSettlementEntered);
             CampaignEvents.OnSettlementLeftEvent.AddNonSerializedListener(this, OnSettlementLeft);
+            // Muster recruiting runs on SettlementEntered, after vanilla's recruiting (BeforeSettlementEntered) has had its turn.
+            CampaignEvents.SettlementEntered.AddNonSerializedListener(this, OnSettlementEntered);
 
             // Trips (slice A3): watchdog, automatic start, fast reaction to war/siege, and the AI score that steers the party.
             CampaignEvents.AiHourlyTickEvent.AddNonSerializedListener(this, OnAiHourlyTick);
@@ -261,6 +266,16 @@ namespace CompanionSuite.Integration
                 SuiteLog.Error("trip daily tick", ex);
                 SuiteLog.Count("trip", ProofOutcome.Failed);
             }
+
+            try
+            {
+                Recruiter?.RunDaily();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("muster recruit daily", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
+            }
         }
 
         private void OnWarDeclared(IFaction faction1, IFaction faction2, DeclareWarAction.DeclareWarDetail detail)
@@ -401,6 +416,26 @@ namespace CompanionSuite.Integration
 
             _shoppedThisVisit[MobileParty.MainParty] = settlement;
             MainPartyShopping.RunTownVisit(settlement);
+        }
+
+        private void OnSettlementEntered(MobileParty party, Settlement settlement, Hero hero)
+        {
+            try
+            {
+                // Cheap filter first: this fires for every party entering any settlement.
+                if (Recruiter == null || party == null || party == MobileParty.MainParty
+                    || party.LeaderHero == null || party.LeaderHero.Clan != Clan.PlayerClan)
+                {
+                    return;
+                }
+
+                Recruiter.RecruitNow(party, settlement);
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("muster recruit on settlement entered", ex);
+                SuiteLog.Count("muster", ProofOutcome.Failed);
+            }
         }
 
         private void OnSettlementLeft(MobileParty party, Settlement settlement)

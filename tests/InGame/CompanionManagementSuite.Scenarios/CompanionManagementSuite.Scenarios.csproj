@@ -152,6 +152,7 @@
     <Compile Include="MainPartyShoppingScenario.cs" />
     <Compile Include="EmptySlotsScenario.cs" />
     <Compile Include="MusterUpgradeScenario.cs" />
+    <Compile Include="MusterRecruitScenario.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">

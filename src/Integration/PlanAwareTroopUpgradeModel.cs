@@ -147,14 +147,14 @@ namespace CompanionSuite.Integration
                 string planned = ChoosePlanned(plan, leader, character);
                 if (planned == null)
                 {
-                    LogBlocked(leader, character, null, "no upgrade branch leads to the plan");
+                    LogBlocked(plan, leader, character, null, "no upgrade branch leads to the plan");
                     return false;
                 }
 
                 int plannedIndex = IndexOf(targets, planned);
                 if (plannedIndex < 0)
                 {
-                    LogBlocked(leader, character, null, "planned troop " + planned + " is no upgrade branch of it");
+                    LogBlocked(plan, leader, character, null, "planned troop " + planned + " is no upgrade branch of it");
                     return false;
                 }
 
@@ -166,7 +166,7 @@ namespace CompanionSuite.Integration
 
                 if (FeasibleUnits(party, character, targets[plannedIndex], plannedIndex) == 0)
                 {
-                    LogBlocked(leader, character, targets[plannedIndex], "planned branch not affordable now (xp, wage limit or gold)");
+                    LogBlocked(plan, leader, character, targets[plannedIndex], "planned branch not affordable now (xp, wage limit or gold)");
                     return false;
                 }
 
@@ -350,12 +350,13 @@ namespace CompanionSuite.Integration
                 && IndexOf(character.UpgradeTargets, target.StringId) >= 0;
         }
 
-        /// <summary>A blocked line is written when the reason for (leader, troop) differs from the last one written.</summary>
-        private void LogBlocked(Hero leader, CharacterObject character, CharacterObject target, string reason)
+        /// <summary>A blocked line is written when the reason or the plan for (leader, troop) differs from the last one written.</summary>
+        private void LogBlocked(MusterPlan plan, Hero leader, CharacterObject character, CharacterObject target, string reason)
         {
             string key = leader.StringId + "|" + character.StringId;
+            string stamp = MusterPlanCodec.EncodeTargets(plan) + "#" + reason;
             string last;
-            if (_blocked.TryGetValue(key, out last) && last == reason)
+            if (_blocked.TryGetValue(key, out last) && last == stamp)
             {
                 return;
             }
@@ -365,7 +366,7 @@ namespace CompanionSuite.Integration
                 _blocked.Clear();
             }
 
-            _blocked[key] = reason;
+            _blocked[key] = stamp;
             SuiteLog.Decision("muster", leader.Name != null ? leader.Name.ToString() : leader.StringId,
                 "troop " + character.StringId, reason, character.StringId, "blocked");
             SuiteLog.Count("muster", ProofOutcome.Skipped);
