@@ -103,6 +103,7 @@ namespace CompanionManagementSuite.Scenarios
 
             CheckSessionStart(ctx);
             CheckSkillReadLine(ctx);
+            CheckFocusRepairLine(ctx);
         }
 
         /// <summary>
@@ -186,6 +187,29 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("skills.read-line", clean,
                 "exactly 1 'skills read:' line since the load, reporting 0 heroes all-zero",
                 lines.Length == 1 ? (clean ? "1 line, 0 all-zero" : lines[0].Trim()) : lines.Length + " line(s)");
+        }
+
+        /// <summary>T-0692: the load-time "focus repair:" summary line is written exactly once since the load and refunds nothing on a fresh campaign.</summary>
+        private void CheckFocusRepairLine(IScenarioContext ctx)
+        {
+            string whole;
+            try
+            {
+                whole = ReadFrom(_logPath, 0);
+            }
+            catch (IOException ex)
+            {
+                ctx.Check("skills.repair-line", false, "mod log readable", ex.Message);
+                return;
+            }
+
+            int from = whole.LastIndexOf("=== Game initialization finished ===", StringComparison.Ordinal);
+            string[] lines = (from >= 0 ? whole.Substring(from) : whole).Split('\n')
+                .Where(l => l.Contains("focus repair: ") && l.Contains(" heroes checked, ")).ToArray();
+            bool clean = lines.Length == 1 && lines[0].Contains(" 0 focus + 0 attribute points refunded");
+            ctx.Check("skills.repair-line", clean,
+                "exactly 1 'focus repair:' summary line since the load, refunding 0 points (a fresh campaign has nothing to repair)",
+                lines.Length == 1 ? (clean ? "1 line, 0 refunded" : lines[0].Trim()) : lines.Length + " line(s)");
         }
 
         /// <summary>

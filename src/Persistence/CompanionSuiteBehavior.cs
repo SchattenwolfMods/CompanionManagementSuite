@@ -144,6 +144,15 @@ namespace CompanionSuite.Persistence
 
             try
             {
+                FocusRepairGateway.Run();
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("focus repair", ex);
+            }
+
+            try
+            {
                 LogSkillReadCensus();
             }
             catch (Exception ex)
