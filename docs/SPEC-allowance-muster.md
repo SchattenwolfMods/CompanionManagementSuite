@@ -124,7 +124,7 @@ then M2, then G3, then G4):
 | # | Decision |
 |---|----------|
 | G1 | Archetype and development automation level become selectors in the per-leader Muster window, so a leader is set up in one place. |
-| G2 | Muster plan default = composition shares per troop class + culture; the planner picks the troop lines itself. Per-troop counts stay as "advanced". Built as its own slice on top of M1; `MusterPlanData` reserves the fields now (no later save migration). |
+| G2 | Muster plan default = composition shares per troop class + culture; the planner picks the troop lines itself. Per-troop counts stay as "advanced". Built as its own slice on top of M1; `MusterPlanData` reserves the fields now (no later save migration). Design: section "G2 composition shares". |
 | G3 | Later slice after M1: light loadout preferences per hero on top of the archetype (shield vs two-hander, polearm yes/no, armor light/medium/heavy). Ticket T-0598. |
 | G4 | Later slice: main-party companions also re-equip autonomously from a per-hero allowance, same mechanism as A2 (never through the player's inventory, D17); default off per hero. Ticket T-0599. **Superseded by D19** (default on, see "D19 main-party shopping"). |
 | G5 | One-step opt-in: an "Autonomous" toggle per companion turns on allowance (sensible default amount), development Auto and self-shopping together; the global irreversible-automation switch still asks once via MCM. Built with G1. |
@@ -237,6 +237,347 @@ muster plan. Every hook passes through unchanged for the main party, `Hero.MainH
   trip start and release.
 - **Build order.** M2a upgrades + AC9, M2b recruit control + recruiter + AC10, M2c trips + release + MCM + docs.
 
+### G2 composition shares (design; adopted per standing approval, 2026-12-21, ticket T-0713)
+
+Maintainer direction (G2): "say the loadout and the training direction once, the companion does the rest". A muster plan
+gets a second form next to per-troop counts: **composition shares** = a culture plus one weight per troop class. The
+planner turns them into an ordinary per-troop `MusterPlan` on demand, so M2 (upgrade decorator, recruit control,
+recruiter, trips, release) runs on the result unchanged. Per-troop counts stay as the "advanced" mode. No save
+migration: `MusterPlanData` fields 4 (`Mode`) and 5 (`Shares`) were reserved by M1 and are used as they are.
+
+**Facts behind the design** (measured on 2026-12-21; XML facts are from the installed `SandBoxCore/spnpccharacters.xml`
+with `NavalDLC/naval_characters.xml` merged, so they are "what the game ships", not what a modded tree may look like):
+
+- [V-BIN] The classes the planner can tell apart are the four default `FormationClass` values Infantry, Ranged, Cavalry,
+  HorseArcher. `TroopClassExtensions.IsRanged()`/`IsMounted()` fold the modded values (Skirmisher, HeavyInfantry,
+  LightCavalry, HeavyCavalry, ...) into those four, and `CultureTroopTree.ClassOf` already uses exactly these two
+  predicates, so the existing four-value `TroopClass` is complete by construction.
+- Vanilla troop XML uses only those four `default_group` values (soldier counts 98 / 54 / 40 / 15). Javelin skirmishers
+  (Battanian Wildling, ...) are Infantry, the Aserai Light Archer is Ranged; a skirmisher class would need equipment
+  inspection and is not part of G2 (backlog).
+- Fully trained troops ("leaves", no upgrade target) per culture and class, counting the NavalDLC marine branches
+  (`*_marine_t5`, 5 of 6 cultures, as extra Infantry or Ranged leaves; not Khuzait):
+
+  | Culture | Infantry | Ranged | Cavalry | HorseArcher |
+  |---------|----------|--------|---------|-------------|
+  | empire | 3 | 2 | 1 | 1 |
+  | aserai | 2 | 2 | 1 | 1 |
+  | battania | 4 | 1 | 2 | 0 |
+  | khuzait | 1 | 1 | 1 | 2 |
+  | sturgia | 4 | 1 | 2 | 0 |
+  | vlandia | 3 | 2 | 2 | 0 |
+
+  Leaf tiers are 5 or 6. Battania, Sturgia and Vlandia have no horse archer at all. Lines cross classes: the Vlandian
+  Footman line ends in the Cavalry leaf Vanguard, the Empire Veteran Archer line ends in a Ranged leaf (Palatine Guard) or
+  the HorseArcher leaf (Bucellarii), the Aserai Mamluke Regular (Cavalry) leads to the HorseArcher leaf Mameluke
+  Cavalry. So a class is a property of the leaf, not of the line.
+- [V-BIN] `CharacterObject.IsMariner` is `GetTraitLevel(NavalSoldier) != 0`, so a marine flag is available if wanted (D-G2-9).
+- [V-BIN] Tier = clamp(ceil((Level - 5) / 5), 0, max tier) (`DefaultCharacterStatsModel.GetTier`), already how `TroopNode.Tier` is built.
+- M2 contract (read from `MusterPlanner.cs` and the M2 section): every M2 consumer gets its plan through
+  `MusterService.TryGetPlan(leader, out MusterPlan)` and then only calls `Deficits`, `ChooseUpgradeTarget`, `RecruitList`,
+  `ReleaseList` on the per-troop `Targets`. That single funnel is where G2 plugs in. Callers: `PlanAwareTroopUpgradeModel`,
+  `PlanAwareVolunteerModel.TryGetManaged` (also used by `MusterRecruiter`), `MusterReleaser`, `TripService` (recruit-trip
+  "wanted" test).
+
+**Design in one paragraph.** Stored form: `Mode` 1 + `Shares` (e.g. `Infantry=50;Ranged=30;Cavalry=20`) + culture. Live
+form: `ShareResolver` (engine-free) maps (tree, culture, shares, plan size T) to a `MusterPlan`: classes the culture lacks
+are dropped, T is split over the remaining classes by integer largest-remainder, each class total is split equally over the
+class's fully trained leaves, intermediate troops need nothing (M2 already lets lower-tier troops on a path fill deficits).
+T = party size limit minus the heroes in the party. The result depends only on (tree, culture, shares, T), never on the
+current roster, so it is stable and cacheable; when the limit changes the next `TryGetPlan` returns new targets and M2
+follows at its next hook.
+
+#### Data model and codec
+
+- **`Shares` string** (`MusterPlanData` field 5): `Class=weight` entries joined by `;`, in the fixed order Infantry,
+  Ranged, Cavalry, HorseArcher, class names exactly as the `TroopClass` enum, weight an integer 1..100, zero weights omitted
+  (same habit as `Targets`): `Infantry=50;Ranged=30;Cavalry=20`. Weights are relative, not percentages: they are normalised
+  at resolve time, the UI shows the effective percentage next to them.
+- **Decode** (new `ClassSharesCodec` in `src/Muster/`): unknown keys are ignored (forward compatible), an empty string is the
+  empty value; a malformed entry (non-integer, negative or above 100, a duplicate key, a key without `=`) makes the whole
+  string decode as empty, the same stance as `MusterPlanCodec.Decode` for broken targets (an empty result means "no plan",
+  never a crash). Reserved but not shipped keys for later, which the current decoder simply ignores: `size=<percent of the limit>`
+  and `maxtier=<n>`.
+- **Value type**: new immutable `ClassShares` (weights per `TroopClass`, `IsEmpty`, `Weight(class)`), plus
+  `ClassShares.FromTargets(tree, cultureId, targets)` for the advanced-to-shares conversion (class distribution of the
+  per-troop counts, rounded to integers that sum to 100 by largest remainder; troop ids unknown to the tree ignored).
+- **`Mode`**: 0 = per-troop (today), 1 = shares. Any other value reads as 0, so a future mode in a newer save degrades to
+  the stored `Targets` instead of failing.
+- **`Targets` in Mode 1 is a snapshot**: when the window's Done stores a shares plan, it also writes the targets that the
+  plan resolved to at that moment into `Targets`. Nothing in Mode 1 ever reads them (live resolution wins); they exist so
+  that (a) a build or a rollback without G2 still finds a working per-troop plan and (b) the advanced conversion has a
+  starting point. Mode-0 plans are not touched at all: their `Targets` are exactly what M1 stored, `Shares` stays whatever
+  it was (empty for every existing save).
+- **Codec/behavior changes**: `MusterPlanCodec.WithPlan` (per-troop edit) now also sets `Mode` to 0 and still keeps `Shares`
+  (so the last shares survive a detour into advanced); new `WithShares(existing, cultureId, sharesText, snapshot targets,
+  version)` sets `Mode` 1. `AllowanceBehavior` gets `SetSharesPlan(hero, cultureId, shares, snapshot)` next to `SetPlan`;
+  `PruneDeadMusterPlans` and the save definer are untouched. The M1 rig check `persist.mode-shares-survive` asserted that
+  `SetPlan` keeps Mode 1; that was the M1 reservation and changes to "SetPlan sets Mode 0 and keeps the Shares text" (see rig).
+- `MusterPlanData.CurrentVersion` stays 1: no field is added, nothing is renamed.
+
+#### Planner: shares to per-troop targets (`ShareResolver`, `src/Muster/ShareResolver.cs`)
+
+Inputs: `ITroopTree`, culture id, `ClassShares`, plan size T (integer, may be 0). Output: `ShareResolution` = the `MusterPlan`,
+the effective percentage per class, class totals, lines per class (leaf id + target), dropped classes, an empty-reason and
+the explanation lines for the proof log. Pure function, no clock, no randomness, no dictionary-order dependence.
+
+1. **Plan size.** `T = max(0, PartySizeLimit - heroes in the party's member roster)`. Heroes (leader, companions, family) take
+   party slots, the recruiter already compares `NumberOfAllMembers` with `PartySizeLimit`, so troops-only room is limit minus
+   heroes. The plan is the full party: no fill-percentage control in G2 (D-G2-5). The hero count API is an assumption [A]
+   (count of hero elements in `MemberRoster`); the implementer confirms it against the recruiter's own arithmetic.
+2. **Lines per class = all fully trained leaves.** Collect the culture's troops (`TroopLines.Collect`), keep those without an
+   upgrade target ("leaves", any tier, so a modded t7 leaf or a one-troop culture also works), group by the leaf's own
+   `TroopClass`. A class with no leaf in the culture is *unavailable*.
+   Rejected alternatives: one "best" leaf per class (every other fully trained troop of that class would become "unwanted"
+   in M2 and releasable, and the choice would be arbitrary), highest-tier leaves only (an Empire Ranged plan would shrink to
+   one troop and surprise the player), per-class pins in the UI (advanced mode is the override).
+3. **Effective weights.** Weights of unavailable classes are dropped (reported as dropped), the rest renormalised. If no
+   weight remains (all zero, or only classes this culture lacks) or T = 0 the result is the empty plan with a reason; the
+   leader is then unmanaged (vanilla behaviour) and the window says why. Stored shares are never rewritten because of a
+   culture switch.
+4. **Class totals.** Integer largest-remainder apportionment of T over the remaining weights (exact integer arithmetic,
+   no floating point): floor of `T * w / W`, the leftover units go to the largest fractional remainders, ties broken by
+   class order Infantry, Ranged, Cavalry, HorseArcher. Totals always sum to T.
+5. **Leaf split.** A class total n over L leaves: every leaf gets n div L, the first n mod L leaves in the order "tier
+   descending, then ordinal troop id" get one more. Leaves with 0 are simply absent from the plan (`MusterPlan` already drops
+   them). The leaf targets sum to T.
+6. **No floor.** There is no "at least 1 per leaf" rule: it would make the sum exceed T and the order rule above already is
+   deterministic. Consequence: when a class total is smaller than its leaf count (e.g. 10 percent of 30 troops over 4
+   infantry leaves) some leaves have no target; with the optional weekly release switched on, units of such a leaf are
+   treated as unwanted by M2. The resolver logs it (D-G2-4).
+7. **Intermediate troops, tier choice, mixed rosters.** Not part of the resolver, M2 handles them:
+   lower-tier troops on a path to a planned leaf fill that leaf's deficit (greedy order from `MusterPlanner.Allocate`: fewest
+   reachable planned troops first, so a cross-class troop such as the Footman fills the leaf that only it can reach before
+   the one other lines can also reach). Troops on no path to a target are "unwanted": never fill, never upgraded, only
+   removed by the optional weekly release (MCM, off by default). Units of a planned leaf above its target are surplus, not
+   unwanted. The plan therefore pulls the party towards fully trained troops of the wanted classes; the "training direction"
+   is the class mix, the depth is "to the end of the line". A tier cap ("train up to tier N") is not in G2; the reserved
+   `maxtier=` key keeps it migration free.
+8. **Worked examples.** Empire, T = 60, weights Infantry 50 / Ranged 30 / Cavalry 20: class totals 30 / 18 / 12; Infantry has
+   3 leaves (10 each), Ranged 2 leaves (9 each), Cavalry 1 leaf (12); sum 60. Battania, T = 50, weights Infantry 40 and
+   HorseArcher 60: HorseArcher is dropped (Battania has none), Infantry gets all 50 over 4 leaves (13, 13, 12, 12 in the
+   order of rule 5); the window shows "Horse archers: none in this culture" and Infantry at 100 percent.
+
+**Hooks and caching.** `MusterService.TryGetPlan(hero, out plan)` reads the stored fields; Mode 0 follows today's code path
+byte for byte; Mode 1 asks a new engine-free `ShareResolutionCache` (`src/Muster/ShareResolutionCache.cs`) for the resolution
+of (culture, shares text, T, tree instance) and returns its plan; the cache holds the last resolution per leader, so the
+hot calls (per roster element and per volunteer) cost a key comparison and return the same immutable `MusterPlan`
+instance. T is read from the leader's party on every call (limit and hero count, both engine properties; [OPEN] O-G2-1
+measure whether `PartySizeLimit` is cached by the engine, fallback: refresh T once per campaign hour). A leader without
+a party gets `false`, like a leader without a plan. A resolution that is empty (see rule 3) is returned as an empty plan, like an M1 plan
+whose troops are all unknown; every M2 consumer already treats an empty plan as unmanaged (`TryGetManaged` checks non-empty).
+M2 files that change: none. The existing `PlanAwareTroopUpgradeModel.LogBlocked` change stamp
+(`MusterPlanCodec.EncodeTargets(plan)`) now also changes when T changes, which re-logs a blocked reason once; that is the
+intended, correct behaviour. `TryGetStoredPlan` keeps meaning "the stored per-troop targets" (the window uses it for the
+advanced side); a new `TryGetStoredShares` returns mode, culture and shares for the window.
+
+#### Presets (M1 presets file)
+
+The presets file line grammar is `name|cultureId|troopId=count;...` and its parser rejects every line without exactly 3
+fields; `MusterPresetFile.Upsert/Delete` find a preset line by parsing it alone and keep every other line byte for byte.
+
+- **Line for a shares preset:** `name|cultureId||shares:Infantry=50;Ranged=30` (4 fields, the third - per-troop - field empty,
+  the fourth starts with `shares:`). A per-troop preset stays a 3-field line exactly as today, so every existing file stays
+  valid and is written back unchanged. The header comment line stays `# CompanionSuite muster presets v1` (it is a comment;
+  a header bump would change the serialised output of every per-troop-only file for no reader benefit).
+- **Old builds:** a build without G2 rejects the 4-field line as malformed (counted, not mis-parsed) and keeps it when it
+  rewrites other presets, because its `SameName` does not recognise the line as a preset. A downgrade therefore loses nothing.
+- **Parse/serialize:** `MusterPresetFormat.ParseLine` accepts 3 fields, or 4 fields whose fourth starts with `shares:` and
+  whose third is empty; any other combination, an undecodable shares part or an empty shares value is rejected as a whole.
+  `MusterPreset` gets an optional `Shares` (`ClassShares`, null for a per-troop preset) next to `Plan` (culture id and, for
+  per-troop presets, targets), so code that only reads `preset.Plan.CultureId` keeps working. `MusterPresetFile.SameName`
+  needs no logic change because it already goes through `MusterPresetFormat.Parse`, but its tests must cover 4-field lines.
+- **A shares preset is size independent:** it carries weights, not troop counts, so it fits any leader with any party limit.
+  Loading applies the preset's own mode (a shares preset switches the window to Shares, a per-troop preset to Advanced; no
+  silent conversion) and its culture, with M1's refusal when the preset's culture is unavailable.
+- `CanSavePreset` is true when the active mode's plan is non-empty (Shares mode: at least one non-zero weight). The preset
+  selector shows the kind in its label text, e.g. `Name (shares)` / `Name (per troop)`, from the keys below (one text binding,
+  no new widget in the right column).
+
+#### UI (`src/UI/Gauntlet/MusterVM*.cs`, `GUI/Prefabs/CompanionSuiteMuster.xml`)
+
+Vanilla brushes and sprites only, no new game-menu entry, nothing opens by itself. The popup keeps its fixed 1604x1000
+size (centred, so the 5120x1440 case stays the existing one) and all new widgets live inside the 1124 px left column.
+
+- **Mode switch** (`MusterModeSwitch`): two toggle buttons "Shares" / "Per troop" at the right end of `MusterCultureRow`, same
+  brush and selected-state behaviour as the existing `MusterAutonomousToggle`; hint texts say what each mode is. A new plan
+  (no stored plan) opens in Shares; a stored plan opens in its stored mode (all existing plans: Per troop).
+- **Shares panel** (`MusterSharesPanel`, visible in Shares mode, same slot as `TroopScroll`, which is hidden then): a header
+  line, four fixed-height share rows (60 px, like a troop row) and a note row (fixed 56 px), about 340 px in total, less
+  than the slot the troop table has even with every optional row shown. One row per class (`MusterShareRowVM`): class name
+  (reuses `CMS_Muster_ClassInfantry/Ranged/Cavalry/ClassHorseArcher`), the same -10 / - / value / + / +10 stepper as a troop
+  row (value 0..100 = weight), the effective percentage (exact, sums to 100), the in-party count of that class (from
+  `GetPartyCounts` and the tree), and the resolved troop names ("Legionary, Elite Menavliaton, Imperial Marine", cut at
+  3 names with "+N more", the full list in a vanilla `HintViewModel`) so the player sees what the companion will aim for.
+  A class the culture lacks shows "none in this culture" instead of a percentage.
+- **Note row**: "Plan size 78 = party limit 88 minus 10 heroes." and, when it applies, the dropped-class and nothing-to-plan
+  messages; the existing summary row below shows the resolved total and number of lines.
+- **Composition bars** (right column) stay as they are: target = the resolved targets' class distribution (in Shares mode
+  this equals the effective percentages), current = the party; presets selector and Save button unchanged.
+- **Advanced** (Per troop) = today's table, unchanged. Both modes share the culture row and the `Cancel`/`Done` semantics
+  (Done without any edit equals Cancel).
+- **Switching modes converts the plan on screen, without a dialog:**
+  - Shares to Per troop: the working per-troop counts become the resolved targets of the current weights (when the weights
+    are non-empty), so "start from what the shares would do, then tweak".
+  - Per troop to Shares: the working weights become the class distribution of the working per-troop counts (when those are
+    non-empty); per-troop detail is lost on purpose, the switch hint says so.
+  - A copy is only overwritten when the other copy changed since the last time the two were in sync (a conversion makes
+    them in sync); switching there and back without an edit therefore changes nothing and cannot drift by rounding.
+  - What Done stores follows the active mode: Per troop -> `SetPlan` (Mode 0, `Shares` kept); Shares -> `SetSharesPlan`
+    (Mode 1, weights, snapshot). Empty weights -> `RemovePlan` like an empty M1 plan.
+- A culture switch in Shares mode only re-resolves the preview (weights are culture independent); Advanced keeps M1's
+  behaviour of one working copy across cultures.
+- **New strings** (`{=CMS_Muster_<Key>}English`, each with a German entry in
+  `ModuleData/Languages/DE/CompanionSuite_strings_de.xml`; the existing unit test over CMS_ keys covers both):
+  `ModeShares` "Shares", `ModeAdvanced` "Per troop", `ModeSharesHint`, `ModeAdvancedHint`, `SwitchToAdvancedHint`,
+  `SwitchToSharesHint`, `SharesHeader`, `ShareNone` "none in this culture", `ShareLines` "Trains: {LINES}", `ShareMore`
+  "+{COUNT} more", `SharesNote` "Plan size {SIZE} = party limit {LIMIT} minus {HEROES} heroes.", `SharesNoteDropped`,
+  `SharesNoteEmpty`, `SummaryShares`, `PresetTagShares` "shares", `PresetTagTroops` "per troop".
+- **Layout proof.** `PrefabCoverStretchTests` lints the prefab file already, so the new block follows its rules (no
+  `CoverChildren` widget holding a stretching child on the same axis); fixed widths for the share row cells as in
+  `TroopRow`; the longest German strings are checked by the DE pass below.
+
+#### Proof log
+
+All through `SuiteLog.Decision` like the M2 lines; resolution lines are written when the cache key changes (first use after a
+load, shares/culture edit, limit or hero-count change), never per call:
+
+- `muster shares resolved: <leader> culture=<id> shares=<text> size=<T> (limit <L> - heroes <H>) reason=<first|shares|culture|size|tree> classes=<Infantry:30,Ranged:18,...> targets=<troopId=n;...>`
+- `muster shares: dropped <Class> weight <w>: culture <id> has no <Class> troop`
+- `muster shares: <Class> total <n> is below its <k> lines, no target for <troopIds>`
+- `muster shares: nothing to plan for <leader> (<all weights 0 | no usable class | plan size 0>), party stays vanilla`
+- Window: the existing "player edit in muster window" line gains `mode=shares|troops` (and the weights); new lines for a mode
+  switch (`copied N troops` / `derived shares <text>`) and for preset save/load with `kind=shares|troops`.
+- M2's redirect, blocked, recruit, trip and release lines stay as they are and now describe the resolved targets.
+
+#### Tests
+
+Unit (`tests/CompanionSuite.Tests`, engine-free; new files under `src/Muster/` are picked up by the existing
+`src\Muster\*.cs` link, so the test csproj needs no change):
+
+- `ClassSharesCodecTests`: round trip, fixed class order, zero weights omitted, unknown keys ignored, malformed (negative,
+  above 100, duplicate, no `=`, non-integer) gives empty, empty string, case-sensitive class names, `FromTargets` (sums to
+  100, ignores unknown ids, empty targets give empty shares, rounding by largest remainder).
+- `ShareResolverTests` (uses `MusterTestTree` with new fixtures: multi-leaf lines, a line that ends in a leaf of another
+  class, a culture without HorseArcher, a one-leaf culture, a root that is itself a leaf, a marine-like extra leaf): sum
+  of targets equals T for a grid of T and weights; the worked examples of this section; largest-remainder tie order; leaf
+  order "tier desc, id"; dropped class renormalised; all-dropped, all-zero and T = 0 give an empty plan with the right
+  reason; class total below the leaf count leaves leaves without target and says so; result independent of input order and
+  repeatable; per-troop cap `MusterPlan.MaxTarget`; plan-size helper (negative becomes 0).
+- `ShareResolutionCacheTests`: same key returns the same instance, a change of T, shares text, culture or tree instance
+  recomputes, two leaders do not share entries.
+- `MusterPlanCodecTests` additions: `WithPlan` sets Mode 0 and keeps `Shares`; `WithShares` sets Mode 1 with snapshot; an
+  unknown Mode value reads as per-troop; existing tests unchanged and green (Mode-0 plans untouched).
+- `MusterPresetFormatTests`/`MusterPresetFileTests`/new `MusterPresetTests`: 3-field lines serialise byte for byte as before;
+  shares line round trip; malformed 4-field lines (third field not empty, fourth without `shares:`, undecodable or empty
+  shares) rejected and counted; `Upsert` replacing a per-troop line by a shares line of the same name and back; `Delete` of
+  a shares line; unknown and malformed lines preserved.
+- Automatic: `PrefabCoverStretchTests` (new prefab block), the CMS_ key / German entry test, the `NoKeyWithoutUnderscoreForm` rule.
+
+Rig (probe build, CS suite scenarios; no battle scenario):
+
+- `companion.muster-window` (`MusterWindowScenario.cs`) gets a Shares block after the M1 checks, check ids `shares.*`:
+  `shares.default-mode` (a leader without a plan opens in Shares: panel visible, `TroopScroll` hidden, four rows),
+  `shares.rows-from-tree` (the class rows show the leaves the live tree has; a `tree.leaves` log line per main culture next to
+  the existing `tree.main-cultures` log), `shares.resolve` (set weights through the row stepper commands; the VM's resolved
+  targets sum to `PartySizeLimit - heroes` of the live party and equal what `ShareResolver` gives on the live tree),
+  `shares.persist` (Done: `TryGetPlanData` shows Mode 1, the Shares text and a snapshot equal to the resolved targets;
+  `service.TryGetPlan` returns the plan the resolver gives for the live T), `shares.mode-switch` (to Per troop copies the
+  resolved counts, back to Shares changes nothing without an edit, an edited count re-derives the weights),
+  `shares.missing-class` (a culture without horse archers: effective share 0, note visible, other classes renormalised),
+  `shares.preset` (save a shares preset, the file line has the `shares:` field, load it into a fresh window; a per-troop preset
+  still loads as before), `shares.limit-change` (change the leader's party size limit by adding a hero or another lever the rig
+  already has, and check `TryGetPlan` returns new targets without opening the window). The M1 check
+  `persist.mode-shares-survive` is rewritten to the new `SetPlan` meaning.
+- Geometry: `GeometryElements` gains `mode-switch` (`MusterModeSwitch`) and `shares-panel` (`MusterSharesPanel`); a
+  `CheckShareRowGeometry` next to `CheckRowGeometry` checks, at the worst case (weight 100, three-digit party count, longest
+  resolved-lines text), that class name, stepper labels, percentage, count and lines text stay inside their row and do not
+  overlap, and that every row lies inside the panel. The `all-rows-shown` pass runs with the panel visible too (the existing
+  Cover/Stretch lint stays the unit test above; the geometry checks are the layout proof at run time).
+- German: one extra geometry pass of the muster window in German without a screenshot, reusing the language switch of
+  `DetailDeScenario` (D-G2-11); the muster window has no German pass today.
+- `companion.muster-upgrade` and `companion.muster-recruit` each get one phase with a Mode-1 plan set through
+  `SetSharesPlan`: the party is plan-managed, the upgrade/recruit goes to a leaf of a wanted class and never to an unwanted
+  one, using the same assertion helpers as the Mode-0 phases (this proves "M2 unchanged on resolved targets"). No new
+  scenario file.
+- **Screenshot budget.** Counting the `ctx.Screenshot` call sites under `tests/InGame` gives about 20 shots for the CS suite,
+  at the cap of 20 (the exact figure is the rig's own report; the implementer counts it before the first run). G2 adds none:
+  the existing `muster-window` shot moves from the opening state to the moment after the weights are set, so that the one
+  shot shows the new default (Shares panel with resolved lines). The Per troop table is unchanged M1 code that was shot
+  already and stays covered by widget and geometry checks.
+
+#### Risks and open points
+
+1. **Resolver cost and limit changes [OPEN O-G2-1].** `TryGetPlan` is hot. The cache makes resolution a key comparison, but
+   the limit/hero read per call must be cheap; measure in the rig and use the hourly refresh fallback if it is not.
+2. **Marines.** Fully trained NavalDLC marines are ordinary Infantry/Ranged leaves and receive their equal share (a third to
+   a half of a class in five cultures). They are regular troops on land; if the player dislikes it, D-G2-9 is a
+   resolver-only change.
+3. **Drift of the existing roster.** A new leader's starting party or troops of other cultures/classes are "unwanted" in M2
+   and occupy slots; with the release off (default) a full party of unwanted troops cannot recruit. Same as M2 per-troop,
+   but more visible with a full-party plan. The window's summary may say "N troops outside the plan" (cheap, optional).
+4. **Wage and upgrade cost.** A plan of fully trained troops costs more wages than a mixed-tier party; the existing wage
+   budget gates in `RecruitBuyList` and the vanilla upgrade filters (`UpgradeFeasibility`) still apply. Upgrade item
+   requirements (horses for cavalry leaves) may stall a cavalry share if the AI path enforces them [OPEN O-G2-2, not
+   confirmed as an AI filter; M2's blocked-reason log would show it]. No new mechanism, only a verification item.
+5. **Zero-target leaves** (rule 6) with the release switched on. Documented, logged, off by default.
+6. **Modded trees.** Mods that add leaves change the targets silently; the log line and the resolved-lines text show it.
+7. **Two stored representations.** Mode 1 stores shares and a snapshot; only `MusterService.TryGetPlan` may interpret them.
+   Reviewers check that no other code reads `Targets` of a stored plan to act on it (today only the window and tests do).
+8. **UI size.** `MusterVM.cs` is already 1237 lines; the shares state goes into a new `MusterSharesVM` (working weights,
+   resolution preview, rows, note) plus `MusterShareRowVM`, and `MusterVM` only owns the mode and Done/Cancel.
+
+#### Reversibility and blast radius
+
+- Save data: no new field, no definer change; Mode-1 saves still contain a valid per-troop snapshot, so removing the G2
+  code (or running an older build) leaves a working per-troop plan; removing the whole mod removes all muster data as
+  before. A normal reversible slice, not an escalation item.
+- Behaviour: one funnel (`MusterService.TryGetPlan`) decides; Mode 0 plans execute exactly as in M2. A resolver bug is
+  contained to leaders whose stored Mode is 1.
+- Files: the presets file gains one optional 4-field line type that old builds ignore and preserve.
+- UI: confined to the muster window prefab and VMs.
+
+#### Decision points (all adopted as recommended per standing approval)
+
+| # | Question | Options | Recommendation |
+|---|----------|---------|----------------|
+| D-G2-1 | Class set | four default classes Infantry/Ranged/Cavalry/HorseArcher; or add Skirmisher / heavy and light variants | four classes (recommended): the planner and `FormationClass` cannot tell more apart without equipment inspection; a skirmisher class stays in the backlog |
+| D-G2-2 | Default mode for a new plan | Shares; Per troop | Shares (recommended); existing plans keep Per troop |
+| D-G2-3 | Troop lines per class | all fully trained leaves, equal split; one best leaf; highest-tier leaves only; per-class pins | all leaves, equal split (recommended); advanced mode is the override, pins deferred |
+| D-G2-4 | Rounding at small totals | exact sum T, no floor; at least 1 per leaf (sum may exceed T) | exact sum, no floor (recommended); zero-target leaves are logged |
+| D-G2-5 | Plan size | full limit minus heroes; adjustable fill percentage; absolute number | full limit minus heroes (recommended); the reserved `size=` key allows a later control without migration |
+| D-G2-6 | Weight input | independent weights 0..100 with the effective percentage shown; percentages forced to 100 with auto-rebalancing | independent weights (recommended): no hidden rebalancing, stable under per-class edits |
+| D-G2-7 | Class the culture lacks | drop and renormalise with a visible note; block the stepper; substitute another class | drop and renormalise (recommended); stored weights untouched |
+| D-G2-8 | `Targets` while Mode 1 | write a resolved snapshot on Done; leave untouched | snapshot (recommended): rollback safety and conversion start point; never read in Mode 1 |
+| D-G2-9 | NavalDLC marines | ordinary leaves; exclude `IsMariner` leaves while the class has another leaf (needs a `TroopNode.IsMariner` flag set in `CultureTroopTree`) | ordinary leaves (recommended, simplest, vanilla-like); the exclusion is a resolver-only follow-up if wanted |
+| D-G2-10 | Presets | shares presets as a 4th-field line, loading applies the preset's own mode; convert on load; per-troop presets only | 4th-field line, own mode (recommended) |
+| D-G2-11 | German geometry check of the muster window | one DE pass without screenshot; none | one DE pass (recommended): the new texts are long in German and the window has no DE check today |
+| D-G2-12 | Foreign-culture and wrong-class troops already in the party | leave to M2 semantics (unwanted unless on a path); class-aware counting (an M2 change) | M2 semantics (recommended), M2 stays unchanged |
+| D-G2-13 | Initial weights of a new plan | all zero; start from the party's current class mix | all zero (recommended): nothing is managed before the player says so; Done without an edit stores nothing |
+| D-G2-14 | Screenshot | move the existing `muster-window` shot; add a shot | move it (recommended): the CS suite is at the cap |
+
+#### Acceptance (G2)
+
+- [ ] G2-AC1 Unit tests of this section green; Mode-0 plans, presets files and M1/M2 tests unchanged and green.
+- [ ] G2-AC2 `companion.muster-window` `shares.*` and geometry checks green (EN and DE pass), `companion.muster-upgrade` and
+  `companion.muster-recruit` Mode-1 phases green, proof-log lines present.
+- [ ] G2-AC3 A Mode-1 plan keeps working after a reload and after a party-limit change (targets follow T).
+- [ ] G2-AC4 Maintainer sign-off on the Shares panel look at 5120x1440 (visual, in play).
+
+#### Build order and files
+
+- **G2a engine-free** (no game change): `src/Muster/ClassShares.cs`, `ClassSharesCodec.cs`, `ShareResolver.cs`,
+  `ShareResolution.cs`, `ShareResolutionCache.cs`; edits to `MusterPlanCodec.cs`, `MusterPreset.cs`, `MusterPresetFormat.cs`;
+  tests as listed. Verify: unit suite green.
+- **G2b integration**: `src/Integration/MusterService.cs` (hook, `TryGetStoredShares`, preset kind), `AllowanceBehavior.cs`
+  (`SetSharesPlan`, `SetPlan` sets Mode 0), `MusterPresetStore.cs` where it builds presets from plans; proof-log lines; rig
+  phases in `MusterUpgradeScenario.cs`, `MusterRecruitScenario.cs` and the persistence part of `MusterWindowScenario.cs`.
+  Verify: rig run.
+- **G2c UI**: `src/UI/Gauntlet/MusterSharesVM.cs`, `MusterShareRowVM.cs`, `MusterVM.cs`,
+  `GUI/Prefabs/CompanionSuiteMuster.xml`, `ModuleData/Languages/DE/CompanionSuite_strings_de.xml`, the `shares.*`, geometry
+  and DE checks in `MusterWindowScenario.cs`. Verify: unit suite (lint + keys), rig run, then the maintainer's visual check
+  (G2-AC4).
+
 ## Ansatz + Architektur
 
 Same Logic + Connector split as the rest of the suite. All decisions above are engine-free and
@@ -307,6 +648,7 @@ MCM (globals only; new groups after the existing five):
 | A3 Orders & trips | trip planner/controller + automatic trips + cancel rules + dialog lines + panel button "Send to market" | A2 |
 | M1 Muster plan | troop tree + plan + composition + presets + Muster window (+ allowance section) + panel button | A1 |
 | M2 Muster execution | upgrade decorator + recruit control + recruiter + recruitment trips + optional release + MCM group 8 | A3, M1 |
+| G2 Composition shares | class shares + planner (shares to per-troop targets) + Shares/Advanced mode in the Muster window + shares presets; M2 unchanged | M1, M2 |
 
 A2 and M1 can run in parallel after A1 (different files).
 
