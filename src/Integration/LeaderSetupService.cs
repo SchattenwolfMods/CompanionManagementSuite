@@ -233,6 +233,7 @@ namespace CompanionSuite.Integration
         {
             AllowanceAccount account;
             return _allowance != null
+                && AutonomousMode.IsAvailableFor(HeroEligibility.IsOwnPartyLeader(hero))
                 && _allowance.TryGetAccount(hero, out account)
                 && AutonomousMode.IsOn(account.Percent, account.Unlimited, GetDevelopment(hero), account.ShopsOnOwn);
         }
@@ -244,14 +245,15 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Applies the Autonomous toggle. Needs a hero who may hold an allowance (<see cref="AllowanceService.IsEligible"/>: own party leader, governor in place, main-party companion) and, for ON, the
+        /// Applies the Autonomous toggle. Needs an own-party leader (non-leaders have no percent allowance, the equipment pool pays them) and, for ON, the
         /// allowance master switch; false if the hero cannot take it, no allowance amount results, or writing failed
         /// (then the previous account and profile are put back). Turning off never touches the allowance amount or balance.
         /// Non-interactive: the confirmation for the irreversible Auto level is the caller's (the UI's) job.
         /// </summary>
         public bool SetAutonomous(Hero hero, bool on)
         {
-            if (_allowance == null || !CanSetup(hero) || !_allowance.IsEligible(hero))
+            if (_allowance == null || !CanSetup(hero) || !_allowance.IsEligible(hero)
+                || !AutonomousMode.IsAvailableFor(HeroEligibility.IsOwnPartyLeader(hero)))
             {
                 return false;
             }

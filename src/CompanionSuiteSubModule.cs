@@ -188,6 +188,7 @@ namespace CompanionSuite
                 new Shopping.ShoppingPlanner(),
                 _equipService);
             allowanceBehavior.Shopping = shopping;
+            allowanceBehavior.Profiles = behavior;
             var mainPartyShopping = new MainPartyShoppingService(behavior, _equipService, shopping, SuiteServices.AllowanceService);
             allowanceBehavior.MainPartyShopping = mainPartyShopping;
             SuiteServices.MainPartyShoppingService = mainPartyShopping;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CompanionSuite.Allowance;
+using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Muster;
 using CompanionSuite.Config;
@@ -34,6 +35,9 @@ namespace CompanionSuite.Integration
         private readonly IncomeBasis _basis = new IncomeBasis();
         private bool _basisSeeded;
 
+        // Saved under its own SyncData key: the equipment pool in percent of the weekly net income basis (0 = off, 0..EquipPool.MaxPercent).
+        private int _equipPoolPercent;
+
         // Not saved: whether the loaded entries were checked for the gold -> percent migration (once per load).
         private bool _migrated;
 
@@ -45,6 +49,9 @@ namespace CompanionSuite.Integration
 
         /// <summary>Set during module init; runs the shopping of the main-party companions when the main party enters a town (D19).</summary>
         public MainPartyShoppingService MainPartyShopping { get; set; }
+
+        /// <summary>Set during module init; gives the pool the heroes the suite manages and their Equip level.</summary>
+        public CompanionSuiteBehavior Profiles { get; set; }
 
         /// <summary>Set during module init; runs the trip watchdog, automatic trips and arrival handling (slice A3).</summary>
         public TripService Trips { get; set; }
@@ -84,6 +91,13 @@ namespace CompanionSuite.Integration
             CampaignEvents.HourlyTickEvent.AddNonSerializedListener(this, CheckPartyEnds);
         }
 
+        /// <summary>Equipment pool setting in percent of the weekly net income basis; 0 = off. Takes effect at the next payday.</summary>
+        public int EquipPoolPercent
+        {
+            get { return _equipPoolPercent; }
+            set { _equipPoolPercent = EquipPool.ClampPercent(value); }
+        }
+
         public override void SyncData(IDataStore dataStore)
         {
             dataStore.SyncData("CompanionManagementSuite_Allowances", ref _accounts);
@@ -98,6 +112,18 @@ namespace CompanionSuite.Integration
                 _migrated = false;
                 _basisSeeded = false;
                 _leaders.Clear();
+            }
+
+            // A save without the key leaves the value untouched (IDataStore returns false), so reset it first: no key = pool off.
+            if (dataStore.IsLoading)
+            {
+                _equipPoolPercent = 0;
+            }
+
+            dataStore.SyncData("CompanionManagementSuite_EquipPoolPercent", ref _equipPoolPercent);
+            if (dataStore.IsLoading)
+            {
+                _equipPoolPercent = EquipPool.ClampPercent(_equipPoolPercent);
             }
 
             dataStore.SyncData("CompanionManagementSuite_MusterPlans", ref _musterPlans);
@@ -572,9 +598,9 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// One payday: credits every eligible hero of the player clan that holds an account - own-party leaders, governors in
-        /// place and companions in the main party. The weekly tick calls it; public so the in-game test rig can trigger it.
-        /// Only leaders and governors get an account here (with a default amount above 0); a main-party companion never does.
+        /// One payday: credits the percent allowance of every own-party leader of the player clan, then runs the equipment
+        /// pool for everybody else (<see cref="RunEquipPool"/>, own section). The weekly tick calls it; public so the
+        /// in-game test rig can trigger it. A leader gets an account here only with a default amount above 0.
         /// </summary>
         public void RunPayday()
         {
@@ -612,43 +638,6 @@ namespace CompanionSuite.Integration
 
                     heroes.Add(leader);
                     accounts.Add(account);
-                }
-
-                // Governors in place hold an account like a party leader (they shop at their town's market).
-                // Same rule: an existing account is credited, a missing one only appears with a default amount.
-                foreach (Settlement settlement in Clan.PlayerClan.Settlements)
-                {
-                    Hero governor = settlement?.Town?.Governor;
-                    if (governor == null || heroes.Contains(governor) || governor == Hero.MainHero
-                        || !HeroEligibility.IsGovernorInPlace(governor) || !HeroEligibility.IsManageable(governor))
-                    {
-                        continue;
-                    }
-
-                    AllowanceAccount account;
-                    if (!TryGetAccount(governor, out account))
-                    {
-                        if (settings.DefaultPercent <= 0)
-                        {
-                            continue;
-                        }
-
-                        account = GetOrCreateAccount(governor);
-                    }
-
-                    heroes.Add(governor);
-                    accounts.Add(account);
-                }
-
-                // Companions in the main party are credited when they HAVE an account; the daily round opens it, never the payday.
-                foreach (Hero companion in MainPartyCompanionsWithAccount(heroes))
-                {
-                    AllowanceAccount account;
-                    if (TryGetAccount(companion, out account))
-                    {
-                        heroes.Add(companion);
-                        accounts.Add(account);
-                    }
                 }
 
                 int basis = _basis.Weekly;
@@ -691,35 +680,137 @@ namespace CompanionSuite.Integration
                 SuiteLog.Count("allowance", ProofOutcome.Failed);
                 SuiteLog.EndSection("aborted after error");
             }
+
+            RunEquipPool(settings);
         }
 
-        /// <summary>Companions of the player clan in the main party that are not in <paramref name="already"/> yet.</summary>
-        private static List<Hero> MainPartyCompanionsWithAccount(List<Hero> already)
+        /// <summary>
+        /// Weekly equipment pool for the heroes that are no party leader (T-0707): sweeps entries of heroes who left the
+        /// clan, collects the facts of the managed heroes and credits each recipient his share. Own section and own
+        /// try/catch, so a fault here never stops the leader payday above. Public so the in-game test rig can trigger it.
+        /// </summary>
+        public void RunEquipPool(AllowanceSettings settings)
         {
-            var result = new List<Hero>();
-            Clan clan = Clan.PlayerClan;
-            if (clan == null)
+            if (Clan.PlayerClan == null)
             {
-                return result;
+                return;
             }
 
-            foreach (Hero hero in clan.Heroes)
+            EnsureReady();
+            SuiteLog.Section("Equipment pool");
+            try
             {
-                if (HeroEligibility.IsMainPartyCompanion(hero) && !already.Contains(hero) && !result.Contains(hero))
+                SweepLeftClan();
+                var heroes = new List<Hero>();
+                var entries = new List<PoolEntry>();
+                if (Profiles != null)
                 {
-                    result.Add(hero);
+                    foreach (Hero hero in Profiles.ManagedHeroes())
+                    {
+                        AllowanceAccount account;
+                        TryGetAccount(hero, out account);
+                        heroes.Add(hero);
+                        entries.Add(new PoolEntry { Facts = PoolFactsOf(hero), Account = account });
+                    }
+                }
+
+                PoolRoundResult result = EquipPoolRound.Run(_equipPoolPercent, _basis.Weekly, settings.AllowanceCap, entries);
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    PoolEntry entry = entries[i];
+                    if (!entry.NeedsSave)
+                    {
+                        continue;
+                    }
+
+                    SetAccount(heroes[i], entry.Account);
+                    SuiteLog.Decision("pool", heroes[i].Name.ToString(),
+                        "share " + result.Share + ", ceiling " + result.Ceiling + (entry.Created ? ", new pool entry" : string.Empty)
+                            + (entry.UnlimitedCleared ? ", non-leader unlimited cleared" : string.Empty),
+                        "payday", "balance " + (entry.Account.Balance - entry.Credited), "credited " + entry.Credited + ", balance " + entry.Account.Balance);
+                }
+
+                SuiteLog.Line(result.Summary());
+                SuiteLog.Count("pool", result.Credited > 0 ? ProofOutcome.Changed : ProofOutcome.Skipped);
+                SuiteLog.EndSection();
+            }
+            catch (System.Exception ex)
+            {
+                SuiteLog.Error("equipment pool", ex);
+                SuiteLog.Count("pool", ProofOutcome.Failed);
+                SuiteLog.EndSection("aborted after error");
+            }
+        }
+
+        /// <summary>The pool-relevant facts of one hero, read once from the game state (see <see cref="EquipPool.IsRecipient"/>).</summary>
+        private PoolHeroFacts PoolFactsOf(Hero hero)
+        {
+            Town governed = hero.GovernorOf;
+            Settlement here = hero.CurrentSettlement;
+            AllowanceData data;
+            bool hasEntry = _accounts.TryGetValue(hero, out data) && data != null;
+            return new PoolHeroFacts
+            {
+                Alive = hero.IsAlive,
+                Active = hero.IsActive,
+                Adult = !hero.IsChild,
+                Prisoner = hero.IsPrisoner,
+                InPlayerClan = hero.Clan == Clan.PlayerClan,
+                IsPlayerHero = hero == Hero.MainHero,
+                IsOwnPartyLeader = HeroEligibility.IsOwnPartyLeader(hero),
+                EquipAuto = Profiles != null && Profiles.GetProfile(hero).EquipAutomation == AutomationLevel.Auto,
+                HasEntry = hasEntry,
+                EntryShopsOnOwn = hasEntry && data.ShopsOnOwn != 0,
+                InMainParty = HeroEligibility.IsMainPartyCompanion(hero),
+                HasOtherParty = hero.PartyBelongedTo != null && hero.PartyBelongedTo != MobileParty.MainParty,
+                GovernorOfTown = governed != null && governed.Settlement != null && governed.Settlement.IsTown,
+                GovernorOfCastle = governed != null && governed.Settlement != null && governed.Settlement.IsCastle,
+                GovernorInPlace = HeroEligibility.IsGovernorInPlace(hero),
+                InPlayerTown = here != null && here.IsTown && here.OwnerClan == Clan.PlayerClan,
+            };
+        }
+
+        /// <summary>
+        /// Sweep rule a (T-0707 section 4): an entry of a hero who left the player clan (a dismissed companion has no clan) is
+        /// removed when it is default-shaped, otherwise its balance is cleared. Dead heroes are pruned elsewhere; absence
+        /// (prisoner, travelling, other party, castle) never costs a balance.
+        /// </summary>
+        private void SweepLeftClan()
+        {
+            var gone = new List<KeyValuePair<Hero, PoolSweepAction>>();
+            foreach (KeyValuePair<Hero, AllowanceData> entry in _accounts)
+            {
+                Hero hero = entry.Key;
+                if (hero == null || entry.Value == null || !hero.IsAlive)
+                {
+                    continue;
+                }
+
+                bool trip = entry.Value.ToTripState().Phase != TripPhase.Idle;
+                PoolSweepAction action = EquipPool.Sweep(true, hero.Clan == Clan.PlayerClan,
+                    EquipPool.IsDefaultShaped(entry.Value.ToDomain(), trip));
+                if (action == PoolSweepAction.Remove || (action == PoolSweepAction.Clear && entry.Value.Balance > 0))
+                {
+                    gone.Add(new KeyValuePair<Hero, PoolSweepAction>(hero, action));
                 }
             }
 
-            foreach (Hero hero in clan.Companions)
+            foreach (KeyValuePair<Hero, PoolSweepAction> item in gone)
             {
-                if (HeroEligibility.IsMainPartyCompanion(hero) && !already.Contains(hero) && !result.Contains(hero))
+                int balance = _accounts[item.Key].Balance;
+                if (item.Value == PoolSweepAction.Remove)
                 {
-                    result.Add(hero);
+                    RemoveAccount(item.Key);
                 }
-            }
+                else
+                {
+                    _accounts[item.Key].Balance = 0;
+                }
 
-            return result;
+                SuiteLog.Decision("pool", item.Key.Name.ToString(), "left the player clan", "sweep entry",
+                    "balance " + balance, item.Value == PoolSweepAction.Remove ? "entry removed" : "balance cleared, entry kept");
+                SuiteLog.Count("pool", ProofOutcome.Changed);
+            }
         }
 
         #region Income basis, migration and reservation release (T-0682)
@@ -734,13 +825,14 @@ namespace CompanionSuite.Integration
             }
         }
 
-        /// <summary>Sum of the income percentages of all stored allowances of living heroes (unlimited ones count 0).</summary>
+        /// <summary>Sum of the income percentages of the stored allowances of living own-party leaders (unlimited ones count 0); the pool pays everybody else.</summary>
         public int ClanTotalPercent()
         {
             int total = 0;
             foreach (KeyValuePair<Hero, AllowanceData> entry in _accounts)
             {
-                if (entry.Key != null && entry.Key.IsAlive && entry.Value != null && entry.Value.Unlimited == 0)
+                if (entry.Key != null && entry.Key.IsAlive && entry.Value != null && entry.Value.Unlimited == 0
+                    && HeroEligibility.IsOwnPartyLeader(entry.Key))
                 {
                     total += AllowanceIncome.NeedsMigration(entry.Value.Version) ? 0 : entry.Value.Percent;
                 }

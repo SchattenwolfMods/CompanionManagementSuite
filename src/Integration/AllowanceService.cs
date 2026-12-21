@@ -63,7 +63,7 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Opens the account of an eligible hero with the "Autonomous default allowance" (income percentage from MCM, balance 0, not
+        /// Opens the account of an eligible hero with the "Autonomous default allowance" (income percentage from MCM for a party leader, 0 for everybody else, balance 0, not
         /// unlimited, shops on own). Used by the automation round and by the shopping toggle in view C. Returns the new account, or
         /// null if the hero is not eligible or already has one (never replaces an existing account).
         /// </summary>
@@ -75,7 +75,8 @@ namespace CompanionSuite.Integration
                 return null;
             }
 
-            int weekly = AllowanceSettings.Current.AutonomousDefaultPercent;
+            // Only party leaders get the MCM percent; everybody else is paid from the equipment pool (percent 0).
+            int weekly = EquipPoolRound.DefaultPercentFor(HeroEligibility.IsOwnPartyLeader(hero), AllowanceSettings.Current.AutonomousDefaultPercent);
             var account = new AllowanceAccount(weekly, false, 0, true);
             _behavior.SetAccount(hero, account);
             SuiteLog.Decision("allowance", hero.Name.ToString(), reason,

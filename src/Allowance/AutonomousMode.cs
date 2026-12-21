@@ -26,6 +26,12 @@ namespace CompanionSuite.Allowance
     /// </summary>
     public static class AutonomousMode
     {
+        /// <summary>Only own-party leaders can be Autonomous: a non-leader has no percent allowance (the pool pays it), so the state could never read as on.</summary>
+        public static bool IsAvailableFor(bool isOwnPartyLeader)
+        {
+            return isOwnPartyLeader;
+        }
+
         /// <summary>The development level OFF returns to: the non-irreversible default of a profile.</summary>
         public const AutomationLevel OffDevelopmentLevel = AutomationLevel.Off;
 
