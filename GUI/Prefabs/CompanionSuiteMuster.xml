@@ -411,7 +411,8 @@
                             <!--Presets: < name >, Load, Save as new, Delete-->
                             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Text="@PresetsHeaderText" />
 
-                            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6">
+                            <!--MarginLeft 10: the 60-wide arrow buttons overhang their 40-wide holders by 10 on each side-->
+                            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="6" MarginLeft="10">
                               <Children>
                                 <ListPanel Id="MusterPresetsSelector" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                   <Children>
