@@ -48,7 +48,60 @@ namespace CompanionSuite.Shopping
             AddArmorStep(run, ShoppingStep.Cape, EquipSlot.Cape, ItemCategory.Cape);
             AddHorseStep(run);
             AddHarnessStep(run);
-            return new ShoppingPlan(run.Purchases);
+            return Finish(run);
+        }
+
+        // ---- what the role wants but the plan leaves empty --------------------------------------
+
+        private ShoppingPlan Finish(PlanRun run)
+        {
+            ShoppingRequest request = run.Request;
+            bool mounted = request.Archetype == CombatArchetype.Cavalry
+                || request.Archetype == CombatArchetype.HorseArcher
+                || request.Archetype == CombatArchetype.MountedSkirmisher;
+
+            var armor = new List<KeyValuePair<EquipSlot, bool>>();
+            AddUnfilled(armor, run, EquipSlot.Head, ItemCategory.HeadArmor, ShoppingStep.Head, true);
+            AddUnfilled(armor, run, EquipSlot.Body, ItemCategory.BodyArmor, ShoppingStep.Body, true);
+            AddUnfilled(armor, run, EquipSlot.Leg, ItemCategory.LegArmor, ShoppingStep.Leg, true);
+            AddUnfilled(armor, run, EquipSlot.Gloves, ItemCategory.HandArmor, ShoppingStep.Gloves, true);
+            AddUnfilled(armor, run, EquipSlot.Cape, ItemCategory.Cape, ShoppingStep.Cape, true);
+            AddUnfilled(armor, run, EquipSlot.Mount, ItemCategory.Mount, ShoppingStep.Horse, mounted);
+            AddUnfilled(armor, run, EquipSlot.MountHarness, ItemCategory.MountHarness, ShoppingStep.Harness, mounted && run.Mount != null);
+
+            return new ShoppingPlan(run.Purchases, armor, UnfilledWeapons(run), run.Remaining);
+        }
+
+        private static void AddUnfilled(
+            List<KeyValuePair<EquipSlot, bool>> unfilled, PlanRun run, EquipSlot slot, ItemCategory category, ShoppingStep step, bool wanted)
+        {
+            if (!wanted || run.WornIn(slot) != null || run.Purchases.Any(p => p.Step == step))
+            {
+                return;
+            }
+
+            bool onOffer = run.Request.Offers.Any(o => o.Item.Category == category && ArmorSelector.IsUsable(o.Item, run.Request.Hero));
+            unfilled.Add(new KeyValuePair<EquipSlot, bool>(slot, onOffer));
+        }
+
+        /// <summary>Pieces of the role kit (built from worn items and every usable offer) that nothing in this plan provides.</summary>
+        private int UnfilledWeapons(PlanRun run)
+        {
+            ShoppingRequest request = run.Request;
+            Purchase weapons = run.Purchases.FirstOrDefault(p => p.Step == ShoppingStep.Weapons);
+            var kept = request.WornWeapons
+                .Where(w => weapons == null || !weapons.Replaced.Any(r => r.Item.ItemId == w.Item.ItemId))
+                .Select(w => w.Item.ItemId)
+                .ToList();
+            if (weapons != null)
+            {
+                kept.AddRange(weapons.Acquired.Select(o => o.Item.ItemId));
+            }
+
+            var candidates = request.WornWeapons.Select(w => w.Item).ToList();
+            candidates.AddRange(request.Offers.Where(o => IsWeapon(o.Item.Category)).Select(o => o.Item));
+            IReadOnlyList<ItemView> kit = _weaponSelector.SelectWeapons(request.Archetype, candidates, request.Hero);
+            return kit.Count(item => !kept.Contains(item.ItemId));
         }
 
         // ---- armor / mount / harness ----------------------------------------------------------
@@ -219,7 +272,8 @@ namespace CompanionSuite.Shopping
             }
 
             List<WornItem> replaced = worn.Where(w => !ContainsId(target, w.Item.ItemId)).ToList();
-            if (!WeaponsImprove(worn, target, run.Request.Settings.ImprovementMargin))
+            if (!FillsEmptySlot(worn, target, replaced)
+                && !WeaponsImprove(worn, target, run.Request.Settings.ImprovementMargin))
             {
                 return false;
             }
@@ -277,6 +331,15 @@ namespace CompanionSuite.Shopping
             }
 
             return acquired;
+        }
+
+        /// <summary>
+        /// The kit keeps every worn weapon and adds pieces for empty weapon slots (shield, second weapon, ammo): a missing
+        /// piece is a need, so no improvement margin applies, like for an empty armor slot.
+        /// </summary>
+        private static bool FillsEmptySlot(IReadOnlyList<WornItem> worn, IReadOnlyList<ItemView> target, IReadOnlyList<WornItem> replaced)
+        {
+            return replaced.Count == 0 && target.Count > worn.Count;
         }
 
         /// <summary>The loadout as a whole must beat the worn one: total effectiveness with the margin.</summary>
@@ -344,6 +407,11 @@ namespace CompanionSuite.Shopping
             }
 
             public ShoppingRequest Request { get; }
+
+            public int Remaining
+            {
+                get { return _remaining; }
+            }
 
             public List<Purchase> Purchases { get; }
 

@@ -165,6 +165,29 @@ namespace CompanionSuite.Integration
             return 1.0;
         }
 
+        /// <summary>
+        /// Log name of a vanilla slot. EquipmentIndex.ToString() prints aliases ("WeaponItemBeginSlot" for Weapon0,
+        /// "NumAllWeaponSlots" for Head), so every equip/shopping log line goes through here.
+        /// </summary>
+        public static string SlotName(EquipmentIndex index)
+        {
+            switch (index)
+            {
+                case EquipmentIndex.Weapon0: return SlotNames.Weapon(0);
+                case EquipmentIndex.Weapon1: return SlotNames.Weapon(1);
+                case EquipmentIndex.Weapon2: return SlotNames.Weapon(2);
+                case EquipmentIndex.Weapon3: return SlotNames.Weapon(3);
+                case EquipmentIndex.Head: return SlotNames.Armor(EquipSlot.Head);
+                case EquipmentIndex.Body: return SlotNames.Armor(EquipSlot.Body);
+                case EquipmentIndex.Leg: return SlotNames.Armor(EquipSlot.Leg);
+                case EquipmentIndex.Gloves: return SlotNames.Armor(EquipSlot.Gloves);
+                case EquipmentIndex.Cape: return SlotNames.Armor(EquipSlot.Cape);
+                case EquipmentIndex.Horse: return SlotNames.Armor(EquipSlot.Mount);
+                case EquipmentIndex.HorseHarness: return SlotNames.Armor(EquipSlot.MountHarness);
+                default: return index.ToString();
+            }
+        }
+
         /// <summary>Vanilla slot index for an armor/mount slot.</summary>
         public static EquipmentIndex ToEquipmentIndex(EquipSlot slot)
         {

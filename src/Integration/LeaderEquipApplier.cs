@@ -79,7 +79,7 @@ namespace CompanionSuite.Integration
             ItemRoster roster = MarketGateway.RosterOf(leader);
             if (!MarketGateway.InStock(roster, element))
             {
-                SuiteLog.Warn("    " + index + ": " + MarketGateway.Describe(element) + " not in " + leader.Name + "'s party roster - skipped");
+                SuiteLog.Warn("    " + ItemViewMapper.SlotName(index) + ": " + MarketGateway.Describe(element) + " not in " + leader.Name + "'s party roster - skipped");
                 return false;
             }
 
@@ -100,7 +100,7 @@ namespace CompanionSuite.Integration
             // as an "equip" decision with its trigger.
             if (!MarketGateway.TradesDirectly(leader))
             {
-                SuiteLog.Decision("shopping", leader.Name.ToString(), "slot " + index, "equip bought/looted item",
+                SuiteLog.Decision("shopping", leader.Name.ToString(), "slot " + ItemViewMapper.SlotName(index), "equip bought/looted item",
                     MarketGateway.Describe(current), MarketGateway.Describe(element));
             }
 
@@ -120,7 +120,7 @@ namespace CompanionSuite.Integration
             // Clear the slot before the roster gets the item, so a fault cannot duplicate it.
             equipment.AddEquipmentToSlotWithoutAgent(index, EquipmentElement.Invalid);
             MarketGateway.RosterOf(leader).AddToCounts(current, 1);
-            SuiteLog.Trace("    " + index + ": " + MarketGateway.Describe(current) + "  ->  (empty)");
+            SuiteLog.Trace("    " + ItemViewMapper.SlotName(index) + ": " + MarketGateway.Describe(current) + "  ->  (empty)");
             return current;
         }
     }

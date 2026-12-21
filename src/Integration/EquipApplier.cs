@@ -172,11 +172,11 @@ namespace CompanionSuite.Integration
                 EquipmentIndex index = ItemViewMapper.ToEquipmentIndex(pick.Key);
                 if (index == EquipmentIndex.None)
                 {
-                    SuiteLog.Trace(pick.Key + ": no vanilla slot mapping - skipped");
+                    SuiteLog.Trace(SlotNames.Armor(pick.Key) + ": no vanilla slot mapping - skipped");
                     continue;
                 }
 
-                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, pick.Key.ToString(), hero, archetype, trigger, locked))
+                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, SlotNames.Armor(pick.Key), hero, archetype, trigger, locked))
                 {
                     changed++;
                 }
@@ -184,14 +184,34 @@ namespace CompanionSuite.Integration
 
             IReadOnlyList<ItemView> weapons = _weaponSelector.SelectWeapons(archetype, candidates, stats);
             SuiteLog.Trace("weapon picks: " + weapons.Count);
-            for (int slot = 0; slot < weapons.Count && slot < MaxWeaponSlots; slot++)
+
+            // Kit items the hero already wears keep their slot; the rest fills empty slots first. A kit item lands in
+            // exactly one slot, so one item is never put into two weapon slots, and a locked worn item keeps its slot.
+            var wornIds = new string[MaxWeaponSlots];
+            var slotLocked = new bool[MaxWeaponSlots];
+            for (int slot = 0; slot < MaxWeaponSlots; slot++)
             {
+                EquipmentElement wornWeapon = equipment.GetEquipmentFromSlot((EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot));
+                wornIds[slot] = wornWeapon.Item?.StringId;
+                slotLocked[slot] = wornWeapon.Item != null && locked.Contains(wornWeapon.Item.StringId);
+            }
+
+            ItemView[] weaponPlan = WeaponSlotPlanner.Assign(weapons, wornIds, slotLocked);
+            for (int slot = 0; slot < MaxWeaponSlots; slot++)
+            {
+                if (weaponPlan[slot] == null)
+                {
+                    continue;
+                }
+
                 var index = (EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot);
-                if (TrySwapSlot(equipment, index, weapons[slot], elementsById, roster, "Weapon" + slot, hero, archetype, trigger, locked))
+                if (TrySwapSlot(equipment, index, weaponPlan[slot], elementsById, roster, SlotNames.Weapon(slot), hero, archetype, trigger, locked))
                 {
                     changed++;
                 }
             }
+
+            LogEmptySlots(hero, equipment, archetype, armor, weaponPlan, weapons.Count);
 
             if (changed == 0)
             {
@@ -200,6 +220,52 @@ namespace CompanionSuite.Integration
 
             SuiteLog.EndSection(changed + " slot(s) changed for " + hero.Name);
             return changed;
+        }
+
+        /// <summary>One reason line per slot that is still empty after the pass (proof log only; mount slots only for mounted roles).</summary>
+        private static void LogEmptySlots(
+            Hero hero,
+            Equipment equipment,
+            CombatArchetype archetype,
+            IReadOnlyDictionary<EquipSlot, ItemView> armor,
+            ItemView[] weaponPlan,
+            int kitSize)
+        {
+            string name = hero.Name.ToString();
+            string role = archetype.ToString();
+            for (int slot = 0; slot < MaxWeaponSlots; slot++)
+            {
+                if (!equipment.GetEquipmentFromSlot((EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot)).IsEmpty)
+                {
+                    continue;
+                }
+
+                string slotName = SlotNames.Weapon(slot);
+                string reason = weaponPlan[slot] != null ? EmptySlotReason.NotAvailable(slotName, weaponPlan[slot].ItemId)
+                    : kitSize == 0 ? EmptySlotReason.NothingFits(slotName, role)
+                    : EmptySlotReason.KitLeavesEmpty(slotName, role, kitSize);
+                SuiteLog.SkipReason("equip", name + " " + slotName, reason);
+            }
+
+            bool mounted = archetype == CombatArchetype.Cavalry || archetype == CombatArchetype.HorseArcher
+                || archetype == CombatArchetype.MountedSkirmisher;
+            foreach (EquipSlot slot in new[] { EquipSlot.Head, EquipSlot.Body, EquipSlot.Leg, EquipSlot.Gloves, EquipSlot.Cape, EquipSlot.Mount, EquipSlot.MountHarness })
+            {
+                bool mountSlot = slot == EquipSlot.Mount || slot == EquipSlot.MountHarness;
+                if ((mountSlot && !mounted)
+                    || (slot == EquipSlot.MountHarness && equipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty)
+                    || !equipment.GetEquipmentFromSlot(ItemViewMapper.ToEquipmentIndex(slot)).IsEmpty)
+                {
+                    continue;
+                }
+
+                string slotName = SlotNames.Armor(slot);
+                ItemView pick;
+                string reason = armor.TryGetValue(slot, out pick)
+                    ? EmptySlotReason.NotAvailable(slotName, pick.ItemId)
+                    : EmptySlotReason.NothingFits(slotName, role);
+                SuiteLog.SkipReason("equip", name + " " + slotName, reason);
+            }
         }
 
         /// <summary>
@@ -498,7 +564,7 @@ namespace CompanionSuite.Integration
                 EquipmentElement element = equipment.GetEquipmentFromSlot(index);
                 if (element.Item != null)
                 {
-                    sb.Append(index).Append("=").Append(element.Item.Name).Append("  ");
+                    sb.Append(ItemViewMapper.SlotName(index)).Append("=").Append(element.Item.Name).Append("  ");
                 }
             }
 

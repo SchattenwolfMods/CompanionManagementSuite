@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
+using CompanionSuite.Equip;
 using CompanionSuite.Persistence;
 using CompanionSuite.Shopping;
 using CompanionSuite.UI;
@@ -233,6 +234,7 @@ namespace CompanionSuite.Integration
                 failed = false;
                 reserveStop = false;
                 int offerCount = 0;
+                ShoppingPlan lastPlan = null;
                 try
                 {
                     SuiteLog.Trace("archetype: " + archetype);
@@ -257,6 +259,7 @@ namespace CompanionSuite.Integration
                         Settings,
                         snapshot.TownGold);
                     ShoppingPlan plan = _planner.Plan(request);
+                    lastPlan = plan;
                     SuiteLog.Trace("planned steps: " + plan.Purchases.Count + " (net " + plan.TotalNetCost + ")");
 
                     foreach (Purchase purchase in plan.Purchases)
@@ -286,6 +289,10 @@ namespace CompanionSuite.Integration
                 if (failed)
                 {
                     Recover(leader, settlement, inFlight, emptiedSlots);
+                }
+                else if (lastPlan != null)
+                {
+                    LogEmptySlots(leader, lastPlan, archetype.ToString(), Math.Max(0, budget - (playerStart - Hero.MainHero.Gold)));
                 }
 
                 // Whatever gold the leader still holds goes back to the player BEFORE the cost is measured, so the
@@ -384,6 +391,51 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
+        /// One reason line per role slot that is still empty after the visit (proof log only, not counted as a skip).
+        /// Slots the role kit leaves empty are not reported; logging never throws into the purchase flow.
+        /// </summary>
+        private static void LogEmptySlots(Hero leader, ShoppingPlan plan, string archetype, int budgetLeft)
+        {
+            try
+            {
+                Equipment equipment = leader.BattleEquipment;
+                string who = leader.Name.ToString();
+                int weaponsToReport = plan.UnfilledWeapons;
+                for (int slot = 0; slot < LeaderEquipApplier.MaxWeaponSlots && weaponsToReport > 0; slot++)
+                {
+                    if (equipment.GetEquipmentFromSlot((EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot)).IsEmpty)
+                    {
+                        weaponsToReport--;
+                        string name = SlotNames.Weapon(slot);
+                        SuiteLog.SkipReason("shopping", who + " " + name, EmptySlotReason.NoneBought(name, budgetLeft));
+                    }
+                }
+
+                foreach (KeyValuePair<EquipSlot, bool> unfilled in plan.UnfilledArmor)
+                {
+                    if (!equipment.GetEquipmentFromSlot(ItemViewMapper.ToEquipmentIndex(unfilled.Key)).IsEmpty)
+                    {
+                        continue;
+                    }
+
+                    // No harness line while the horse is missing: the harness depends on it.
+                    if (unfilled.Key == EquipSlot.MountHarness && equipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty)
+                    {
+                        continue;
+                    }
+
+                    string name = SlotNames.Armor(unfilled.Key);
+                    SuiteLog.SkipReason("shopping", who + " " + name,
+                        unfilled.Value ? EmptySlotReason.NoneBought(name, budgetLeft) : EmptySlotReason.NoneOnOffer(name, archetype));
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Warn("empty-slot reasons for " + leader.Name + " failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>
         /// After a fault: sells every item still in transit in the leader's roster back to the town, so a
         /// half-finished purchase does not leave bought gear in the party. Failures are logged, never thrown.
         /// </summary>
@@ -405,7 +457,7 @@ namespace CompanionSuite.Integration
                         if (_applier.TryEquip(leader, emptied.Key, emptied.Value, out ignored))
                         {
                             inFlight.Remove(emptied.Value);
-                            SuiteLog.Notice("shopping recovery: put " + MarketGateway.Describe(emptied.Value) + " back into " + emptied.Key);
+                            SuiteLog.Notice("shopping recovery: put " + MarketGateway.Describe(emptied.Value) + " back into " + ItemViewMapper.SlotName(emptied.Key));
                         }
                     }
                 }
@@ -780,7 +832,7 @@ namespace CompanionSuite.Integration
                     SuiteLog.Decision("equip", leader.Name.ToString(),
                         (mode == ShopMode.MainParty ? "main party, " : "governor, ") + (purchase.Acquired[i].Source == OfferSource.TownMarket ? "bought" : "loot")
                             + " in " + settlement.Name + " (" + purchase.Step + ")",
-                        "swap " + targets[i],
+                        "swap " + ItemViewMapper.SlotName(targets[i]),
                         displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced),
                         MarketGateway.Describe(acquired[i]));
                     SuiteLog.Count("equip", ProofOutcome.Changed);

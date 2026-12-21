@@ -392,6 +392,21 @@ namespace CompanionSuite.Diagnostics
             }
         }
 
+        /// <summary>
+        /// A reason line for a slot that stays empty: deduped like <see cref="Skip"/> and written only with proof logging,
+        /// but not counted, so it neither inflates the skip counters nor hides the "pass ran, nothing happened" line.
+        /// </summary>
+        public static void SkipReason(string feature, string who, string reason)
+        {
+            lock (Gate)
+            {
+                if (_file != null && ProofLogging && Skips.ShouldLog(feature, who, reason))
+                {
+                    WriteToFile(ProofFormat.Skip(feature, who, reason));
+                }
+            }
+        }
+
         /// <summary>Forgets the last skip reasons, so a freshly loaded campaign logs its skips again.</summary>
         public static void ResetSkips()
         {

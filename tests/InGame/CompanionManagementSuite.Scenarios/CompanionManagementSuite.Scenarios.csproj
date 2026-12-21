@@ -150,6 +150,7 @@
     <Compile Include="PlayerArmorScenario.cs" />
     <Compile Include="SkirmisherEquipScenario.cs" />
     <Compile Include="MainPartyShoppingScenario.cs" />
+    <Compile Include="EmptySlotsScenario.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="SubModule.xml">

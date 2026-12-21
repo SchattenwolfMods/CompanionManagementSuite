@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CompanionSuite.Equip;
 
 namespace CompanionSuite.Shopping
 {
@@ -7,6 +8,15 @@ namespace CompanionSuite.Shopping
     public sealed class ShoppingPlan
     {
         public ShoppingPlan(IReadOnlyList<Purchase> purchases)
+            : this(purchases, null, 0, 0)
+        {
+        }
+
+        public ShoppingPlan(
+            IReadOnlyList<Purchase> purchases,
+            IReadOnlyList<KeyValuePair<EquipSlot, bool>> unfilledArmor,
+            int unfilledWeapons,
+            int remainingBudget)
         {
             if (purchases == null)
             {
@@ -14,6 +24,9 @@ namespace CompanionSuite.Shopping
             }
 
             Purchases = purchases;
+            UnfilledArmor = unfilledArmor ?? new List<KeyValuePair<EquipSlot, bool>>();
+            UnfilledWeapons = unfilledWeapons;
+            RemainingBudget = remainingBudget;
             int total = 0;
             for (int i = 0; i < purchases.Count; i++)
             {
@@ -24,6 +37,18 @@ namespace CompanionSuite.Shopping
         }
 
         public IReadOnlyList<Purchase> Purchases { get; }
+
+        /// <summary>
+        /// Armor/mount slots the role wants but the hero lacks and this plan does not fill; the flag tells whether a usable
+        /// offer for the slot exists (false = nothing on offer).
+        /// </summary>
+        public IReadOnlyList<KeyValuePair<EquipSlot, bool>> UnfilledArmor { get; }
+
+        /// <summary>Weapon pieces of the role kit that are neither worn nor bought by this plan.</summary>
+        public int UnfilledWeapons { get; }
+
+        /// <summary>Budget left after all planned purchases.</summary>
+        public int RemainingBudget { get; }
 
         /// <summary>Sum of <see cref="Purchase.NetCost"/> over all purchases.</summary>
         public int TotalNetCost { get; }
