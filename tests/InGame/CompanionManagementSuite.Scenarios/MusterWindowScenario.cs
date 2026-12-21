@@ -832,8 +832,10 @@ namespace CompanionManagementSuite.Scenarios
                 {
                     for (int k = 0; k < chain.Length - 1; k++)
                     {
-                        string extendProblem;
-                        float required = Math.Max(SpriteExtentPx(chain[k], false, out extendProblem), SpriteExtentPx(chain[k + 1], true, out extendProblem));
+                        string leftProblem;
+                        string rightProblem;
+                        float required = Math.Max(SpriteExtentPx(chain[k], false, out leftProblem), SpriteExtentPx(chain[k + 1], true, out rightProblem));
+                        string extendProblem = leftProblem ?? rightProblem;
                         if (extendProblem != null)
                         {
                             gaps.Add(tag + chain[k].Id + " -> " + chain[k + 1].Id + ": " + extendProblem);
