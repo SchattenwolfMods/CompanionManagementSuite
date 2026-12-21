@@ -17,6 +17,9 @@ namespace CompanionSuite.Equip
 
         /// <summary>Governor in place in an own town: buys at that town's market from the allowance.</summary>
         Governor = 3,
+
+        /// <summary>Idle hero (no party, no governor post) in a town of the player clan: buys at that market from the equipment pool.</summary>
+        Resident = 4,
     }
 
     /// <summary>Where a hero currently is, as far as the away pass cares.</summary>
@@ -52,6 +55,9 @@ namespace CompanionSuite.Equip
         /// <summary>The hero governs an own town and has arrived there (no party, staying in that town).</summary>
         public bool IsGovernorInPlace;
 
+        /// <summary>No party, no governor post, staying in a town (not a castle) of the player clan.</summary>
+        public bool IsIdleInTown;
+
         /// <summary>
         /// The hero's party is in a map event or a siege (as attacker or besieged), or the governed town is
         /// under siege: nobody re-equips in the middle of that.
@@ -81,10 +87,23 @@ namespace CompanionSuite.Equip
                 case AwayPartyKind.OwnClanParty:
                     return hero.LeadsParty ? AwayPath.Leader : AwayPath.Member;
                 case AwayPartyKind.None:
-                    return hero.IsGovernorInPlace ? AwayPath.Governor : AwayPath.None;
+                    if (hero.IsGovernorInPlace)
+                    {
+                        return AwayPath.Governor;
+                    }
+
+                    return hero.IsIdleInTown ? AwayPath.Resident : AwayPath.None;
                 default:
                     return AwayPath.None;
             }
+        }
+
+        /// <summary>The "in battle or siege" skip line: only for heroes this pass would otherwise handle (never for castle-bound idle heroes).</summary>
+        public static bool WantsSkipLine(AwayHeroFacts hero)
+        {
+            return hero.InBattleOrSiege
+                && (hero.PartyKind == AwayPartyKind.OwnClanParty
+                    || (hero.PartyKind == AwayPartyKind.None && (hero.IsGovernorInPlace || hero.IsIdleInTown)));
         }
     }
 
@@ -125,8 +144,8 @@ namespace CompanionSuite.Equip
     /// <summary>Counts of one away pass per path, for the single daily log line.</summary>
     public sealed class AwayTally
     {
-        private readonly int[] _checked = new int[4];
-        private readonly int[] _slots = new int[4];
+        private readonly int[] _checked = new int[5];
+        private readonly int[] _slots = new int[5];
         private int _governorsNotDue;
         private int _governorsSkipped;
         private int _itemsMovedToInventory;
@@ -143,7 +162,7 @@ namespace CompanionSuite.Equip
 
         public int TotalSlots
         {
-            get { return _slots[1] + _slots[2] + _slots[3]; }
+            get { return _slots[1] + _slots[2] + _slots[3] + _slots[4]; }
         }
 
         public void Add(AwayPath path, int slotsChanged)
@@ -180,6 +199,7 @@ namespace CompanionSuite.Equip
             return "members " + Checked(AwayPath.Member) + " checked/" + Slots(AwayPath.Member)
                 + " slot(s), leaders " + Checked(AwayPath.Leader) + "/" + Slots(AwayPath.Leader)
                 + ", governors " + Checked(AwayPath.Governor) + "/" + Slots(AwayPath.Governor)
+                + ", residents " + Checked(AwayPath.Resident) + "/" + Slots(AwayPath.Resident)
                 + " (" + _governorsNotDue + " not due, " + _governorsSkipped + " skipped); "
                 + _itemsMovedToInventory + " item(s) moved to your inventory";
         }

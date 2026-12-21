@@ -46,6 +46,9 @@ namespace CompanionManagementSuite.Scenarios
         private const string WornBodyId = "padded_leather_shirt";
         private const string BetterBodyId = "lamellar_with_scale_skirt";
         private const int Weekly = 10;
+
+        // Equipment pool percent for the run (T-0707): a non-leader hero spends only while the pool is on (P > 0).
+        private const int PoolPercent = 10;
         private const int Balance = 60000;
         private const int GoldAboveReserve = 150000;
         private const int TownGold = 400000;
@@ -159,6 +162,8 @@ namespace CompanionManagementSuite.Scenarios
             {
                 undo.Add(Step("all stored accounts", () => RestoreAccounts(allowance, accountsBefore)));
                 undo.Add(Step("MCM values", () => { mcmStart.Write(mcm); SettingsBridge.Apply(); }));
+                int poolPercentStart = allowance.EquipPoolPercent;
+                undo.Add(Step("equipment pool percent", () => { allowance.EquipPoolPercent = poolPercentStart; }));
                 undo.Add(Step("player gold", () => SetPlayerGold(playerGoldStart)));
                 undo.Add(Step("town gold and stock", () => RestoreTown(town, townGoldStart, townRoster, townBaseline, townElements)));
 
@@ -281,6 +286,7 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
+                allowance.EquipPoolPercent = PoolPercent;
                 AutomationLevel developmentBefore = profiles.GetProfile(a).DevelopmentAutomation;
                 int goldBeforeRound = Hero.MainHero.Gold;
                 long roundOffset = CompanionFixture.LogLength();
@@ -289,8 +295,9 @@ namespace CompanionManagementSuite.Scenarios
                 AllowanceAccount opened = StoredAccount(service, a);
                 ctx.Check("default.account-opened", opened != null, "the daily round opened an account for A (main party, Equip Auto)",
                     opened != null ? "account" : "none");
-                ctx.Check("default.weekly-autonomous", opened != null && opened.Percent == AutonomousDefault,
-                    "weekly amount == the autonomous default " + AutonomousDefault, opened != null ? opened.Percent.ToString() : "no account");
+                ctx.Check("default.weekly-pool", opened != null && opened.Percent == 0,
+                    "weekly amount == 0 (a non-leader is paid from the equipment pool, not the autonomous default " + AutonomousDefault + ")",
+                    opened != null ? opened.Percent.ToString() : "no account");
                 ctx.Check("default.balance-zero", opened != null && opened.Balance == 0, "balance 0", opened != null ? opened.Balance.ToString() : "no account");
                 ctx.Check("default.shops-on-own", opened != null && opened.ShopsOnOwn && !opened.Unlimited,
                     "shops on own on, not unlimited", opened != null ? "shops " + opened.ShopsOnOwn + ", unlimited " + opened.Unlimited : "no account");
@@ -314,21 +321,22 @@ namespace CompanionManagementSuite.Scenarios
 
                 dailyHandler.Invoke(profiles, null);
                 AllowanceAccount stays = StoredAccount(service, a);
-                ctx.Check("default.off-stays-off", stays != null && !stays.ShopsOnOwn && stays.Percent == AutonomousDefault,
+                ctx.Check("default.off-stays-off", stays != null && !stays.ShopsOnOwn && stays.Percent == 0,
                     "after switching shops-on-own off another round keeps the account and leaves it off",
                     stays == null ? "account gone" : "shops " + stays.ShopsOnOwn + ", weekly " + stays.Percent);
 
                 // ---- payday.*
                 int goldBeforePayday = Hero.MainHero.Gold;
                 int balanceBefore = stays != null ? stays.Balance : -1;
-                // A holds AutonomousDefault % of income: the credit is that share of the mod's own weekly net basis (0 without a surplus).
+                // The weekly equipment pool credits A his share: at most the whole pool (P % of the mod's weekly net basis, 0 without a surplus).
                 int paydayBasis = service.WeeklyIncomeBasis;
-                int paydayAmount = AllowanceIncome.AmountFor(AutonomousDefault, paydayBasis);
-                allowance.RunPayday();
+                int poolTotal = EquipPool.Pool(PoolPercent, paydayBasis);
+                allowance.RunEquipPool(AllowanceSettings.Current);
                 AllowanceAccount credited = StoredAccount(service, a);
-                ctx.Check("payday.credited", credited != null && credited.Balance == balanceBefore + paydayAmount,
-                    "A's balance rose by AmountFor(" + AutonomousDefault + " %, basis " + paydayBasis + ") (" + balanceBefore + " + " + paydayAmount + ")",
-                    credited == null ? "no account" : credited.Balance.ToString());
+                int delta = credited != null ? credited.Balance - balanceBefore : -1;
+                ctx.Check("payday.credited", credited != null && delta >= 0 && delta <= poolTotal,
+                    "A's balance rose by his pool share, 0 <= share <= pool " + poolTotal + " (" + PoolPercent + " %, basis " + paydayBasis + ", balance " + balanceBefore + ")",
+                    credited == null ? "no account" : "balance " + credited.Balance + " (+" + delta + ")");
                 ctx.Check("payday.gold-unchanged", Hero.MainHero.Gold == goldBeforePayday, "player gold unchanged",
                     (Hero.MainHero.Gold - goldBeforePayday).ToString("+0;-0;0"));
                 ctx.Check("payday.opens-no-account", StoredAccount(service, b) == null, "the payday opened no account for B", StoredAccount(service, b) == null ? "none" : "account exists");

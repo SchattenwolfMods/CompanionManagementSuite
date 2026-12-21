@@ -32,6 +32,15 @@ namespace CompanionSuite.Allowance
     /// <summary>Formats the one proof-log line per purchase step of the pool (T-0707 section 5). Engine-free.</summary>
     public static class PoolPurchaseLine
     {
+        /// <summary>
+        /// Whether a filled slot still gets the old per-slot <c>equip</c> line: always, except for a market purchase of a
+        /// pool-funded hero (that one is on the <c>[pool]</c> line). Loot equips and every leader purchase keep it.
+        /// </summary>
+        public static bool WritesEquipLine(bool poolFunded, bool fromMarket)
+        {
+            return !(poolFunded && fromMarket);
+        }
+
         public static string PathLabel(PoolPath path)
         {
             switch (path)

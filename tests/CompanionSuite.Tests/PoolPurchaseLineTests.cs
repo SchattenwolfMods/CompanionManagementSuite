@@ -57,5 +57,32 @@ namespace CompanionSuite.Tests
             p.Resale = 300;
             Assert.Contains("net -200", PoolPurchaseLine.Format(p));
         }
+
+        [Fact]
+        public void IdleLine_CarriesTownAndStep()
+        {
+            string line = PoolPurchaseLine.Format(Sample(PoolPath.Idle));
+            Assert.StartsWith("[pool] Arwen | path idle in Sargot, step Body, ", line);
+        }
+
+        [Theory]
+        [InlineData(false, true, true)]    // leader, market: keeps the equip line
+        [InlineData(false, false, true)]   // leader, loot
+        [InlineData(true, false, true)]    // pool path, loot: keeps the equip line
+        [InlineData(true, true, false)]    // pool path, market: [pool] line instead
+        public void WritesEquipLine_OnlyNotForPoolMarketBuys(bool poolFunded, bool fromMarket, bool expected)
+        {
+            Assert.Equal(expected, PoolPurchaseLine.WritesEquipLine(poolFunded, fromMarket));
+        }
+
+        [Fact]
+        public void PoolSettingsCopy_HasFullCap_LeaderSettingsKeepForty()
+        {
+            var shared = new CompanionSuite.Shopping.ShoppingSettings();
+            Assert.Equal(0.40, shared.MaxShareOfBudgetPerItem, 6);
+            CompanionSuite.Shopping.ShoppingSettings pool = shared.WithMaxShareOfBudgetPerItem(EquipPool.PerItemShare);
+            Assert.Equal(1.0, pool.MaxShareOfBudgetPerItem, 6);
+            Assert.Equal(0.40, shared.MaxShareOfBudgetPerItem, 6);
+        }
     }
 }

@@ -245,5 +245,52 @@ namespace CompanionSuite.Tests
             Assert.Equal(2, report[0].Slots);
             Assert.Empty(summary.TakeReport(9));
         }
+
+        // ---- T-0707 S3: resident (idle in a player town) ---------------------------------------------
+
+        [Fact]
+        public void IdleInPlayerTown_IsResident()
+        {
+            AwayHeroFacts facts = Base(AwayPartyKind.None);
+            facts.IsIdleInTown = true;
+            Assert.Equal(AwayPath.Resident, AwayEquipEligibility.Classify(facts));
+        }
+
+        [Fact]
+        public void IdleInCastle_IsNotClassified_AndGetsNoSkipLine()
+        {
+            AwayHeroFacts facts = Base(AwayPartyKind.None);   // castle: IsIdleInTown stays false, not a governor
+            facts.InBattleOrSiege = true;
+            Assert.Equal(AwayPath.None, AwayEquipEligibility.Classify(facts));
+            Assert.False(AwayEquipEligibility.WantsSkipLine(facts));
+        }
+
+        [Fact]
+        public void IdleInTownUnderSiege_GetsSkipLine_GovernorToo()
+        {
+            AwayHeroFacts idle = Base(AwayPartyKind.None);
+            idle.IsIdleInTown = true;
+            idle.InBattleOrSiege = true;
+            Assert.True(AwayEquipEligibility.WantsSkipLine(idle));
+
+            AwayHeroFacts governor = Base(AwayPartyKind.None);
+            governor.IsGovernorInPlace = true;
+            governor.InBattleOrSiege = true;
+            Assert.True(AwayEquipEligibility.WantsSkipLine(governor));
+
+            idle.InBattleOrSiege = false;
+            Assert.False(AwayEquipEligibility.WantsSkipLine(idle));
+        }
+
+        [Fact]
+        public void Tally_CountsResidents_InLineAndTotal()
+        {
+            var tally = new AwayTally();
+            tally.Add(AwayPath.Resident, 2);
+            tally.Add(AwayPath.Resident, 1);
+            Assert.Equal(2, tally.Checked(AwayPath.Resident));
+            Assert.Equal(3, tally.TotalSlots);
+            Assert.Contains("residents 2/3", tally.Line());
+        }
     }
 }

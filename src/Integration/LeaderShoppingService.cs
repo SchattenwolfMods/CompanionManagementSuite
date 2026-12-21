@@ -78,6 +78,27 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
+        /// One market visit of a hero who is idle in a town of the player clan (no party, no governor post), paid from the
+        /// equipment pool like a governor's: direct trade through the visit scratch roster, nothing stays in the settlement.
+        /// No chat line of its own. Never creates an account.
+        /// </summary>
+        public ShoppingResult ShopAsResident(Hero hero)
+        {
+            Settlement town = hero?.CurrentSettlement;
+            ShoppingResult result = null;
+            try
+            {
+                result = Shop(hero, town, ShopMode.Resident);
+            }
+            finally
+            {
+                ReleaseTransitGuarded(result);
+            }
+
+            return result;
+        }
+
+        /// <summary>
         /// Releases the visit scratch roster in a <c>finally</c>: a fault here is logged and counted and must never replace the
         /// shopping result (or the exception in flight). Whatever could not move stays in the scratch roster instead of vanishing.
         /// </summary>
@@ -158,6 +179,20 @@ namespace CompanionSuite.Integration
 
             /// <summary>A companion in the main party: direct trade, the player's inventory is never used.</summary>
             MainParty = 2,
+
+            /// <summary>A hero idle in a town of the player clan: no party, no post, direct trade at that town (equipment pool).</summary>
+            Resident = 3,
+        }
+
+        /// <summary>What one purchase step did, for the <c>[pool]</c> proof line.</summary>
+        private sealed class StepReceipt
+        {
+            public readonly List<string> Slots = new List<string>();
+            public readonly List<string> OldItems = new List<string>();
+            public readonly List<string> NewItems = new List<string>();
+            public int Paid;
+            public int Received;
+            public bool MarketBuy;
         }
 
         private ShoppingResult Shop(Hero leader, Settlement settlement, ShopMode mode, Action<ShoppingResult> onExecuted = null)
@@ -172,6 +207,9 @@ namespace CompanionSuite.Integration
                 case ShopMode.MainParty:
                     skip = CheckMainPartyEligibility(leader, settlement, out account);
                     break;
+                case ShopMode.Resident:
+                    skip = CheckResidentEligibility(leader, settlement, out account);
+                    break;
                 default:
                     skip = CheckEligibility(leader, settlement, out account);
                     break;
@@ -183,10 +221,29 @@ namespace CompanionSuite.Integration
                 return ShoppingResult.Skipped(skip);
             }
 
+            // Pool-funded = every non-leader mode: P = 0 blocks spending, Unlimited is ignored, the per-item cap is 1.0 (on a copy).
+            bool poolFunded = mode != ShopMode.Leader;
+            if (poolFunded)
+            {
+                if (!EquipPool.MaySpend(_allowance.EquipPoolPercent))
+                {
+                    const string poolOff = "equipment pool is off";
+                    SuiteLog.Skip("shopping", leader.Name.ToString(), poolOff);
+                    return ShoppingResult.Skipped(poolOff);
+                }
+
+                if (account.ClearUnlimited())
+                {
+                    _allowance.Save(leader, account);
+                    SuiteLog.Notice("pool: non-leader unlimited cleared for " + leader.Name);
+                }
+            }
+
+            ShoppingSettings settings = poolFunded ? Settings.WithMaxShareOfBudgetPerItem(EquipPool.PerItemShare) : Settings;
             AllowanceSettings allowanceSettings = AllowanceSettings.Current;
             int reserve = PlayerReserve.Current();
             int playerStart = Hero.MainHero.Gold;
-            int budget = account.AvailableBudget(playerStart, reserve);
+            int budget = poolFunded ? account.PoolBudget(playerStart, reserve) : account.AvailableBudget(playerStart, reserve);
 
             if (mode == ShopMode.MainParty)
             {
@@ -257,7 +314,7 @@ namespace CompanionSuite.Integration
                         snapshot.WornWeapons,
                         snapshot.Offers,
                         Math.Max(0, budget),
-                        Settings,
+                        settings,
                         snapshot.TownGold,
                         preference);
                     ShoppingPlan plan = _planner.Plan(request);
@@ -272,10 +329,18 @@ namespace CompanionSuite.Integration
                     foreach (Purchase purchase in plan.Purchases)
                     {
                         int spentSoFar = playerStart - Hero.MainHero.Gold;
+                        int purseBefore = Hero.MainHero.Gold;
                         string detail;
+                        var receipt = new StepReceipt();
                         StopKind stop = ExecuteStep(
-                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots,
+                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots, receipt,
                             purchase.ByPreference ? ", preference " + preference.Describe() : string.Empty, out detail);
+                        if (poolFunded && receipt.MarketBuy)
+                        {
+                            LogPoolStep(leader, settlement, mode, purchase, receipt, account.Balance - spentSoFar,
+                                account.Balance - (playerStart - Hero.MainHero.Gold), purseBefore);
+                        }
+
                         if (stop != StopKind.None)
                         {
                             result.StopReason = detail;
@@ -359,7 +424,7 @@ namespace CompanionSuite.Integration
                 scope.Dispose();
             }
 
-            if (result.BoughtItemIds.Count > 0 && mode != ShopMode.Governor)
+            if (result.BoughtItemIds.Count > 0 && mode != ShopMode.Governor && mode != ShopMode.Resident)
             {
                 _allowance.NotePurchase(leader);
             }
@@ -637,6 +702,47 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
+        /// Null if a hero idle in a town of the player clan may shop there now, else the reason why not. Same account rule as
+        /// the governor: an existing account with self-shopping on (the pool creates it), never created here. A castle-bound
+        /// hero never gets here (the away pass does not classify him), so there is no skip line for him.
+        /// </summary>
+        private string CheckResidentEligibility(Hero hero, Settlement settlement, out AllowanceAccount account)
+        {
+            account = null;
+            if (!AllowanceSettings.Current.Enabled)
+            {
+                return "allowance disabled";
+            }
+
+            if (hero == null || settlement == null || hero == Hero.MainHero)
+            {
+                return "no hero or town";
+            }
+
+            if (!HeroEligibility.IsIdleInPlayerTown(hero) || hero.CurrentSettlement != settlement)
+            {
+                return "not idle in a town of the player clan";
+            }
+
+            if (!_allowance.TryGetAccount(hero, out account))
+            {
+                return "no allowance account";
+            }
+
+            if (!account.ShopsOnOwn)
+            {
+                return "shopping on own is off";
+            }
+
+            if (settlement.IsUnderSiege)
+            {
+                return "town under siege";
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Null if the companion may shop in this town now, else the stable reason why not (no names, no numbers: the
         /// skip dedupe relies on it). Never creates an account. The budget is checked by the caller.
         /// </summary>
@@ -733,6 +839,7 @@ namespace CompanionSuite.Integration
             ShoppingResult result,
             List<EquipmentElement> inFlight,
             List<KeyValuePair<EquipmentIndex, EquipmentElement>> emptiedSlots,
+            StepReceipt receipt,
             string preferenceNote,
             out string detail)
         {
@@ -830,6 +937,8 @@ namespace CompanionSuite.Integration
                 bought.Add(acquired[i]);
                 paidFor.Add(paid);
                 paidByIndex[i] = paid;
+                receipt.Paid += paid;
+                receipt.MarketBuy = true;
                 inFlight.Add(acquired[i]);
             }
 
@@ -860,12 +969,25 @@ namespace CompanionSuite.Integration
                 inFlight.Remove(acquired[i]);
                 // One proof line per filled slot in every mode: hero, slot, item, source and the gold paid (loot: 0).
                 bool fromMarket = purchase.Acquired[i].Source == OfferSource.TownMarket;
-                string modeLabel = mode == ShopMode.MainParty ? "main party, " : mode == ShopMode.Governor ? "governor, " : "party leader, ";
-                SuiteLog.Decision("equip", leader.Name.ToString(),
-                    modeLabel + (fromMarket ? "bought" : "loot") + " in " + settlement.Name + " (" + purchase.Step + "), paid " + paidByIndex[i] + " gold" + preferenceNote,
-                    "swap " + ItemViewMapper.SlotName(targets[i]),
-                    displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced),
-                    MarketGateway.Describe(acquired[i]));
+                string modeLabel = mode == ShopMode.MainParty ? "main party, " : mode == ShopMode.Governor ? "governor, "
+                    : mode == ShopMode.Resident ? "idle, " : "party leader, ";
+                if (fromMarket)
+                {
+                    receipt.Slots.Add(ItemViewMapper.SlotName(targets[i]));
+                    receipt.OldItems.Add(displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced));
+                    receipt.NewItems.Add(MarketGateway.Describe(acquired[i]));
+                }
+
+                // A market purchase of a pool-funded hero is written once per step on the [pool] line; loot and leaders keep this line.
+                if (PoolPurchaseLine.WritesEquipLine(mode != ShopMode.Leader, fromMarket))
+                {
+                    SuiteLog.Decision("equip", leader.Name.ToString(),
+                        modeLabel + (fromMarket ? "bought" : "loot") + " in " + settlement.Name + " (" + purchase.Step + "), paid " + paidByIndex[i] + " gold" + preferenceNote,
+                        "swap " + ItemViewMapper.SlotName(targets[i]),
+                        displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced),
+                        MarketGateway.Describe(acquired[i]));
+                }
+
                 if (MarketGateway.TradesDirectly(leader))
                 {
                     // Party leaders are counted by their per-visit "shopping" decision instead.
@@ -919,6 +1041,7 @@ namespace CompanionSuite.Integration
                 {
                     inFlight.Remove(old);
                     result.SoldItemIds.Add(old.Item.StringId);
+                    receipt.Received += received;
                 }
                 else
                 {
@@ -930,6 +1053,35 @@ namespace CompanionSuite.Integration
             }
 
             return StopKind.None;
+        }
+
+        /// <summary>One <c>[pool]</c> proof line for a purchase step of a pool-funded hero; logging never throws into the purchase flow.</summary>
+        private static void LogPoolStep(
+            Hero hero, Settlement settlement, ShopMode mode, Purchase purchase, StepReceipt receipt, int shareBefore, int shareAfter, int purseBefore)
+        {
+            try
+            {
+                SuiteLog.Line(PoolPurchaseLine.Format(new PoolPurchase
+                {
+                    Hero = hero.Name.ToString(),
+                    Path = mode == ShopMode.Governor ? PoolPath.Governor : mode == ShopMode.Resident ? PoolPath.Idle : PoolPath.MainParty,
+                    Town = settlement.Name.ToString(),
+                    Step = purchase.Step.ToString(),
+                    Slot = string.Join("+", receipt.Slots),
+                    OldItem = string.Join(" + ", receipt.OldItems),
+                    NewItem = string.Join(" + ", receipt.NewItems),
+                    Price = receipt.Paid,
+                    Resale = receipt.Received,
+                    ShareBefore = Math.Max(0, shareBefore),
+                    ShareAfter = Math.Max(0, shareAfter),
+                    PurseBefore = purseBefore,
+                    PurseAfter = Hero.MainHero.Gold,
+                }));
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("pool proof line " + hero.Name, ex);
+            }
         }
 
         /// <summary>Undoes the market units of a step that could not be completed; logs failures and the spread loss.</summary>

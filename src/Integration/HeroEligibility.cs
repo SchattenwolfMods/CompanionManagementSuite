@@ -100,6 +100,24 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
+        /// A hero of the player clan with no party and no governor post who stays in a town of the player clan (T-0707): the
+        /// heroes the equipment pool also pays. A hero in a castle, in transit or in a foreign town is not idle in this sense.
+        /// </summary>
+        public static bool IsIdleInPlayerTown(Hero hero)
+        {
+            Settlement here = hero?.CurrentSettlement;
+            return IsManageable(hero)
+                && hero != Hero.MainHero
+                && hero.Clan == Clan.PlayerClan
+                && hero.PartyBelongedTo == null
+                && hero.GovernorOf == null
+                && here != null
+                && here.IsTown
+                && here.Town != null
+                && here.OwnerClan == Clan.PlayerClan;
+        }
+
+        /// <summary>
         /// A governor who has arrived in a town of the player's clan: appointed there, staying there, in no
         /// party. A governor still on the way (or tied to a party) is not "in place".
         /// </summary>

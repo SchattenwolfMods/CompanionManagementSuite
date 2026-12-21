@@ -91,8 +91,7 @@ namespace CompanionSuite.Integration
 
                         if (path == AwayPath.None)
                         {
-                            if (facts.InBattleOrSiege && (facts.PartyKind == AwayPartyKind.OwnClanParty
-                                || (facts.PartyKind == AwayPartyKind.None && facts.IsGovernorInPlace)))
+                            if (AwayEquipEligibility.WantsSkipLine(facts))
                             {
                                 SuiteLog.Skip("equip", hero.Name.ToString(), "in battle or siege");
                             }
@@ -139,7 +138,7 @@ namespace CompanionSuite.Integration
         /// <summary>Slots changed for the hero, or -1 when the hero was not handled today (governor not due or skipped).</summary>
         private int RunPath(Hero hero, CompanionProfile profile, AwayPath path, int day, AwayTally tally, HashSet<string> locked, bool allowShopping)
         {
-            if (path == AwayPath.Governor)
+            if (path == AwayPath.Governor || path == AwayPath.Resident)
             {
                 // Session start never buys: the cadence is stateless per day, so a save/reload on a due day
                 // would let the governor spend money a second time. The daily tick does the shopping.
@@ -154,7 +153,7 @@ namespace CompanionSuite.Integration
                     return -1;
                 }
 
-                ShoppingResult result = _shopping.ShopAsGovernor(hero);
+                ShoppingResult result = path == AwayPath.Resident ? _shopping.ShopAsResident(hero) : _shopping.ShopAsGovernor(hero);
                 if (result == null || !result.Ran)
                 {
                     // No account, siege, switched off ...: skipped, not counted as a checked governor.
@@ -283,9 +282,11 @@ namespace CompanionSuite.Integration
                 PartyKind = HeroEligibility.PartyKindOf(hero),
                 LeadsParty = party != null && party.LeaderHero == hero,
                 IsGovernorInPlace = HeroEligibility.IsGovernorInPlace(hero),
+                IsIdleInTown = HeroEligibility.IsIdleInPlayerTown(hero),
                 InBattleOrSiege = party != null
                     ? party.MapEvent != null || party.SiegeEvent != null || party.BesiegedSettlement != null
-                    : governed != null && (governed.IsUnderSiege || governed.SiegeEvent != null),
+                    : (governed ?? hero.CurrentSettlement) != null
+                        && ((governed ?? hero.CurrentSettlement).IsUnderSiege || (governed ?? hero.CurrentSettlement).SiegeEvent != null),
             };
         }
     }

@@ -17,13 +17,14 @@ namespace CompanionSuite.Integration
 
         /// <summary>
         /// Who may hold an allowance account: an own party leader, a governor in place in a town of the
-        /// player's clan (so the governor can shop at that town's market, see <see cref="AwayEquipService"/>), or a
-        /// companion who travels with the main party (D19, they shop at the town they enter).
+        /// player's clan (so the governor can shop at that town's market, see <see cref="AwayEquipService"/>), a
+        /// companion who travels with the main party (D19, they shop at the town they enter), or a hero idle in a town of the player clan.
         /// </summary>
         public bool IsEligible(Hero hero)
         {
             return HeroEligibility.IsOwnPartyLeader(hero)
                 || HeroEligibility.IsMainPartyCompanion(hero)
+                || HeroEligibility.IsIdleInPlayerTown(hero)
                 || (hero != Hero.MainHero && HeroEligibility.IsGovernorInPlace(hero) && HeroEligibility.IsManageable(hero));
         }
 
@@ -96,6 +97,9 @@ namespace CompanionSuite.Integration
         {
             _behavior.SetLastPurchaseDay(hero, CampaignTime.Now.ToDays);
         }
+
+        /// <summary>The equipment pool setting in percent (0 = off; non-leaders may not spend then).</summary>
+        public int EquipPoolPercent => _behavior.EquipPoolPercent;
 
         /// <summary>The clan's weekly net income the percentages apply to (rolling average; 0 or less = no surplus).</summary>
         public int WeeklyIncomeBasis => _behavior.WeeklyIncomeBasis;
