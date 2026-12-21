@@ -68,6 +68,38 @@ namespace CompanionSuite.Allowance
         }
 
         /// <summary>
+        /// Pool credit of a non-leader (T-0707): adds <paramref name="share"/>, but never lifts the balance above
+        /// <paramref name="ceiling"/>. A balance already at or above the ceiling gets nothing and loses nothing. Ignores
+        /// <see cref="Unlimited"/> and <see cref="Percent"/>. Returns the amount credited.
+        /// </summary>
+        public int CreditShare(int share, int ceiling)
+        {
+            long credit = Math.Max(0, Math.Min((long)share, (long)ceiling - Balance));
+            if (credit <= 0)
+            {
+                return 0;
+            }
+
+            Balance = (int)Math.Min(int.MaxValue, Balance + credit);
+            return (int)credit;
+        }
+
+        /// <summary>Budget of a pool-funded (non-leader) hero: the balance bounded by the purse above the reserve; <see cref="Unlimited"/> is ignored.</summary>
+        public int PoolBudget(int playerGold, int minimumReserve)
+        {
+            int spendable = Math.Max(0, Math.Max(0, playerGold) - Math.Max(0, minimumReserve));
+            return Math.Min(Balance, spendable);
+        }
+
+        /// <summary>Drops a leftover Unlimited flag of a non-leader. Returns true when it was set.</summary>
+        public bool ClearUnlimited()
+        {
+            bool was = Unlimited;
+            Unlimited = false;
+            return was;
+        }
+
+        /// <summary>
         /// What the leader may spend right now: the balance (or unlimited) bounded by the player's gold
         /// above the minimum reserve.
         /// </summary>

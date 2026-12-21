@@ -23,5 +23,16 @@ namespace CompanionSuite.Shopping
 
         /// <summary>Prefer qualifying own party loot (price 0) over market offers.</summary>
         public bool UseOwnLootFirst { get; set; } = true;
+
+        /// <summary>
+        /// A copy for one request with only <see cref="MaxShareOfBudgetPerItem"/> changed. The shared settings object is
+        /// never mutated (the pool path must not leak its cap to leaders).
+        /// </summary>
+        public ShoppingSettings WithMaxShareOfBudgetPerItem(double share)
+        {
+            var copy = (ShoppingSettings)MemberwiseClone();
+            copy.MaxShareOfBudgetPerItem = share;
+            return copy;
+        }
     }
 }

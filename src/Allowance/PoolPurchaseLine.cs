@@ -1,0 +1,64 @@
+using System.Globalization;
+
+namespace CompanionSuite.Allowance
+{
+    /// <summary>Which route a pool-funded purchase took (W6): replaces the old two-way ternary in the proof line.</summary>
+    public enum PoolPath
+    {
+        MainParty = 0,
+        Governor,
+        /// <summary>Idle hero in a town (ShopMode.Resident).</summary>
+        Idle,
+    }
+
+    /// <summary>The numbers of one purchase step of a pool-funded hero.</summary>
+    public sealed class PoolPurchase
+    {
+        public string Hero;
+        public PoolPath Path;
+        public string Town;
+        public string Step;
+        public string Slot;
+        public string OldItem;
+        public string NewItem;
+        public int Price;
+        public int Resale;
+        public int ShareBefore;
+        public int ShareAfter;
+        public int PurseBefore;
+        public int PurseAfter;
+    }
+
+    /// <summary>Formats the one proof-log line per purchase step of the pool (T-0707 section 5). Engine-free.</summary>
+    public static class PoolPurchaseLine
+    {
+        public static string PathLabel(PoolPath path)
+        {
+            switch (path)
+            {
+                case PoolPath.Governor:
+                    return "governor";
+                case PoolPath.Idle:
+                    return "idle";
+                default:
+                    return "main party";
+            }
+        }
+
+        /// <summary>
+        /// <c>[pool] hero | path P in town, step S, slot old -> new | price p, resale r, net n | share balance b0 -> b1, purse g0 -> g1</c>.
+        /// Net = price - resale.
+        /// </summary>
+        public static string Format(PoolPurchase p)
+        {
+            CultureInfo c = CultureInfo.InvariantCulture;
+            int net = p.Price - p.Resale;
+            return "[pool] " + p.Hero
+                + " | path " + PathLabel(p.Path) + " in " + p.Town + ", step " + p.Step + ", " + p.Slot + " "
+                + (string.IsNullOrEmpty(p.OldItem) ? "(empty)" : p.OldItem) + " -> " + p.NewItem
+                + " | price " + p.Price.ToString(c) + ", resale " + p.Resale.ToString(c) + ", net " + net.ToString(c)
+                + " | share balance " + p.ShareBefore.ToString(c) + " -> " + p.ShareAfter.ToString(c)
+                + ", purse " + p.PurseBefore.ToString(c) + " -> " + p.PurseAfter.ToString(c);
+        }
+    }
+}
