@@ -52,6 +52,8 @@ namespace CompanionSuite.UI.Gauntlet
             ShowCombatHorseArcher = icon == CombatIcon.HorseArcher;
 
             List<PartySupportRole> jobs = PartyJobs(hero);
+            Section = SectionOf(hero);
+            RoleRank = RosterSections.RoleRank(jobs);
             ShowRoleScout = jobs.Contains(PartySupportRole.Scout);
             ShowRoleQuartermaster = jobs.Contains(PartySupportRole.Quartermaster);
             ShowRoleEngineer = jobs.Contains(PartySupportRole.Engineer);
@@ -67,6 +69,7 @@ namespace CompanionSuite.UI.Gauntlet
         {
             Hero = player;
             IsPlayer = true;
+            Section = RosterSection.Player;
             _onSelected = onSelected;
             Visual = BuildVisual(player);
             _nameText = player.Name?.ToString() ?? string.Empty;
@@ -77,6 +80,11 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         public Hero Hero { get; }
+
+        /// <summary>The overview block this tile sits in, and its sort rank inside it.</summary>
+        public RosterSection Section { get; }
+
+        public int RoleRank { get; }
 
         /// <summary>True for the player's own tile (first in the grid, drawn selected).</summary>
         [DataSourceProperty]
@@ -265,6 +273,18 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             return jobs;
+        }
+
+        /// <summary>
+        /// Read from the same <see cref="Hero.PartyBelongedTo"/> as the party role icons (<see cref="PartyJobs"/>), so
+        /// icon and section cannot disagree. Priority: <see cref="RosterSections.Classify"/>.
+        /// </summary>
+        public static RosterSection SectionOf(Hero hero)
+        {
+            MobileParty party = hero.PartyBelongedTo;
+            bool inPlayerParty = party != null && party == MobileParty.MainParty;
+            bool leadsOwnParty = party != null && !inPlayerParty && party.LeaderHero == hero;
+            return RosterSections.Classify(hero.IsPrisoner, leadsOwnParty, hero.GovernorOf != null, inPlayerParty);
         }
 
         internal static string JobLabel(PartySupportRole role)

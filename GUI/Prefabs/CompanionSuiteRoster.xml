@@ -3,7 +3,7 @@
     Companion roster (Alt+A). Native look only (PRINZIPIEN section 1): the same popup recipe as the Muster
     window (canvas + gradient + divider + frame_9 + Popup.CloseButton, footer Done button) and the Clan screen
     tile (Clan.Item.Tuple, sprite category ui_clan, loaded by RosterGauntletScreen) in a wrapping grid of portrait
-    tiles: the player first (drawn selected), then every companion. The portrait is the vanilla bust render
+    tiles: the player first (drawn selected), then every companion in one block per activity (RosterSections). The portrait is the vanilla bust render
     (ImageIdentifierWidget bound to CharacterImageIdentifierVM). Corner icons are vanilla sprites (formation icons
     for the combat role at the left, the skill icons of scouting/steward/engineering/medicine for the party roles at
     the right); the name colour is the automation mode (Auto gold, Mixed cream, Manual grey) with a legend line
@@ -486,60 +486,70 @@
 
                         <Widget Id="GridArea" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="@GridTop" MarginBottom="34">
                           <Children>
-                            <ScrollablePanel Id="HeroScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\HeroList" VerticalScrollbar="..\HeroScrollbar\Scrollbar">
+                            <ScrollablePanel Id="HeroScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\HeroSections" VerticalScrollbar="..\HeroScrollbar\Scrollbar">
                               <Children>
                                 <Widget Id="ClipRect" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true">
                                   <Children>
 
-                                    <GridWidget Id="HeroList" DataSource="{Heroes}" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" DefaultCellWidth="175" DefaultCellHeight="150" ColumnCount="6">
+                                    <!--One block per activity: heading (none over the player's tile) and its own tile grid-->
+                                    <ListPanel Id="HeroSections" DataSource="{Sections}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
                                       <ItemTemplate>
-
-                                        <!--One tile: portrait, name, one status line; the whole tile is the button. The side strips next to the
-                                            portrait (26 wide, TileGridLayout.PortraitInset) hold the corner icons: combat role top-left, party
-                                            roles top-right. The name sits in a fixed-height box with one text per automation mode.
-                                            The hint widget is the last child of the Fixed tile (vanilla ClansPanel pattern).-->
-                                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="@TileWidth" SuggestedHeight="@TileHeight" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Item.Tuple" IsSelected="@IsPlayer" Command.Click="ExecuteSelect" UpdateChildrenStates="true">
+                                        <ListPanel Id="RosterSection" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
                                           <Children>
-                                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" VerticalAlignment="Top" MarginTop="8" StackLayout.LayoutMethod="VerticalTopToBottom">
-                                              <Children>
-                                                <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="@PortraitWidth" SuggestedHeight="@PortraitHeight" HorizontalAlignment="Center">
+                                            <TextWidget Id="RosterSectionTitle" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="34" Brush="Clan.Tuple.Name.Text" Brush.FontSize="20" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" IsVisible="@HasTitle" Text="@TitleText" />
+                                            <GridWidget Id="HeroList" DataSource="{Heroes}" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" DefaultCellWidth="175" DefaultCellHeight="150" ColumnCount="6">
+                                              <ItemTemplate>
+
+                                                <!--One tile: portrait, name, one status line; the whole tile is the button. The side strips next to the
+                                                    portrait (26 wide, TileGridLayout.PortraitInset) hold the corner icons: combat role top-left, party
+                                                    roles top-right. The name sits in a fixed-height box with one text per automation mode.
+                                                    The hint widget is the last child of the Fixed tile (vanilla ClansPanel pattern).-->
+                                                <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="@TileWidth" SuggestedHeight="@TileHeight" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Item.Tuple" IsSelected="@IsPlayer" Command.Click="ExecuteSelect" UpdateChildrenStates="true">
                                                   <Children>
-                                                    <ImageIdentifierWidget DataSource="{Visual}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" AdditionalArgs="@AdditionalArgs" ImageId="@Id" TextureProviderName="@TextureProviderName" IsEnabled="false" />
+                                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" VerticalAlignment="Top" MarginTop="8" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                                      <Children>
+                                                        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="@PortraitWidth" SuggestedHeight="@PortraitHeight" HorizontalAlignment="Center">
+                                                          <Children>
+                                                            <ImageIdentifierWidget DataSource="{Visual}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" AdditionalArgs="@AdditionalArgs" ImageId="@Id" TextureProviderName="@TextureProviderName" IsEnabled="false" />
+                                                          </Children>
+                                                        </Widget>
+                                                        <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginLeft="6" MarginRight="6" MarginTop="3">
+                                                          <Children>
+                                                            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Tuple.Name.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsAutoMode" Text="@NameText" />
+                                                            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsMixedMode" Text="@NameText" />
+                                                            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Management.PartyStrength.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsManualMode" Text="@NameText" />
+                                                          </Children>
+                                                        </Widget>
+                                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="20" MarginLeft="6" MarginRight="6" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="13" Brush.TextHorizontalAlignment="Center" Text="@StatusText" />
+                                                      </Children>
+                                                    </ListPanel>
+
+                                                    <!--Combat role icon, top-left (one of four vanilla formation icons)-->
+                                                    <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_infantry" IsVisible="@ShowCombatInfantry" />
+                                                    <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_bow" IsVisible="@ShowCombatBow" />
+                                                    <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_cavalry" IsVisible="@ShowCombatCavalry" />
+                                                    <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_horse_archer" IsVisible="@ShowCombatHorseArcher" />
+
+                                                    <!--Party role icons, top-right, stacked: the skill icon of the role (scout, steward = quartermaster, engineering, medicine = surgeon)-->
+                                                    <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="22" HorizontalAlignment="Right" VerticalAlignment="Top" MarginRight="2" MarginTop="10" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                                      <Children>
+                                                        <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_scouting_tiny" IsVisible="@ShowRoleScout" />
+                                                        <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_steward_tiny" IsVisible="@ShowRoleQuartermaster" />
+                                                        <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_engineering_tiny" IsVisible="@ShowRoleEngineer" />
+                                                        <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_medicine_tiny" IsVisible="@ShowRoleSurgeon" />
+                                                      </Children>
+                                                    </ListPanel>
+
+                                                    <HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                                   </Children>
-                                                </Widget>
-                                                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginLeft="6" MarginRight="6" MarginTop="3">
-                                                  <Children>
-                                                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Tuple.Name.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsAutoMode" Text="@NameText" />
-                                                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsMixedMode" Text="@NameText" />
-                                                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true" Brush="Clan.Management.PartyStrength.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" IsVisible="@IsManualMode" Text="@NameText" />
-                                                  </Children>
-                                                </Widget>
-                                                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="20" MarginLeft="6" MarginRight="6" ClipContents="true" Brush="Clan.Tuple.Location.Text" Brush.FontSize="13" Brush.TextHorizontalAlignment="Center" Text="@StatusText" />
-                                              </Children>
-                                            </ListPanel>
+                                                </ButtonWidget>
 
-                                            <!--Combat role icon, top-left (one of four vanilla formation icons)-->
-                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_infantry" IsVisible="@ShowCombatInfantry" />
-                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_bow" IsVisible="@ShowCombatBow" />
-                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_cavalry" IsVisible="@ShowCombatCavalry" />
-                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="2" MarginTop="10" Sprite="General\TroopTypeIcons\icon_troop_type_horse_archer" IsVisible="@ShowCombatHorseArcher" />
-
-                                            <!--Party role icons, top-right, stacked: the skill icon of the role (scout, steward = quartermaster, engineering, medicine = surgeon)-->
-                                            <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="22" HorizontalAlignment="Right" VerticalAlignment="Top" MarginRight="2" MarginTop="10" StackLayout.LayoutMethod="VerticalTopToBottom">
-                                              <Children>
-                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_scouting_tiny" IsVisible="@ShowRoleScout" />
-                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_steward_tiny" IsVisible="@ShowRoleQuartermaster" />
-                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_engineering_tiny" IsVisible="@ShowRoleEngineer" />
-                                                <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="22" SuggestedHeight="22" Sprite="SPGeneral\Skills\gui_skills_icon_medicine_tiny" IsVisible="@ShowRoleSurgeon" />
-                                              </Children>
-                                            </ListPanel>
-
-                                            <HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                              </ItemTemplate>
+                                            </GridWidget>
                                           </Children>
-                                        </ButtonWidget>
-
+                                        </ListPanel>
                                       </ItemTemplate>
-                                    </GridWidget>
+                                    </ListPanel>
 
                                   </Children>
                                 </Widget>

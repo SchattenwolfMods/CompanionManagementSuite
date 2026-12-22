@@ -657,9 +657,9 @@ namespace CompanionManagementSuite.Scenarios
             yield return ScenarioStep.Ticks(3);
             RosterItemVM item = o.Vm.Heroes.FirstOrDefault(t => t.Hero == hero);
             int index = item == null ? -1 : o.Vm.Heroes.IndexOf(item);
-            Widget list = o.Root.FindChild("HeroList", true);
-            ButtonWidget tile = list == null || index < 0 || index >= list.ChildCount ? null : list.GetChild(index) as ButtonWidget;
-            ctx.Check("ui.tile", tile != null, "the companion has a tile button in HeroList", tile == null ? "missing (index " + index + ")" : "index " + index);
+            var widgets = RosterWindowScenario.TileWidgets(o.Root);
+            ButtonWidget tile = index < 0 || index >= widgets.Count ? null : widgets[index] as ButtonWidget;
+            ctx.Check("ui.tile", tile != null, "the companion has a tile button in the roster", tile == null ? "missing (index " + index + ")" : "index " + index);
             if (tile == null)
             {
                 yield break;

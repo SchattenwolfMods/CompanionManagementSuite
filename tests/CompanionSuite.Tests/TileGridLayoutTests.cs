@@ -10,6 +10,37 @@ namespace CompanionSuite.Tests
         private const float Height = 560f;
 
         [Fact]
+        public void Every_section_starts_a_new_row_and_headings_take_height()
+        {
+            TileGridLayoutResult r = TileGridLayout.ComputeSections(Width, Height, new[] { 1, 2, 3 }, 2 * TileGridLayout.SectionHeaderHeight);
+
+            Assert.False(r.NeedsScroll);
+            Assert.Equal(3, r.Rows);
+            Assert.True(r.Rows * r.CellHeight + 2 * TileGridLayout.SectionHeaderHeight <= Height);
+        }
+
+        [Fact]
+        public void Twenty_one_tiles_in_sections_scroll_in_the_default_window()
+        {
+            TileGridLayoutResult r = TileGridLayout.ComputeSections(Width, Height, new[] { 1, 5, 2, 9, 4 }, 4 * TileGridLayout.SectionHeaderHeight);
+
+            Assert.True(r.NeedsScroll);
+            Assert.Equal(6, r.Columns);
+            Assert.Equal(6, r.Rows);
+        }
+
+        [Fact]
+        public void One_section_equals_the_plain_grid()
+        {
+            TileGridLayoutResult a = TileGridLayout.ComputeSections(Width, Height, new[] { 7 }, 0);
+            TileGridLayoutResult b = TileGridLayout.Compute(Width, Height, 7);
+
+            Assert.Equal(b.Columns, a.Columns);
+            Assert.Equal(b.TileWidth, a.TileWidth);
+            Assert.Equal(b.Rows, a.Rows);
+        }
+
+        [Fact]
         public void One_tile_gets_the_maximum_size_and_fills_no_second_row()
         {
             TileGridLayoutResult r = TileGridLayout.Compute(Width, Height, 1);

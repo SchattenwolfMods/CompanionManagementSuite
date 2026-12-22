@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
@@ -23,7 +25,8 @@ namespace CompanionSuite.UI.Gauntlet
         private readonly HeroDetailVM _heroDetail;
         private bool _isHeroDetailOpen;
         private string _openDetailName = string.Empty;
-        private MBBindingList<RosterItemVM> _heroes;
+        private readonly MBBindingList<RosterItemVM> _heroes;
+        private readonly MBBindingList<RosterSectionVM> _sections = new MBBindingList<RosterSectionVM>();
         private string _titleText;
         private string _subtitleText;
         private string _closeText;
@@ -87,25 +90,25 @@ namespace CompanionSuite.UI.Gauntlet
             Layout = TileGridLayout.Compute(_availableWidth, _availableHeight, 1);
 
             Refresh();
+            SuiteLog.Line(RosterSections.ProofLine(Sections.Select(s => new KeyValuePair<RosterSection, int>(s.Section, s.Heroes.Count))));
         }
 
-        [DataSourceProperty]
+        /// <summary>All tiles in display order (player first, then section by section). Owns the items; not bound itself.</summary>
         public MBBindingList<RosterItemVM> Heroes
         {
             get { return _heroes; }
-            set
-            {
-                if (value != _heroes)
-                {
-                    _heroes = value;
-                    OnPropertyChangedWithValue(value, "Heroes");
-                }
-            }
+        }
+
+        /// <summary>The non-empty blocks of the overview, each with its heading and tiles.</summary>
+        [DataSourceProperty]
+        public MBBindingList<RosterSectionVM> Sections
+        {
+            get { return _sections; }
         }
 
         /// <summary>
-        /// The grid sizing for the current width, height and tile count. The screen copies the column count and cell
-        /// size onto the GridWidget (its attributes cannot be bound here: a widget with a DataSource binds that
+        /// The grid sizing for the current width, height and tiles per section. The screen copies the column count and cell
+        /// size onto every section's GridWidget (its attributes cannot be bound here: a widget with a DataSource binds that
         /// source, which is the tile list); the tile and portrait sizes reach each tile through RosterItemVM.
         /// </summary>
         public TileGridLayoutResult Layout { get; private set; }
@@ -162,7 +165,8 @@ namespace CompanionSuite.UI.Gauntlet
 
         private void ApplyLayout()
         {
-            Layout = TileGridLayout.Compute(_availableWidth, _availableHeight, Heroes.Count);
+            Layout = TileGridLayout.ComputeSections(_availableWidth, _availableHeight, Sections.Select(s => s.Heroes.Count).ToList(),
+                TileGridLayout.SectionHeaderHeight * Sections.Count(s => s.HasTitle));
             LayoutVersion++;
             foreach (RosterItemVM item in Heroes)
             {
@@ -691,6 +695,8 @@ namespace CompanionSuite.UI.Gauntlet
         /// <summary>Rebuild the tiles from the current campaign state: the player first, then every companion.</summary>
         public void Refresh()
         {
+            Sections.Clear();
+
             // Clear() does not finalize the items; each tile owns a portrait image identifier that must be released.
             foreach (RosterItemVM old in Heroes)
             {
@@ -706,15 +712,17 @@ namespace CompanionSuite.UI.Gauntlet
             RefreshPlayerArmor();
             RefreshPool();
             PlayerDetailTitle = new TextObject("{=CMS_Roster_PlayerDetailTitle}Your character: {NAME}").SetTextVariable("NAME", _playerName).ToString();
+            var tiles = new List<RosterItemVM>();
             if (hasPlayer)
             {
-                Heroes.Add(new RosterItemVM(player, BuildPlayerTileText(), hero => ExecuteSelectPlayer()));
+                tiles.Add(new RosterItemVM(player, BuildPlayerTileText(), hero => ExecuteSelectPlayer()));
             }
 
             CompanionSuiteBehavior behavior = Campaign.Current?.GetCampaignBehavior<CompanionSuiteBehavior>();
             if (behavior == null)
             {
                 SubtitleText = new TextObject("{=CMS_Roster_NoCampaign}No campaign loaded.").ToString();
+                AddSections(tiles);
                 HasRows = false;
                 OnPropertyChanged("ShowRows");
                 ApplyLayout();
@@ -733,10 +741,11 @@ namespace CompanionSuite.UI.Gauntlet
 
                 CompanionProfile profile = behavior.GetProfile(hero);
                 string reason = SuggestionDisplay.Text(behavior.SuggestArchetype(hero));
-                Heroes.Add(new RosterItemVM(hero, profile, reason, OpenHeroDetail));
+                tiles.Add(new RosterItemVM(hero, profile, reason, OpenHeroDetail));
                 count++;
             }
 
+            AddSections(tiles);
             ApplyLayout();
             HasRows = count > 0;
             OnPropertyChanged("ShowRows");
@@ -745,6 +754,23 @@ namespace CompanionSuite.UI.Gauntlet
                 : new TextObject("{=CMS_Roster_Subtitle}Select a companion or family member to manage.").ToString();
 
             SuiteLog.Trace("roster screen built with " + count + " companion tile(s)");
+        }
+
+        /// <summary>Put the tiles into their sections and into <see cref="Heroes"/> in the same order.</summary>
+        private void AddSections(List<RosterItemVM> tiles)
+        {
+            foreach (KeyValuePair<RosterSection, List<RosterItemVM>> group in
+                RosterSections.Group(tiles, t => t.Section, t => t.RoleRank, t => t.NameText))
+            {
+                var section = new RosterSectionVM(group.Key);
+                foreach (RosterItemVM tile in group.Value)
+                {
+                    section.Heroes.Add(tile);
+                    Heroes.Add(tile);
+                }
+
+                Sections.Add(section);
+            }
         }
 
         public override void OnFinalize()

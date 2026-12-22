@@ -241,6 +241,10 @@
     <string id="CMS_Setup_MsgFailed" text="Autonom konnte für {LEADER} nicht geändert werden." />
     <string id="CMS_Setup_MsgStepFailed" text="Die Einstellung von {LEADER} konnte nicht geändert werden." />
     <!-- Roster window (Alt+A) -->
+    <string id="CMS_Roster_SectionLeading" text="Führt eine Gruppe" />
+    <string id="CMS_Roster_SectionGovernor" text="Statthalter" />
+    <string id="CMS_Roster_SectionInParty" text="In meiner Gruppe" />
+    <string id="CMS_Roster_SectionElsewhere" text="Anderswo" />
     <string id="CMS_Roster_Title" text="Gefährten" />
     <string id="CMS_Roster_Subtitle" text="Wähle einen Gefährten oder ein Familienmitglied zur Verwaltung." />
     <string id="CMS_Roster_Empty" text="Noch keine Gefährten - wirb einen in einer Taverne an" />

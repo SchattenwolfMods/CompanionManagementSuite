@@ -41,7 +41,7 @@ namespace CompanionSuite.UI.Gauntlet
         private bool _failed;
         private bool _windowClosingDone;
         private Widget _clipRect;
-        private GridWidget _grid;
+        private Widget _sections;
         private int _appliedLayoutVersion = -1;
 
         /// <summary>True once the movie is on a layer; a screen that is not has nothing to show and must not block the hotkey.</summary>
@@ -246,8 +246,8 @@ namespace CompanionSuite.UI.Gauntlet
 
         /// <summary>
         /// Feeds the live size of the tile scroll area into the VM (which recomputes the layout only when it changed)
-        /// and copies the result onto the grid widget. The scroll area stretches to its parent, so it does not depend
-        /// on the grid content; widget sizes are scaled pixels, the layout works in unscaled units.
+        /// and copies the result onto every section's grid widget. The scroll area stretches to its parent, so it does not
+        /// depend on the grid content; widget sizes are scaled pixels, the layout works in unscaled units.
         /// </summary>
         private void UpdateGridLayout()
         {
@@ -258,8 +258,8 @@ namespace CompanionSuite.UI.Gauntlet
 
             Widget root = _layer.UIContext.Root;
             _clipRect = _clipRect ?? root.FindChild("ClipRect", true);
-            _grid = _grid ?? root.FindChild("HeroList", true) as GridWidget;
-            if (_clipRect == null || _grid == null)
+            _sections = _sections ?? root.FindChild("HeroSections", true);
+            if (_clipRect == null || _sections == null)
             {
                 return;
             }
@@ -270,9 +270,17 @@ namespace CompanionSuite.UI.Gauntlet
             if (_appliedLayoutVersion != _dataSource.LayoutVersion)
             {
                 TileGridLayoutResult layout = _dataSource.Layout;
-                _grid.ColumnCount = layout.Columns;
-                _grid.DefaultCellWidth = layout.CellWidth;
-                _grid.DefaultCellHeight = layout.CellHeight;
+                // The grids are rebuilt with the sections, so they are looked up per layout, never cached.
+                for (int i = 0; i < _sections.ChildCount; i++)
+                {
+                    if (_sections.GetChild(i).FindChild("HeroList", true) is GridWidget grid)
+                    {
+                        grid.ColumnCount = layout.Columns;
+                        grid.DefaultCellWidth = layout.CellWidth;
+                        grid.DefaultCellHeight = layout.CellHeight;
+                    }
+                }
+
                 _appliedLayoutVersion = _dataSource.LayoutVersion;
             }
         }

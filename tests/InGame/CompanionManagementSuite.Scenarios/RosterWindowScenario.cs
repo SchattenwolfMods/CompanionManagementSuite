@@ -114,7 +114,7 @@ namespace CompanionManagementSuite.Scenarios
                         ctx.Check("empty.player-tile-only", onlyPlayer, "exactly one tile, the player's",
                             "tiles " + empty.Vm.Heroes.Count + ", player first " + (empty.Vm.Heroes.Count > 0 && empty.Vm.Heroes[0].IsPlayer));
                         Widget emptyText = empty.Root.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.Text == empty.Vm.EmptyText).FirstOrDefault();
-                        Widget emptyGrid = empty.Root.FindChild("HeroList", true);
+                        Widget emptyGrid = empty.Root.FindChild("HeroSections", true);
                         ctx.Check("empty.text-below-player-tile", emptyText != null && emptyText.IsRecursivelyVisible() && emptyGrid != null
                             && emptyText.GlobalPosition.Y >= emptyGrid.GlobalPosition.Y + emptyGrid.Size.Y - 0.5f,
                             "the empty text widget is visible below the player tile",
@@ -244,7 +244,7 @@ namespace CompanionManagementSuite.Scenarios
                         + ", list visible " + (list != null && list.IsRecursivelyVisible()) + ", top " + ScreenManager.TopScreen);
 
                     // The tile grid is replaced by the detail block, so title and status are not shown twice.
-                    Widget grid = player.Root.FindChild("HeroList", true);
+                    Widget grid = player.Root.FindChild("HeroSections", true);
                     bool gridHidden = grid == null || !grid.IsRecursivelyVisible();
                     ctx.Check("player.tiles-hidden-in-detail", gridHidden && detail != null && detail.IsRecursivelyVisible() && !player.Vm.ShowRows,
                         "in detail mode the tile grid is not visible and PlayerDetail is",
@@ -388,11 +388,103 @@ namespace CompanionManagementSuite.Scenarios
             public Widget Root;
         }
 
+        /// <summary>All tile widgets in display order: the grids of the sections one after the other.</summary>
+        internal static List<Widget> TileWidgets(Widget root)
+        {
+            var tiles = new List<Widget>();
+            Widget sections = root == null ? null : root.FindChild("HeroSections", true);
+            for (int i = 0; sections != null && i < sections.ChildCount; i++)
+            {
+                Widget grid = sections.GetChild(i).FindChild("HeroList", true);
+                if (grid != null)
+                {
+                    tiles.AddRange(grid.Children);
+                }
+            }
+
+            return tiles;
+        }
+
+        /// <summary>
+        /// sections.*: player alone and first, then the non-empty sections in display order with a one-line heading; every
+        /// tile in the section its live state asks for; each section's grid shows all its rows below its heading (none
+        /// collapsed) and the sections do not overlap.
+        /// </summary>
+        private static void CheckSections(IScenarioContext ctx, string tag, Opened o)
+        {
+            List<RosterSectionVM> sections = o.Vm.Sections.ToList();
+            bool order = sections.Count > 0 && sections[0].Section == RosterSection.Player && sections[0].Heroes.Count == 1
+                && sections.All(s => s.Heroes.Count > 0 && s.HasTitle == (s.Section != RosterSection.Player))
+                && sections.Zip(sections.Skip(1), (a, b) => a.Section < b.Section).All(x => x)
+                && sections.SelectMany(s => s.Heroes).SequenceEqual(o.Vm.Heroes);
+            string counts = string.Join(", ", sections.Select(s => s.Section + " " + s.Heroes.Count));
+            ctx.Check(tag + ".sections.order", order, "player first and alone, non-empty sections in display order, same order as the tile list", counts);
+            bool placed = sections.Skip(1).All(s => s.Heroes.All(h => RosterItemVM.SectionOf(h.Hero) == s.Section));
+            ctx.Check(tag + ".sections.placement", placed && (o.Vm.Heroes.Count == 1 || sections.Any(s => s.Section == RosterSection.LeadingParty)),
+                "every companion sits in the section of his live state; the party leader gives a Leading section", counts);
+
+            Widget list = o.Root.FindChild("HeroSections", true);
+            if (list == null || list.ChildCount != sections.Count)
+            {
+                ctx.Check(tag + ".sections.widgets", false, "one widget block per section", list == null ? "HeroSections missing" : "blocks " + list.ChildCount);
+                return;
+            }
+
+            float scale = o.Root.Context.Scale;
+            var problems = new List<string>();
+            float previousBottom = float.MinValue;
+            for (int i = 0; i < sections.Count; i++)
+            {
+                RosterSectionVM section = sections[i];
+                Widget block = list.GetChild(i);
+                TextWidget title = block.FindChild("RosterSectionTitle", true) as TextWidget;
+                GridWidget grid = block.FindChild("HeroList", true) as GridWidget;
+                if (title == null || grid == null || grid.ChildCount != section.Heroes.Count)
+                {
+                    problems.Add(section.Section + ": title or grid missing, or tile count differs");
+                    continue;
+                }
+
+                float top = grid.GlobalPosition.Y;
+                if (title.IsRecursivelyVisible() != section.HasTitle)
+                {
+                    problems.Add(section.Section + ": heading visibility");
+                }
+                else if (section.HasTitle)
+                {
+                    string fit = DetailDeScenario.TextFitProblem(title);
+                    if (fit != null || title.Text != section.TitleText || Math.Abs(Height(title) - TileGridLayout.SectionHeaderHeight * scale) > 1.5f
+                        || top < title.GlobalPosition.Y + title.Size.Y - 0.5f)
+                    {
+                        problems.Add(section.Section + ": heading '" + title.Text + "' " + (fit ?? "size or position"));
+                    }
+                }
+
+                List<Widget> tiles = grid.Children.ToList();
+                int columns = o.Vm.Layout.Columns;
+                int rows = tiles.Select(t => (int)Math.Round(t.GlobalPosition.Y)).Distinct().Count();
+                if (grid.ColumnCount != columns || rows != (section.Heroes.Count + columns - 1) / columns
+                    || tiles.Any(t => Height(t) <= 0f || t.GlobalPosition.Y < top - 0.5f || t.GlobalPosition.Y + t.Size.Y > top + grid.Size.Y + 0.5f))
+                {
+                    problems.Add(section.Section + ": " + rows + " row(s) for " + section.Heroes.Count + " tiles in " + grid.ColumnCount + " columns, grid height " + grid.Size.Y);
+                }
+
+                if (block.GlobalPosition.Y < previousBottom - 0.5f)
+                {
+                    problems.Add(section.Section + ": overlaps the section above");
+                }
+
+                previousBottom = block.GlobalPosition.Y + block.Size.Y;
+            }
+
+            ctx.Check(tag + ".sections.geometry", problems.Count == 0, "headings above their grids, every row shown, no overlap",
+                problems.Count == 0 ? "ok" : string.Join("; ", problems.ToArray()));
+        }
+
         /// <summary>The player's tile: first in the VM, carries the player's name, and its widget exists, is visible and sized.</summary>
         private static void CheckPlayerTile(IScenarioContext ctx, string tag, Opened opened)
         {
-            Widget grid = opened.Root.FindChild("HeroList", true);
-            Widget firstTile = grid == null ? null : grid.Children.FirstOrDefault();
+            Widget firstTile = TileWidgets(opened.Root).FirstOrDefault();
             bool shown = firstTile != null && firstTile.IsRecursivelyVisible() && Width(firstTile) > 0f && Height(firstTile) > 0f;
             ctx.Check(tag + ".player-tile", shown, "the first tile widget exists, is visible and has a size",
                 firstTile == null ? "missing" : "visible " + firstTile.IsRecursivelyVisible() + ", size " + Width(firstTile) + "x" + Height(firstTile));
@@ -436,10 +528,11 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check(tag + ".tile-texts", texts, "every tile has a name and a resolved status line", texts ? "ok" : "a tile has an empty or unresolved text");
             CheckPlayerTile(ctx, tag, o);
 
-            Widget grid = o.Root.FindChild("HeroList", true);
-            List<Widget> tiles = grid == null ? new List<Widget>() : grid.Children.ToList();
+            Widget grid = o.Root.FindChild("HeroSections", true);
+            List<Widget> tiles = TileWidgets(o.Root);
             ctx.Check(tag + ".tile-widgets", tiles.Count == expected && tiles.All(t => t.IsRecursivelyVisible() && Width(t) > 0f && Height(t) > 0f),
-                expected + " visible tile widgets in HeroList", "widgets " + tiles.Count);
+                expected + " visible tile widgets in the section grids", "widgets " + tiles.Count);
+            CheckSections(ctx, tag, o);
 
             // Real vanilla portrait: an ImageIdentifierWidget with a non-empty ImageId on every tile.
             int portraits = tiles.Count(t => t.GetAllChildrenRecursive(x => x is ImageIdentifierWidget).OfType<ImageIdentifierWidget>()
@@ -450,12 +543,13 @@ namespace CompanionManagementSuite.Scenarios
             // Dynamic layout: the columns and the tile size are computed from the live width of the scroll area (the same
             // measurement the screen uses), not a fixed count; the grid widget and every tile must carry the result.
             Widget clipRect = o.Root.FindChild("ClipRect", true);
-            GridWidget gridWidget = grid as GridWidget;
+            GridWidget gridWidget = grid == null ? null : grid.FindChild("HeroList", true) as GridWidget;
             float scale = o.Root.Context.Scale;
             float inverse = o.Root.Context.InverseScale;
             if (clipRect != null && gridWidget != null && tiles.Count > 0)
             {
-                TileGridLayoutResult live = TileGridLayout.Compute(Width(clipRect) * inverse, Height(clipRect) * inverse, expected);
+                TileGridLayoutResult live = TileGridLayout.ComputeSections(Width(clipRect) * inverse, Height(clipRect) * inverse,
+                    o.Vm.Sections.Select(s => s.Heroes.Count).ToList(), TileGridLayout.SectionHeaderHeight * o.Vm.Sections.Count(s => s.HasTitle));
                 TileGridLayoutResult applied = o.Vm.Layout;
                 bool sameAsLive = applied.Columns == live.Columns && applied.TileWidth == live.TileWidth && applied.TileHeight == live.TileHeight;
                 ctx.Check(tag + ".layout-live", live.Columns > 0 && sameAsLive && gridWidget.ColumnCount == live.Columns,
@@ -470,7 +564,7 @@ namespace CompanionManagementSuite.Scenarios
 
                 int rows = tiles.Select(t => (int)System.Math.Round(t.GlobalPosition.Y)).Distinct().Count();
                 ctx.Check(tag + ".wraps", rows == live.Rows && (expected <= live.Columns || rows > 1),
-                    "tiles wrap into " + live.Rows + " row(s) of " + live.Columns, "distinct row Y values " + rows);
+                    "the sections wrap into " + live.Rows + " row(s) of " + live.Columns, "distinct row Y values " + rows);
 
                 bool inWidth = live.Columns * live.CellWidth * scale <= Width(clipRect) + 1f || live.Columns == 1;
                 ctx.Check(tag + ".tiles-fit-width", inWidth && live.TileWidth >= TileGridLayout.MinTileWidth && live.TileWidth <= TileGridLayout.MaxTileWidth,
@@ -685,6 +779,7 @@ namespace CompanionManagementSuite.Scenarios
                         ctx.Check("pool-32x9.percent-kept", service.EquipPoolPercent == 20 && slider != null && slider.ValueInt == 20,
                             "opening the window keeps the stored 20 % and the slider shows it",
                             "stored " + service.EquipPoolPercent + ", slider " + (slider == null ? "missing" : slider.ValueInt.ToString()));
+                        CheckSections(ctx, "pool-32x9", o);
                         foreach (ScenarioStep step in CheckPoolRow(ctx, "pool-32x9", o, false))
                         {
                             yield return step;
@@ -803,9 +898,9 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 yield return ScenarioStep.Ticks(3);
-                Widget grid = o.Root.FindChild("HeroList", true);
-                ButtonWidget tile = grid == null || index >= grid.ChildCount ? null : grid.GetChild(index) as ButtonWidget;
-                ctx.Check(id + ".found", tile != null, "tile " + index + " of HeroList is a button", tile == null ? "missing" : "ok");
+                List<Widget> widgets = TileWidgets(o.Root);
+                ButtonWidget tile = index >= widgets.Count ? null : widgets[index] as ButtonWidget;
+                ctx.Check(id + ".found", tile != null, "tile " + index + " of the roster is a button", tile == null ? "missing" : "ok");
                 if (tile == null)
                 {
                     yield break;
@@ -844,12 +939,12 @@ namespace CompanionManagementSuite.Scenarios
 
                 yield return ScenarioStep.Ticks(3);
                 string[] sprites = combat ? CombatIconSprites : PartyIconSprites;
-                Widget grid = o.Root.FindChild("HeroList", true);
+                List<Widget> widgets = TileWidgets(o.Root);
                 ButtonWidget tile = null;
                 Widget icon = null;
-                for (int i = 1; grid != null && i < grid.ChildCount && icon == null; i++)
+                for (int i = 1; i < widgets.Count && icon == null; i++)
                 {
-                    ButtonWidget candidate = grid.GetChild(i) as ButtonWidget;
+                    ButtonWidget candidate = widgets[i] as ButtonWidget;
                     Widget found = candidate == null ? null : candidate.GetAllChildrenRecursive(x => x != null)
                         .FirstOrDefault(w => sprites.Contains(SpriteNameOf(w)) && w.IsRecursivelyVisible() && Width(w) > 0f && Height(w) > 0f);
                     if (found != null)
@@ -877,7 +972,7 @@ namespace CompanionManagementSuite.Scenarios
                     combat ? "the combat icon sits in the left half of its tile" : "the party icon sits in the right half of its tile",
                     "icon centre " + iconCentre + ", tile centre " + tileCentre);
 
-                int index = grid.GetChildIndex(tile);
+                int index = widgets.IndexOf(tile);
                 foreach (ScenarioStep step in ClickAndVerify(ctx, id, o, tile, o.Vm.Heroes[index], icon))
                 {
                     yield return step;
@@ -911,7 +1006,7 @@ namespace CompanionManagementSuite.Scenarios
             tile.ExecuteSelect();
             yield return ScenarioStep.Ticks(8);
             Widget detail = FindVisible(o.Root, "HeroDetail");
-            Widget grid = o.Root.FindChild("HeroList", true);
+            Widget grid = o.Root.FindChild("HeroSections", true);
             Widget subtitle = o.Root.FindChild("RosterSubtitle", true);
             bool shown = o.Vm.IsHeroDetailOpen && o.Vm.HeroDetail.Hero == hero && detail != null && Width(detail) > 0f && Height(detail) > 0f
                 && (grid == null || !grid.IsRecursivelyVisible()) && ScreenManager.TopScreen is RosterGauntletScreen && !InformationManager.IsAnyInquiryActive();
@@ -931,7 +1026,7 @@ namespace CompanionManagementSuite.Scenarios
 
             o.Vm.HeroDetail.ExecuteBack();
             yield return ScenarioStep.Ticks(4);
-            Widget gridAgain = o.Root.FindChild("HeroList", true);
+            Widget gridAgain = o.Root.FindChild("HeroSections", true);
             ctx.Check("detail-c.back-to-grid", !o.Vm.IsHeroDetailOpen && o.Vm.ShowRows && gridAgain != null && gridAgain.IsRecursivelyVisible()
                 && FindVisible(o.Root, "HeroDetail") == null && ScreenManager.TopScreen is RosterGauntletScreen,
                 "Back hides view C and shows the grid again, the window stays open", "open " + o.Vm.IsHeroDetailOpen + ", show rows " + o.Vm.ShowRows);
@@ -1348,7 +1443,7 @@ namespace CompanionManagementSuite.Scenarios
                     () => r.O.Vm.IsHeroDetailOpen ? "view C is still open" : null,
                     () =>
                     {
-                        Widget grid = r.O.Root.FindChild("HeroList", true);
+                        Widget grid = r.O.Root.FindChild("HeroSections", true);
                         return r.O.Vm.ShowRows && grid != null && grid.IsRecursivelyVisible() && FindVisible(r.O.Root, "HeroDetail") == null
                             ? null : "grid visible " + (grid != null && grid.IsRecursivelyVisible()) + ", HeroDetail visible " + (FindVisible(r.O.Root, "HeroDetail") != null);
                     },
@@ -1772,9 +1867,9 @@ namespace CompanionManagementSuite.Scenarios
             yield return ScenarioStep.Ticks(3);
             RosterItemVM item = r.O.Vm.Heroes.FirstOrDefault(t => t.Hero == r.Hero);
             int index = item == null ? -1 : r.O.Vm.Heroes.IndexOf(item);
-            Widget grid = r.O.Root.FindChild("HeroList", true);
-            ButtonWidget tile = grid == null || index < 0 || index >= grid.ChildCount ? null : grid.GetChild(index) as ButtonWidget;
-            r.Ctx.Check(id + ".tile", tile != null, "the hero has a tile button in HeroList", tile == null ? "missing (index " + index + ")" : "index " + index);
+            List<Widget> widgets = TileWidgets(r.O.Root);
+            ButtonWidget tile = index < 0 || index >= widgets.Count ? null : widgets[index] as ButtonWidget;
+            r.Ctx.Check(id + ".tile", tile != null, "the hero has a tile button in the roster", tile == null ? "missing (index " + index + ")" : "index " + index);
             if (tile == null)
             {
                 yield break;
@@ -2295,15 +2390,9 @@ namespace CompanionManagementSuite.Scenarios
         /// <summary>The row button of the hero list whose name text matches.</summary>
         private static ButtonWidget FindHeroRow(Widget root, string nameText)
         {
-            Widget list = root == null ? null : root.FindChild("HeroList", true);
-            if (list == null)
+            foreach (Widget widget in TileWidgets(root))
             {
-                return null;
-            }
-
-            for (int i = 0; i < list.ChildCount; i++)
-            {
-                ButtonWidget row = list.GetChild(i) as ButtonWidget;
+                ButtonWidget row = widget as ButtonWidget;
                 if (row != null && row.GetAllChildrenOfTypeRecursive<TextWidget>(t => t.Text == nameText).Any())
                 {
                     return row;

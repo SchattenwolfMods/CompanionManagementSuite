@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace CompanionSuite.Core
 {
@@ -37,6 +39,9 @@ namespace CompanionSuite.Core
         public const int MaxTileWidth = 240;
         public const int Gap = 10;
 
+        /// <summary>Height of a section heading above its block of tiles.</summary>
+        public const int SectionHeaderHeight = 34;
+
         /// <summary>Tile width minus portrait width: the free strip each side of the portrait that holds the corner icons.</summary>
         public const int PortraitInset = 52;
 
@@ -53,20 +58,37 @@ namespace CompanionSuite.Core
 
         public static TileGridLayoutResult Compute(float availableWidth, float availableHeight, int count, int minTileWidth, int maxTileWidth, int gap)
         {
-            int n = Math.Max(count, 1);
+            return Solve(availableWidth, availableHeight, new[] { count }, 0, minTileWidth, maxTileWidth, gap);
+        }
+
+        /// <summary>
+        /// One shared tile size and column count for several blocks of tiles stacked on top of each other: every block
+        /// starts a new row, and <paramref name="reservedHeight"/> (the headings) is not available to the tiles.
+        /// </summary>
+        public static TileGridLayoutResult ComputeSections(float availableWidth, float availableHeight, IReadOnlyList<int> sectionSizes, int reservedHeight)
+        {
+            return Solve(availableWidth, availableHeight, sectionSizes, reservedHeight, MinTileWidth, MaxTileWidth, Gap);
+        }
+
+        private static TileGridLayoutResult Solve(float availableWidth, float availableHeight, IReadOnlyList<int> sectionSizes,
+            int reservedHeight, int minTileWidth, int maxTileWidth, int gap)
+        {
+            int[] sizes = sectionSizes.Where(s => s > 0).DefaultIfEmpty(1).ToArray();
+            int total = sizes.Sum();
+            int largest = sizes.Max();
             int maxColumns = Math.Max(1, (int)Math.Floor(availableWidth / (minTileWidth + gap)));
-            int limit = Math.Min(n, maxColumns);
+            int limit = Math.Min(total, maxColumns);
 
             int bestColumns = 0;
             int bestWidth = 0;
             for (int c = 1; c <= limit; c++)
             {
                 int width = TileWidthFor(availableWidth, c, maxTileWidth, gap);
-                int rows = (n + c - 1) / c;
-                bool fits = rows * (TileHeightFor(width) + gap) <= availableHeight;
+                bool fits = RowsFor(sizes, c) * (TileHeightFor(width) + gap) + reservedHeight <= availableHeight;
 
-                // Largest tile wins; on a tie (clamped at the maximum) more columns, so a few tiles fill one row.
-                if (fits && width >= bestWidth)
+                // Largest tile wins; on a tie (clamped at the maximum) more columns, so a few tiles fill one row. Columns
+                // beyond the largest block save no row, so they are taken only when the smaller tile is what fits.
+                if (fits && (width > bestWidth || (width == bestWidth && c <= largest)))
                 {
                     bestColumns = c;
                     bestWidth = width;
@@ -75,7 +97,12 @@ namespace CompanionSuite.Core
 
             bool scroll = bestColumns == 0;
             int columns = scroll ? limit : bestColumns;
-            return Build(columns, n, TileWidthFor(availableWidth, columns, maxTileWidth, gap), gap, scroll);
+            return Build(columns, RowsFor(sizes, columns), TileWidthFor(availableWidth, columns, maxTileWidth, gap), gap, scroll);
+        }
+
+        private static int RowsFor(int[] sizes, int columns)
+        {
+            return sizes.Sum(s => (s + columns - 1) / columns);
         }
 
         private static int TileWidthFor(float availableWidth, int columns, int maxTileWidth, int gap)
@@ -98,13 +125,13 @@ namespace CompanionSuite.Core
             return PortraitHeightFor(tileWidth) + ChromeHeight;
         }
 
-        private static TileGridLayoutResult Build(int columns, int count, int tileWidth, int gap, bool scroll)
+        private static TileGridLayoutResult Build(int columns, int rows, int tileWidth, int gap, bool scroll)
         {
             int tileHeight = TileHeightFor(tileWidth);
             return new TileGridLayoutResult
             {
                 Columns = columns,
-                Rows = (count + columns - 1) / columns,
+                Rows = rows,
                 TileWidth = tileWidth,
                 TileHeight = tileHeight,
                 CellWidth = tileWidth + gap,
