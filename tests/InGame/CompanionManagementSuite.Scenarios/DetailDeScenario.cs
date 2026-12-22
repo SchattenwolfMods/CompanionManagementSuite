@@ -284,7 +284,7 @@ namespace CompanionManagementSuite.Scenarios
                         "the banner tooltip is the German frame holding '" + expectedEffect + "'", "'" + hint + "'");
                 }
 
-                RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-normal", o.Root, "normal state");
+                RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-normal", o.Root, "normal state", true);
                 hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.ExtraWeaponSlot, default(EquipmentElement));
                 vm.Load(hero);
                 yield return ScenarioStep.Ticks(3);
@@ -421,7 +421,7 @@ namespace CompanionManagementSuite.Scenarios
                         string rawPreview = CompanionFixture.RawSkillIdsIn(vm.PreviewText);
                         ctx.Check("de.develop.preview-no-raw-skill-id", rawPreview.Length == 0, "the armed PreviewText has no raw skill StringId",
                             rawPreview.Length == 0 ? "ok" : "raw id(s) " + rawPreview);
-                        RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-armed", o.Root, "armed development state");
+                        RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-armed", o.Root, "armed development state", true);
                         foreach (ScenarioStep step in ctx.Screenshot("roster-detail-de-develop-armed"))
                         {
                             yield return step;
@@ -605,7 +605,9 @@ namespace CompanionManagementSuite.Scenarios
 
                 // Never click a button that is not in view: under the footer the press would land on Close and end the window.
                 Widget footer = o.Root.FindChild("RosterCloseFooter", true);
-                bool inView = party != null && footer != null && (scroll != null || party.GlobalPosition.Y + party.Size.Y <= footer.GlobalPosition.Y);
+                bool inView = party != null && footer != null && (scroll != null
+                    ? RosterWindowScenario.IsInside(party, scroll.ClipRect)
+                    : party.GlobalPosition.Y + party.Size.Y <= footer.GlobalPosition.Y);
                 string partyBefore = vm.PartyAutoText;
                 UiClickResult click = inView ? UiClick.Click(party) : null;
                 yield return ScenarioStep.Ticks(3);
@@ -615,6 +617,25 @@ namespace CompanionManagementSuite.Scenarios
                 foreach (ScenarioStep step in ctx.Screenshot("roster-detail-de-away-bottom"))
                 {
                     yield return step;
+                }
+
+                // A newly shown hero starts at the top. The same tall hero is shown again, so the content still overflows and
+                // the scroll area cannot fall back to the top on its own.
+                if (scroll != null)
+                {
+                    scroll.VerticalScrollbar.ValueFloat = scroll.VerticalScrollbar.MaxValue;
+                    yield return ScenarioStep.Ticks(5);
+                    float scrolled = scroll.VerticalScrollbar.ValueFloat;
+                    o.Vm.CloseHeroDetail();
+                    yield return ScenarioStep.Ticks(5);
+                    o.Vm.OpenHeroDetail(hero);
+                    yield return ScenarioStep.Ticks(8);
+                    Widget column = o.Root.FindChild("DetailControls", true);
+                    bool overflows = column != null && column.Size.Y > scroll.ClipRect.Size.Y + 1f;
+                    float after = scroll.VerticalScrollbar.ValueFloat;
+                    ctx.Check("de.away.scroll-reset", scrolled > scroll.VerticalScrollbar.MinValue && overflows && after <= scroll.VerticalScrollbar.MinValue + 0.5f,
+                        "a column scrolled down is at the top again when the hero detail is shown anew",
+                        "before " + scrolled + ", after " + after + ", content overflows " + overflows);
                 }
 
                 if (!vm.DevelopEnabled)

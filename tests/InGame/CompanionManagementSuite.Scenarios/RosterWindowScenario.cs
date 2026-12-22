@@ -1135,7 +1135,7 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
-                CheckDetailGeometry(ctx, r.Id("geometry.detail-normal"), r.O.Root, "normal state");
+                CheckDetailGeometry(ctx, r.Id("geometry.detail-normal"), r.O.Root, "normal state", true);
                 CheckSkillSheet(ctx, r.Id("sheet"), r.O.Root, r.O.Vm.HeroDetail);
 
                 // ---- Suggestion text: the skill is named in the game language, never by its raw StringId (T-0670).
@@ -1265,7 +1265,7 @@ namespace CompanionManagementSuite.Scenarios
                         yield return step;
                     }
 
-                    CheckDetailGeometry(ctx, r.Id("geometry.detail-armed"), r.O.Root, "armed development state");
+                    CheckDetailGeometry(ctx, r.Id("geometry.detail-armed"), r.O.Root, "armed development state", true);
 
                     string rawInPreview = CompanionFixture.RawSkillIdsIn(r.Vm.PreviewText);
                     string previewFlat = r.Vm.PreviewText.Replace("\n", " | ");
@@ -1687,7 +1687,7 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check(r.Id("shopping.note"), r.Vm.ShowShoppingNote && note != null && note.IsRecursivelyVisible() && r.Vm.ShoppingNoteText == expectedNote,
                     "an empty balance (pool 10 %, gold above the reserve, Equip Auto) shows exactly the note '" + expectedNote + "'",
                     "'" + r.Vm.ShoppingNoteText + "', visible " + (note != null && note.IsRecursivelyVisible()));
-                CheckDetailGeometry(ctx, r.Id("geometry.detail-shopping-note"), r.O.Root, "shopping row with note");
+                CheckDetailGeometry(ctx, r.Id("geometry.detail-shopping-note"), r.O.Root, "shopping row with note", true);
                 if (r.Tag == "first")
                 {
                     foreach (ScenarioStep step in ctx.Screenshot("roster-detail-shopping"))
@@ -1786,7 +1786,7 @@ namespace CompanionManagementSuite.Scenarios
 
                 if (pass == 0)
                 {
-                    CheckDetailGeometry(r.Ctx, r.Id("geometry.detail-loadout-set"), r.O.Root, "all loadout axes set");
+                    CheckDetailGeometry(r.Ctx, r.Id("geometry.detail-loadout-set"), r.O.Root, "all loadout axes set", true);
                 }
             }
 
@@ -2550,6 +2550,53 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             var scroll = detail.FindChild("DetailControlsScroll", true) as ScrollablePanel;
+            List<Widget> controls = ColumnControls(column);
+
+            var problems = new List<string>();
+            // Content taller than the clip (same rounding as ScrollablePanel): the player needs a scrollbar to see it.
+            if (scroll != null && (float)Math.Floor(column.Size.Y) > (float)Math.Ceiling(scroll.ClipRect.Size.Y))
+            {
+                ScrollbarWidget bar = scroll.VerticalScrollbar;
+                bool usable = bar != null && bar.Handle != null && bar.IsRecursivelyVisible() && bar.Handle.IsRecursivelyVisible()
+                    && bar.Size.X > 0f && bar.Size.Y > 0f && bar.Handle.Size.X > 0f && bar.Handle.Size.Y > 0f && bar.MaxValue > bar.MinValue;
+                if (!usable)
+                {
+                    problems.Add("content overflows but the scrollbar is not usable: " + (bar == null || bar.Handle == null ? "scrollbar or handle missing"
+                        : "visible " + bar.IsRecursivelyVisible() + "/" + bar.Handle.IsRecursivelyVisible() + ", bar " + DescribeBounds(bar)
+                        + ", handle " + DescribeBounds(bar.Handle) + ", value range " + bar.MinValue + ".." + bar.MaxValue));
+                }
+            }
+
+            foreach (Widget control in controls)
+            {
+                if (scroll != null && !IsInside(control, scroll.ClipRect))
+                {
+                    scroll.ScrollToChild(control);
+                    yield return ScenarioStep.Ticks(8);
+                }
+
+                bool reached = scroll != null
+                    ? IsInside(control, scroll.ClipRect)
+                    : control.GlobalPosition.Y + control.Size.Y <= footer.GlobalPosition.Y + 0.5f;
+                if (!reached)
+                {
+                    problems.Add(DescribeWidget(control) + " " + DescribeBounds(control));
+                }
+            }
+
+            if (scroll != null)
+            {
+                scroll.VerticalScrollbar.ValueFloat = scroll.VerticalScrollbar.MinValue;
+                yield return ScenarioStep.Ticks(3);
+            }
+
+            ctx.Check(name, controls.Count > 0 && problems.Count == 0, Expected,
+                problems.Count == 0 ? controls.Count + " controls, scroll area " + (scroll != null) : "out of reach: " + string.Join("; ", problems.ToArray()));
+        }
+
+        /// <summary>The visible texts, buttons and nested scroll areas of the controls column, top to bottom.</summary>
+        private static List<Widget> ColumnControls(Widget column)
+        {
             var controls = new List<Widget>();
             var stack = new Stack<Widget>();
             stack.Push(column);
@@ -2579,35 +2626,33 @@ namespace CompanionManagementSuite.Scenarios
                 }
             }
 
-            var problems = new List<string>();
-            foreach (Widget control in controls)
-            {
-                if (scroll != null && !IsInside(control, scroll.ClipRect))
-                {
-                    scroll.ScrollToChild(control);
-                    yield return ScenarioStep.Ticks(8);
-                }
-
-                bool reached = scroll != null
-                    ? IsInside(control, scroll.ClipRect)
-                    : control.GlobalPosition.Y + control.Size.Y <= footer.GlobalPosition.Y + 0.5f;
-                if (!reached)
-                {
-                    problems.Add(DescribeWidget(control) + " " + DescribeBounds(control));
-                }
-            }
-
-            if (scroll != null)
-            {
-                scroll.VerticalScrollbar.ValueFloat = scroll.VerticalScrollbar.MinValue;
-                yield return ScenarioStep.Ticks(3);
-            }
-
-            ctx.Check(name, controls.Count > 0 && problems.Count == 0, Expected,
-                problems.Count == 0 ? controls.Count + " controls, scroll area " + (scroll != null) : "out of reach: " + string.Join("; ", problems.ToArray()));
+            return controls;
         }
 
-        private static bool IsInside(Widget inner, Widget outer)
+        /// <summary>Returns null when every control of the column is inside its clip rectangle as it stands, else the ones that are not.</summary>
+        private static string DetailColumnVisibleUnscrolled(Widget root)
+        {
+            Widget detail = FindVisible(root, "HeroDetail");
+            Widget column = detail == null ? null : detail.FindChild("DetailControls", true);
+            var scroll = detail == null ? null : detail.FindChild("DetailControlsScroll", true) as ScrollablePanel;
+            if (column == null || scroll == null || scroll.ClipRect == null)
+            {
+                return "controls column " + (column != null) + ", scroll area " + (scroll != null && scroll.ClipRect != null);
+            }
+
+            List<Widget> controls = ColumnControls(column);
+            string[] cut = controls.Where(c => !IsInside(c, scroll.ClipRect))
+                .Select(c => DescribeWidget(c) + " " + DescribeBounds(c)).ToArray();
+            if (controls.Count > 0 && cut.Length == 0)
+            {
+                return null;
+            }
+
+            return controls.Count == 0 ? "no visible control in the column"
+                : "outside " + DescribeBounds(scroll.ClipRect) + ": " + string.Join("; ", cut);
+        }
+
+        internal static bool IsInside(Widget inner, Widget outer)
         {
             return inner.GlobalPosition.X >= outer.GlobalPosition.X - 0.5f
                 && inner.GlobalPosition.Y >= outer.GlobalPosition.Y - 0.5f
@@ -2798,9 +2843,20 @@ namespace CompanionManagementSuite.Scenarios
             return (string.IsNullOrEmpty(w.Id) ? "(no id)" : w.Id) + " [" + w.GetType().Name + "]" + (text == null ? string.Empty : " '" + text.Replace("\n", " ") + "'");
         }
 
-        /// <summary>Reports geometry.&lt;state&gt; for the open detail view.</summary>
-        internal static void CheckDetailGeometry(IScenarioContext ctx, string name, Widget root, string state)
+        /// <summary>
+        /// Reports geometry.&lt;state&gt; for the open detail view. With <paramref name="fitsUnscrolled"/> the state is one that
+        /// must show the whole controls column at once, reported as &lt;name&gt;-unscrolled.
+        /// </summary>
+        internal static void CheckDetailGeometry(IScenarioContext ctx, string name, Widget root, string state, bool fitsUnscrolled = false)
         {
+            if (fitsUnscrolled)
+            {
+                string cut = DetailColumnVisibleUnscrolled(root);
+                ctx.Check(name + "-unscrolled", cut == null,
+                    "every visible text/button of the detail controls column lies inside its scroll area without scrolling (" + state + ")",
+                    cut ?? "ok");
+            }
+
             string problem = DetailContentFitsAboveFooter(root);
             ctx.Check(name, problem == null, "every visible text/button of the detail controls column ends above RosterCloseFooter and no button overlaps it (" + state + ")",
                 problem ?? "ok");

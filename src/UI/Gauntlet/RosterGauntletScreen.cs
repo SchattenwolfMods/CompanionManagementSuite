@@ -43,6 +43,8 @@ namespace CompanionSuite.UI.Gauntlet
         private Widget _clipRect;
         private Widget _sections;
         private int _appliedLayoutVersion = -1;
+        private ScrollablePanel _detailScroll;
+        private Hero _detailScrollHero;
 
         /// <summary>True once the movie is on a layer; a screen that is not has nothing to show and must not block the hotkey.</summary>
         private bool IsHealthy
@@ -224,6 +226,7 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             UpdateGridLayout();
+            ResetDetailScrollOnHeroChange();
 
             if (_layer != null && _layer.Input.IsHotKeyReleased("Exit"))
             {
@@ -283,6 +286,35 @@ namespace CompanionSuite.UI.Gauntlet
 
                 _appliedLayoutVersion = _dataSource.LayoutVersion;
             }
+        }
+
+        /// <summary>
+        /// The hero detail's controls column is one scroll area for all heroes and keeps its position while hidden: put it
+        /// back to the top whenever another hero is shown (a closed detail view counts as no hero).
+        /// </summary>
+        private void ResetDetailScrollOnHeroChange()
+        {
+            if (_dataSource == null)
+            {
+                return;
+            }
+
+            Hero shown = _dataSource.IsHeroDetailOpen ? _dataSource.HeroDetail.Hero : null;
+            if (shown == _detailScrollHero)
+            {
+                return;
+            }
+
+            _detailScroll = _detailScroll
+                ?? _layer?.UIContext?.Root?.FindChild("DetailControlsScroll", true) as ScrollablePanel;
+            if (_detailScroll?.VerticalScrollbar == null)
+            {
+                return;
+            }
+
+            _detailScroll.ResetTweenSpeed();
+            _detailScroll.VerticalScrollbar.ValueFloat = _detailScroll.VerticalScrollbar.MinValue;
+            _detailScrollHero = shown;
         }
 
         protected override void OnFinalize()

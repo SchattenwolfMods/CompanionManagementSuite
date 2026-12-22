@@ -159,8 +159,8 @@
 
                     <!--Hero detail (view C), in place of the grid: a character sheet in three columns inside the 1200x860 window.
                         Left (210): portrait, name, level, one-line role, party job, result line, Muster plan and Back.
-                        Middle (405): combat role (state line + 2x4 role buttons), equipment, development, party job; the help sentences are tooltips.
-                        Right (450): the skills overview in the layout of the vanilla character screen (attribute card + 3 skill cards per row),
+                        Middle (400 + 20 scrollbar): combat role (state line + 2x4 role buttons), equipment, development, party job; the help sentences are tooltips.
+                        Right (440): the skills overview in the layout of the vanilla character screen (attribute card + 3 skill cards per row),
                         built from the vanilla card brushes and widgets at 0.7 scale (card 125x78): name, icon, value, focus pips, perk badge, tooltip.
                         Binding context of the inner widget: HeroDetailVM. The outer widget carries the visibility (a widget with a DataSource
                         binds that source, not RosterVM). Every display widget takes no events; the only click targets are the buttons.-->
@@ -207,8 +207,9 @@
                             <!--Middle column: combat role, equipment, development, party job. A scroll area from 32 px into the (here hidden)
                                 subtitle line to just above the footer button (75 high, 10 from the bottom): the usual states fit without scrolling,
                                 the reason and note rows of a hero away from the party scroll. The width is fixed with the scrollbar's place
-                                reserved, so nothing moves sideways when it appears. New rows go at the end of DetailControls.-->
-                            <Widget Id="DetailControlsArea" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="423" HorizontalAlignment="Left" MarginLeft="222" MarginTop="-32" MarginBottom="-14">
+                                reserved (400 + 20), so nothing moves sideways when it appears; the skills panel is exactly as wide
+                                as its rows (440) and flush right to make that room. RosterGauntletScreen scrolls back to the top when the hero changes. New rows go at the end of DetailControls.-->
+                            <Widget Id="DetailControlsArea" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="420" HorizontalAlignment="Left" MarginLeft="240" MarginTop="-32" MarginBottom="-14">
                               <Children>
                             <ScrollablePanel Id="DetailControlsScroll" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="400" HorizontalAlignment="Left" AutoHideScrollBars="true" ClipRect="DetailControlsClip" InnerPanel="DetailControlsClip\DetailControls" VerticalScrollbar="..\DetailControlsScrollbarArea\DetailControlsScrollbar">
                               <Children>
@@ -403,7 +404,7 @@
 
                             <!--Right column: skills overview. One row per attribute (card + 3 skill cards); the extra row (skills of a DLC, e.g. War Sails) carries a short tag instead of an attribute name and shows no value.
                                 Card 125x78 = vanilla card scaled by 0.7. A highlighted card (carries the role suggestion) uses the vanilla "selected" frame (a ButtonWidget, only to get the Selected state).-->
-                            <ListPanel Id="DetailSkills" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="450" HorizontalAlignment="Right" VerticalAlignment="Top" MarginRight="10" StackLayout.LayoutMethod="VerticalTopToBottom">
+                            <ListPanel Id="DetailSkills" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="440" HorizontalAlignment="Right" VerticalAlignment="Top" StackLayout.LayoutMethod="VerticalTopToBottom">
                               <Children>
                                 <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="24" Brush="Clan.Tuple.Name.Text" Brush.TextHorizontalAlignment="Left" Text="@SectionSkillsText" />
                                 <ListPanel Id="DetailSkillRows" DataSource="{SkillRows}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
