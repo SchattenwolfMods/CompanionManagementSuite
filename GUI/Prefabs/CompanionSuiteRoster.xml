@@ -276,6 +276,13 @@
                                     </ButtonWidget>
                                   </Children>
                                 </ListPanel>
+                                <!--Banner (T-0706): one fixed-height line; what it does is its tooltip.-->
+                                <Widget Id="DetailBanner" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="22" HorizontalAlignment="Left" MarginTop="4" IsVisible="@IsDevelopNotArmed">
+                                  <Children>
+                                    <TextWidget Id="DetailBannerText" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" Text="@BannerText" />
+                                    <HintWidget DataSource="{BannerHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                  </Children>
+                                </Widget>
                                 <!--Shopping row (D19, pool-funded heroes: main-party companions, governors, idle heroes): the toggle on its own
                                     line, then the read-only weekly pool share with the saved balance (wraps within the 400 px).-->
                                 <ListPanel Id="DetailAllowanceRow" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" MarginTop="4" IsVisible="@ShowShoppingRow" StackLayout.LayoutMethod="VerticalTopToBottom">

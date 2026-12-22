@@ -153,7 +153,7 @@ namespace CompanionSuite.Equip
                 : BannerEffectKind.Unknown;
         }
 
-        /// <summary>Localisation key of the own effect text (the texts themselves come with the hint slice); null for Unknown.</summary>
+        /// <summary>Localisation key of the own effect text (<see cref="BannerTexts"/>); null for Unknown.</summary>
         public static string TextKeyOf(BannerEffectKind kind)
         {
             return kind == BannerEffectKind.Unknown ? null : "CMS_Banner_Effect_" + kind;

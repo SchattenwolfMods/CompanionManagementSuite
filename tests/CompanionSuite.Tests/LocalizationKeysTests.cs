@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using CompanionSuite.Equip;
 using Xunit;
 
 namespace CompanionSuite.Tests
@@ -119,6 +120,38 @@ namespace CompanionSuite.Tests
         {
             Assert.Contains(CodeTexts(), c => c.Id == id && c.English.Length > 0);
             Assert.Contains(GermanStrings(), s => s.Id == id && s.Text.Length > 0);
+        }
+
+        [Fact]
+        public void EveryBannerEffectKindHasItsOwnTextInEnglishAndGerman()
+        {
+            var german = GermanStrings().GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First().Text);
+            BannerEffectKind[] kinds = Enum.GetValues(typeof(BannerEffectKind)).Cast<BannerEffectKind>()
+                .Where(k => k != BannerEffectKind.Unknown).ToArray();
+            Assert.Equal(13, kinds.Length);
+            var texts = new List<string>();
+            foreach (BannerEffectKind kind in kinds)
+            {
+                string key = BannerRule.TextKeyOf(kind);
+                string english = BannerTexts.EffectTemplateOf(kind);
+                Assert.StartsWith("{=" + key + "}", english);
+                Assert.Contains("{PERCENT}%", english);
+                Assert.True(german.ContainsKey(key), "no German text for " + key);
+                Assert.Contains("{PERCENT}%", german[key]);
+                texts.Add(german[key]);
+            }
+
+            Assert.Equal(13, texts.Distinct().Count());
+            Assert.Null(BannerTexts.EffectTemplateOf(BannerEffectKind.Unknown));
+        }
+
+        [Theory]
+        [InlineData(0.15f, "15")]
+        [InlineData(-0.1f, "10")]
+        [InlineData(0.075f, "7.5")]
+        public void BannerPercentIsUnsignedWithoutTrailingZeros(float bonus, string expected)
+        {
+            Assert.Equal(expected, BannerTexts.PercentOf(bonus, System.Globalization.CultureInfo.InvariantCulture));
         }
 
         [Fact]

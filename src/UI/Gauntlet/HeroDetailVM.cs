@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
@@ -12,6 +13,7 @@ using CompanionSuite.Shopping;
 using CompanionSuite.Suitability;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.ViewModelCollection;
+using TaleWorlds.Core;
 using TaleWorlds.Core.ViewModelCollection.ImageIdentifiers;
 using TaleWorlds.Core.ViewModelCollection.Information;
 using TaleWorlds.Library;
@@ -69,6 +71,7 @@ namespace CompanionSuite.UI.Gauntlet
         private MBBindingList<SkillRowVM> _skillRows = new MBBindingList<SkillRowVM>();
         private string _levelText = string.Empty;
         private string _roleStateText = string.Empty;
+        private string _bannerText = string.Empty;
         private bool _partyReasonBlocks;
         private string _loadoutMeleeText = string.Empty;
         private string _loadoutPolearmText = string.Empty;
@@ -122,6 +125,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         /// <summary>The former help lines, now tooltips: the suggestion behind the role, what is ready to develop (the party button's tooltip also carries the plan).</summary>
         [DataSourceProperty] public HintViewModel RoleStateHint { get; } = new HintViewModel();
+        [DataSourceProperty] public HintViewModel BannerHint { get; } = new HintViewModel();
 
         /// <summary>Tooltip of the role section title: foot roles put the horse down, mounted roles take it up (T-0705).</summary>
         [DataSourceProperty] public HintViewModel RoleMountHint { get; } = new HintViewModel(new TextObject(
@@ -161,6 +165,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         [DataSourceProperty] public string LevelText { get { return _levelText; } private set { SetText(ref _levelText, value, "LevelText"); } }
         [DataSourceProperty] public string RoleStateText { get { return _roleStateText; } private set { SetText(ref _roleStateText, value, "RoleStateText"); } }
+        [DataSourceProperty] public string BannerText { get { return _bannerText; } private set { SetText(ref _bannerText, value, "BannerText"); } }
 
         [DataSourceProperty]
         public MBBindingList<HeroRoleOptionVM> RoleOptions
@@ -431,6 +436,7 @@ namespace CompanionSuite.UI.Gauntlet
                 : new TextObject("{=CMS_Detail_AutoEquipOff}Auto-equip: Off").ToString();
 
             RebuildLoadout(profile.Loadout);
+            RebuildBanner();
             RebuildShopping(profile);
 
             // Development.
@@ -607,6 +613,23 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>Re-read the skills overview (values, focus and the highlight follow the current and the suggested role).</summary>
+        /// <summary>T-0706: the worn banner and, in the tooltip, what a banner does plus the own text for its effect.</summary>
+        private void RebuildBanner()
+        {
+            ItemObject item = _hero.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.ExtraWeaponSlot).Item;
+            BannerView banner = item == null ? null : ItemViewMapper.ToBannerView(item);
+            BannerText = item == null
+                ? new TextObject("{=CMS_Detail_Banner_None}No banner").ToString()
+                : new TextObject("{=CMS_Detail_Banner_Line}Banner: {NAME}").SetTextVariable("NAME", item.Name).ToString();
+
+            string template = banner == null ? null : BannerTexts.EffectTemplateOf(BannerRule.KindOf(banner.EffectId));
+            TextObject effect = template == null
+                ? TextObject.GetEmpty()
+                : new TextObject(template).SetTextVariable("PERCENT", BannerTexts.PercentOf(banner.Bonus, CultureInfo.CurrentCulture));
+            BannerHint.HintText = new TextObject("{=CMS_Detail_Banner_Hint}A banner strengthens the whole troop this companion leads in battle, not troops nearby. One soldier of the troop carries it and fights with a simple replacement weapon. {EFFECT}")
+                .SetTextVariable("EFFECT", effect);
+        }
+
         private void RebuildSkills(ArchetypeSuggestion suggestion, CombatArchetype current)
         {
             FinalizeSkillRows();
@@ -717,6 +740,7 @@ namespace CompanionSuite.UI.Gauntlet
             RoleText = string.Empty;
             LevelText = string.Empty;
             RoleStateText = string.Empty;
+            BannerText = string.Empty;
             _partyReasonBlocks = false;
             FinalizeSkillRows();
             SuggestionText = string.Empty;

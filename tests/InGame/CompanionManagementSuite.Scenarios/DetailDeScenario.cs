@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Xml;
 using CompanionSuite.Allowance;
+using CompanionSuite.Equip;
 using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using CompanionSuite.UI;
@@ -20,6 +22,7 @@ using TaleWorlds.Engine.GauntletUI;
 using TaleWorlds.GauntletUI.BaseTypes;
 using TaleWorlds.Localization;
 using TaleWorlds.MountAndBlade.GauntletUI.Widgets;
+using TaleWorlds.ObjectSystem;
 using TaleWorlds.ScreenSystem;
 using TestRig.Harness.Fixtures;
 using TestRig.Harness.Logic;
@@ -256,7 +259,31 @@ namespace CompanionManagementSuite.Scenarios
 
                 ctx.Check("de.autoequip.restored", vm.IsAutoEquipOn == startOn, "the auto-equip flag is back to " + startOn, "flag " + vm.IsAutoEquipOn);
 
+                // ---- T-0706: banner line and tooltip in German. Arranged here so the geometry check below covers the line.
+                EquipmentElement wornBanner = hero.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.ExtraWeaponSlot);
+                ItemObject testBanner = MBObjectManager.Instance.GetObject<ItemObject>("standard_of_fury_t1");
+                string effectTemplate = Lookup(german, "CMS_Banner_Effect_IncreasedMeleeDamage");
+                BannerView testView = testBanner == null ? null : ItemViewMapper.ToBannerView(testBanner);
+                ctx.Check("de.banner.setup", testView != null && effectTemplate != null, "banner item and its German effect text exist",
+                    "item " + (testView == null ? "missing" : "ok") + ", text " + (effectTemplate ?? "missing"));
+                if (testView != null && effectTemplate != null)
+                {
+                    hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.ExtraWeaponSlot, new EquipmentElement(testBanner));
+                    vm.Load(hero);
+                    yield return ScenarioStep.Ticks(3);
+                    TextWidget bannerText = detail == null ? null : detail.FindChild("DetailBannerText", true) as TextWidget;
+                    string bannerFit = bannerText == null || !bannerText.IsRecursivelyVisible() ? "banner line not visible" : TextFitProblem(bannerText);
+                    ctx.Check("de.banner.line", bannerFit == null && bannerText.Text.Contains(testBanner.Name.ToString()),
+                        "the banner line names the worn banner on one line", (bannerText == null ? "widget missing" : "'" + bannerText.Text + "'") + " " + (bannerFit ?? "fits"));
+                    string expectedEffect = effectTemplate.Replace("{PERCENT}", BannerTexts.PercentOf(testView.Bonus, CultureInfo.CurrentCulture));
+                    string hint = vm.BannerHint.HintText.ToString();
+                    ctx.Check("de.banner.hint", hint.Contains(expectedEffect), "the banner tooltip holds '" + expectedEffect + "'", "'" + hint + "'");
+                }
+
                 RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-normal", o.Root, "normal state");
+                hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.ExtraWeaponSlot, wornBanner);
+                vm.Load(hero);
+                yield return ScenarioStep.Ticks(3);
 
                 // ---- G3: German loadout row with the widest values set, then back to Auto.
                 ctx.Check("de.loadout.axes", vm.LoadoutMeleeAxisText == "Nahkampf" && vm.LoadoutPolearmAxisText == "Stangenwaffe"
