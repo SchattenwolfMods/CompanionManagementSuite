@@ -204,7 +204,7 @@
                               </Children>
                             </Widget>
 
-                            <!--Middle column: combat role, equipment, development, party job. A scroll area from 32 px into the (here hidden)
+                            <!--Middle column: combat role, equipment, development, party job. A scroll area from 28 px into the (here hidden)
                                 subtitle line to just above the footer button (75 high, 10 from the bottom): the usual states fit without scrolling,
                                 the reason and note rows of a hero away from the party scroll. The width is fixed with the scrollbar's place
                                 reserved (400 + 20), so nothing moves sideways when it appears; the skills panel is exactly as wide
