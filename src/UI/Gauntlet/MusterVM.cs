@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
@@ -1049,7 +1050,8 @@ namespace CompanionSuite.UI.Gauntlet
         {
             try
             {
-                _presets = _service.LoadPresets();
+                // Shares presets carry no troop targets; this per-troop window neither lists nor loads them.
+                _presets = _service.LoadPresets().Where(p => p.Shares == null).ToList();
             }
             catch (Exception ex)
             {
@@ -1113,7 +1115,8 @@ namespace CompanionSuite.UI.Gauntlet
 
         private bool HasPreset(string name)
         {
-            foreach (MusterPreset preset in _presets)
+            // All stored presets, also the unlisted shares ones: replacing any of them needs the confirmation.
+            foreach (MusterPreset preset in _service.LoadPresets())
             {
                 if (string.Equals(preset.Name, name, StringComparison.Ordinal))
                 {

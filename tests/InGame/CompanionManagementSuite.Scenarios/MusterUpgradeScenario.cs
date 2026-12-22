@@ -353,6 +353,9 @@ namespace CompanionManagementSuite.Scenarios
                     "without a plan the troop is upgradeable and units leave " + source.Id + " as in vanilla",
                     "upgradeable " + upgradeable + ", " + sourceControlBefore + " -> " + sourceControlAfter);
 
+                // --- phase s: a shares plan (Mode 1) drives the same decorator through its resolved targets ---
+                SharesUpgradePhase(ctx, service, allowance, leader, party, planAware, upgrader);
+
                 ctx.Check("player.gold-unchanged", Hero.MainHero.Gold == mainGoldBefore,
                     "the player's gold is unchanged by the upgrade runs (" + mainGoldBefore + ")", Hero.MainHero.Gold.ToString());
             }
@@ -371,6 +374,60 @@ namespace CompanionManagementSuite.Scenarios
             MusterPlan leftover;
             bool planGone = !allowance.TryGetPlan(leader, out leftover) || leftover == null;
             ctx.Check("cleanup.plan-removed", planGone, "no plan stored for the removed leader", planGone ? "ok" : "still stored");
+        }
+
+        /// <summary>
+        /// Mode 1: one class at full weight, a troop with one branch that leads to that class and one that does not.
+        /// Only the leading branch may get a chance and units. Removes the plan again.
+        /// </summary>
+        private static void SharesUpgradePhase(
+            IScenarioContext ctx,
+            MusterService service,
+            AllowanceBehavior allowance,
+            Hero leader,
+            MobileParty party,
+            PlanAwareTroopUpgradeModel model,
+            PartyUpgraderCampaignBehavior upgrader)
+        {
+            MusterSharesRig.SplitTroop split = MusterSharesRig.FindSplit(service, OrderedCultures(service));
+            ctx.Check("shares.setup-split-troop", split != null,
+                "a troop with one branch that leads to a wanted class and one that does not",
+                split != null ? split.Source.Id + ": wanted " + split.WantedClass + " via " + split.Wanted.Id + ", not via " + split.Unwanted.Id : "none");
+            if (split == null)
+            {
+                return;
+            }
+
+            allowance.RemovePlan(leader);
+            MusterSharesRig.ClearTroops(party);
+            long logOffset = CompanionFixture.LogLength();
+            if (!MusterSharesRig.SetAndCheckPlan(ctx, service, leader, split.CultureId, split.WantedClass, logOffset))
+            {
+                return;
+            }
+
+            CharacterObject source = Troop(split.Source.Id);
+            CharacterObject wanted = Troop(split.Wanted.Id);
+            CharacterObject unwanted = Troop(split.Unwanted.Id);
+            party.MemberRoster.AddToCounts(source, UnitCount, false, 0, UnitCount * XpPerUnit);
+            CharacterObject[] targets = source.UpgradeTargets;
+            float wantedChance = model.GetUpgradeChanceForTroopUpgrade(party.Party, source, Array.IndexOf(targets, wanted));
+            float unwantedChance = model.GetUpgradeChanceForTroopUpgrade(party.Party, source, Array.IndexOf(targets, unwanted));
+            ctx.Check("shares.chance-wanted-only", wantedChance > 0f && unwantedChance == 0f,
+                wanted.StringId + " weight > 0, " + unwanted.StringId + " weight 0",
+                wanted.StringId + "=" + wantedChance + ", " + unwanted.StringId + "=" + unwantedChance);
+
+            for (int i = 0; i < 3; i++)
+            {
+                upgrader.UpgradeReadyTroops(party.Party);
+            }
+
+            int wantedUnits = party.MemberRoster.GetTroopCount(wanted);
+            int unwantedUnits = party.MemberRoster.GetTroopCount(unwanted);
+            ctx.Check("shares.upgraded-to-wanted-only", wantedUnits > 0 && unwantedUnits == 0,
+                "units move to " + wanted.StringId + " and none to " + unwanted.StringId,
+                wanted.StringId + "=" + wantedUnits + ", " + unwanted.StringId + "=" + unwantedUnits);
+            allowance.RemovePlan(leader);
         }
 
         /// <summary>

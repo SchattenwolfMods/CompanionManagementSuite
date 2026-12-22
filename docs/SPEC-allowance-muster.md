@@ -323,8 +323,9 @@ the explanation lines for the proof log. Pure function, no clock, no randomness,
 
 1. **Plan size.** `T = max(0, PartySizeLimit - heroes in the party's member roster)`. Heroes (leader, companions, family) take
    party slots, the recruiter already compares `NumberOfAllMembers` with `PartySizeLimit`, so troops-only room is limit minus
-   heroes. The plan is the full party: no fill-percentage control in G2 (D-G2-5). The hero count API is an assumption [A]
-   (count of hero elements in `MemberRoster`); the implementer confirms it against the recruiter's own arithmetic.
+   heroes. The plan is the full party: no fill-percentage control in G2 (D-G2-5). The hero count is
+   `MemberRoster.TotalHeroes` [V-BIN, closed in G2b]; vanilla compares `NumberOfAllMembers` (heroes included) with the
+   limit, the same arithmetic.
 2. **Lines per class = all fully trained leaves.** Collect the culture's troops (`TroopLines.Collect`), keep those without an
    upgrade target ("leaves", any tier, so a modded t7 leaf or a one-troop culture also works), group by the leaf's own
    `TroopClass`. A class with no leaf in the culture is *unavailable*.
@@ -362,8 +363,8 @@ the explanation lines for the proof log. Pure function, no clock, no randomness,
 byte for byte; Mode 1 asks a new engine-free `ShareResolutionCache` (`src/Muster/ShareResolutionCache.cs`) for the resolution
 of (culture, shares text, T, tree instance) and returns its plan; the cache holds the last resolution per leader, so the
 hot calls (per roster element and per volunteer) cost a key comparison and return the same immutable `MusterPlan`
-instance. T is read from the leader's party on every call (limit and hero count, both engine properties; [OPEN] O-G2-1
-measure whether `PartySizeLimit` is cached by the engine, fallback: refresh T once per campaign hour). A leader without
+instance. T is read from the leader's party on every call (limit and hero count, both engine properties; O-G2-1 closed
+[V-BIN]: `PartyBase.PartySizeLimit` is cached by the engine, so no own cache of T). A leader without
 a party gets `false`, like a leader without a plan. A resolution that is empty (see rule 3) is returned as an empty plan, like an M1 plan
 whose troops are all unknown; every M2 consumer already treats an empty plan as unmanaged (`TryGetManaged` checks non-empty).
 M2 files that change: none. The existing `PlanAwareTroopUpgradeModel.LogBlocked` change stamp
@@ -508,8 +509,8 @@ Rig (probe build, CS suite scenarios; no battle scenario):
 
 #### Risks and open points
 
-1. **Resolver cost and limit changes [OPEN O-G2-1].** `TryGetPlan` is hot. The cache makes resolution a key comparison, but
-   the limit/hero read per call must be cheap; measure in the rig and use the hourly refresh fallback if it is not.
+1. **Resolver cost and limit changes (O-G2-1, closed).** `TryGetPlan` is hot. The cache makes resolution a key comparison,
+   and `PartyBase.PartySizeLimit` is engine-cached [V-BIN], so the per-call read needs no own cache or hourly refresh.
 2. **Marines.** Fully trained NavalDLC marines are ordinary Infantry/Ranged leaves and receive their equal share (a third to
    a half of a class in five cultures). They are regular troops on land; if the player dislikes it, D-G2-9 is a
    resolver-only change.
@@ -517,9 +518,9 @@ Rig (probe build, CS suite scenarios; no battle scenario):
    and occupy slots; with the release off (default) a full party of unwanted troops cannot recruit. Same as M2 per-troop,
    but more visible with a full-party plan. The window's summary may say "N troops outside the plan" (cheap, optional).
 4. **Wage and upgrade cost.** A plan of fully trained troops costs more wages than a mixed-tier party; the existing wage
-   budget gates in `RecruitBuyList` and the vanilla upgrade filters (`UpgradeFeasibility`) still apply. Upgrade item
-   requirements (horses for cavalry leaves) may stall a cavalry share if the AI path enforces them [OPEN O-G2-2, not
-   confirmed as an AI filter; M2's blocked-reason log would show it]. No new mechanism, only a verification item.
+   budget gates in `RecruitBuyList` and the vanilla upgrade filters (`UpgradeFeasibility`) still apply. O-G2-2 closed
+   [V-BIN]: the AI upgrade path checks upgrade item requirements (horses) only for bandit troops, so a cavalry share of
+   regular troops is not stalled by them.
 5. **Zero-target leaves** (rule 6) with the release switched on. Documented, logged, off by default.
 6. **Modded trees.** Mods that add leaves change the targets silently; the log line and the resolved-lines text show it.
 7. **Two stored representations.** Mode 1 stores shares and a snapshot; only `MusterService.TryGetPlan` may interpret them.

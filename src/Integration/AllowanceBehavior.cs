@@ -683,7 +683,7 @@ namespace CompanionSuite.Integration
             return true;
         }
 
-        /// <summary>Stores the plan; keeps the reserved mode and shares fields of an existing entry.</summary>
+        /// <summary>Stores a per-troop plan (Mode 0); the shares text of an existing entry is kept.</summary>
         public void SetPlan(Hero hero, MusterPlan plan)
         {
             if (hero == null || plan == null)
@@ -691,16 +691,57 @@ namespace CompanionSuite.Integration
                 return;
             }
 
+            MusterPlanData data = GetOrCreatePlanData(hero);
+            Apply(data, MusterPlanCodec.WithPlan(FieldsOf(data), plan, MusterPlanData.CurrentVersion));
+        }
+
+        /// <summary>Stores a shares plan (Mode 1); <paramref name="snapshot"/> goes into Targets and is never read in that mode.</summary>
+        public void SetSharesPlan(Hero hero, string cultureId, ClassShares shares, MusterPlan snapshot)
+        {
+            if (hero == null || shares == null)
+            {
+                return;
+            }
+
+            MusterPlanData data = GetOrCreatePlanData(hero);
+            Apply(data, MusterPlanCodec.WithShares(FieldsOf(data), cultureId, ClassSharesCodec.Encode(shares), snapshot,
+                MusterPlanData.CurrentVersion));
+        }
+
+        /// <summary>The culture and shares text of a stored shares plan; false for a per-troop plan or none.</summary>
+        public bool TryGetSharesFields(Hero hero, out string cultureId, out string shares)
+        {
+            cultureId = null;
+            shares = null;
+            if (hero == null || !_musterPlans.TryGetValue(hero, out MusterPlanData data) || data == null
+                || data.Mode != MusterPlanCodec.ModeShares)
+            {
+                return false;
+            }
+
+            cultureId = data.CultureId;
+            shares = data.Shares;
+            return true;
+        }
+
+        private MusterPlanData GetOrCreatePlanData(Hero hero)
+        {
             if (!_musterPlans.TryGetValue(hero, out MusterPlanData data) || data == null)
             {
                 data = new MusterPlanData();
                 _musterPlans[hero] = data;
             }
 
-            StoredPlanFields fields = MusterPlanCodec.WithPlan(
-                new StoredPlanFields { Version = data.Version, CultureId = data.CultureId, Targets = data.Targets, Mode = data.Mode, Shares = data.Shares },
-                plan,
-                MusterPlanData.CurrentVersion);
+            return data;
+        }
+
+        private static StoredPlanFields FieldsOf(MusterPlanData data)
+        {
+            return new StoredPlanFields { Version = data.Version, CultureId = data.CultureId, Targets = data.Targets, Mode = data.Mode, Shares = data.Shares };
+        }
+
+        private static void Apply(MusterPlanData data, StoredPlanFields fields)
+        {
             data.Version = fields.Version;
             data.CultureId = fields.CultureId;
             data.Targets = fields.Targets;
@@ -726,19 +767,6 @@ namespace CompanionSuite.Integration
             targets = data.Targets;
             mode = data.Mode;
             shares = data.Shares;
-            return true;
-        }
-
-        /// <summary>Test accessor: sets the reserved composition-share fields of an existing plan entry.</summary>
-        public bool SetPlanShareFields(Hero hero, int mode, string shares)
-        {
-            if (hero == null || !_musterPlans.TryGetValue(hero, out MusterPlanData data) || data == null)
-            {
-                return false;
-            }
-
-            data.Mode = mode;
-            data.Shares = shares ?? string.Empty;
             return true;
         }
 

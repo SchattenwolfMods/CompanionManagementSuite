@@ -348,7 +348,7 @@ namespace CompanionManagementSuite.Scenarios
                     "ExecuteDone closes and stores a plan equal to BuildPlan() (2 targets)",
                     "closed " + closedByDone + ", " + (have ? Describe(saved) : "no plan") + " vs expected " + Describe(expected));
 
-                // persistence: the behavior's saved fields hold Version/CultureId/Targets; Mode/Shares survive a second SetPlan.
+                // persistence: the behavior's saved fields hold Version/CultureId/Targets; SetPlan sets Mode 0 and keeps Shares.
                 int dVersion;
                 string dCulture;
                 string dTargets;
@@ -361,20 +361,28 @@ namespace CompanionManagementSuite.Scenarios
                     "saved plan fields have Version " + MusterPlanData.CurrentVersion + ", culture " + expectedCulture + " and the encoded targets",
                     !haveData ? "no data" : "Version " + dVersion + ", culture " + dCulture + ", targets '" + dTargets + "'");
 
-                if (haveData && behavior.SetPlanShareFields(leader, 1, "Infantry=50;Ranged=50"))
+                if (haveData)
                 {
+                    behavior.SetSharesPlan(leader, expectedCulture, new ClassShares(new[]
+                    {
+                        new KeyValuePair<TroopClass, int>(TroopClass.Infantry, 50),
+                        new KeyValuePair<TroopClass, int>(TroopClass.Ranged, 50)
+                    }), expected);
+                    bool haveShares = behavior.TryGetPlanData(leader, out dVersion, out dCulture, out dTargets, out dMode, out dShares);
+                    bool sharesStored = haveShares && dMode == 1 && dShares == "Infantry=50;Ranged=50"
+                        && dTargets == MusterPlanCodec.EncodeTargets(expected);
                     var second = new MusterPlan(expectedCulture, new[] { new KeyValuePair<string, int>(lines[0].Id, 9) });
                     behavior.SetPlan(leader, second);
                     bool haveAfter = behavior.TryGetPlanData(leader, out dVersion, out dCulture, out dTargets, out dMode, out dShares);
-                    bool keeps = haveAfter && dMode == 1 && dShares == "Infantry=50;Ranged=50"
+                    bool keeps = sharesStored && haveAfter && dMode == 0 && dShares == "Infantry=50;Ranged=50"
                         && dTargets == MusterPlanCodec.EncodeTargets(second);
                     ctx.Check("persist.mode-shares-survive", keeps,
-                        "a second SetPlan updates Targets and keeps Mode 1 and Shares",
+                        "SetSharesPlan stores Mode 1 with the snapshot; a following SetPlan updates Targets, sets Mode 0 and keeps Shares",
                         !haveAfter ? "no data" : "Mode " + dMode + ", Shares '" + dShares + "', Targets '" + dTargets + "'");
                 }
                 else
                 {
-                    ctx.Check("persist.mode-shares-survive", false, "saved plan fields available and settable", "none");
+                    ctx.Check("persist.mode-shares-survive", false, "saved plan fields available", "none");
                 }
 
                 // reopen: shows the stored targets (restore the plan Done stored first).

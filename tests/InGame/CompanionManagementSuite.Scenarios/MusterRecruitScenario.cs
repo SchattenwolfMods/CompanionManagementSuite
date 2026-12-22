@@ -355,6 +355,10 @@ namespace CompanionManagementSuite.Scenarios
                     "without gold nothing is bought", "returned " + none1 + "/" + none2 + ", party gold " + party.PartyTradeGold);
                 ctx.Check("log.skip-line-once-per-day", skipLines == 1 && goldLines == 1, "one 'no recruit in <town>: " + RecruitBuyList.ReasonGold + "' line for the repeated visits of the day", skipLines + " skip line(s), " + goldLines + " with the gold reason");
 
+                // --- phase s: a shares plan (Mode 1) drives gate and recruiter through its resolved targets ---
+                GiveGoldAction.ApplyBetweenCharacters(null, leader, GoldGrant, true);
+                SharesRecruitPhase(ctx, service, allowance, recruiter, planAware, leader, party, town, seeded, cultureId, rootId);
+
                 // --- phase d: no plan -> not gated, recruiter silent ---
                 allowance.RemovePlan(leader);
                 int free = planAware.MaximumIndexHeroCanRecruitFromHero(leader, seeded);
@@ -405,6 +409,62 @@ namespace CompanionManagementSuite.Scenarios
             MusterPlan leftover;
             bool planGone = !allowance.TryGetPlan(leader, out leftover) || leftover == null;
             ctx.Check("cleanup.plan-removed", planGone, "no plan stored for the removed leader", planGone ? "ok" : "still stored");
+        }
+
+        /// <summary>
+        /// Mode 1: one class at full weight; the culture root leads to it, another troop of the culture does not. The
+        /// recruiter buys the root volunteers only. Removes the plan again.
+        /// </summary>
+        private static void SharesRecruitPhase(
+            IScenarioContext ctx,
+            MusterService service,
+            AllowanceBehavior allowance,
+            MusterRecruiter recruiter,
+            PlanAwareVolunteerModel model,
+            Hero leader,
+            MobileParty party,
+            Settlement town,
+            Hero seeded,
+            string cultureId,
+            string rootId)
+        {
+            TroopClass wantedClass;
+            string unwantedId;
+            bool found = MusterSharesRig.TryFindOffClass(service, cultureId, rootId, out wantedClass, out unwantedId);
+            ctx.Check("shares.setup-off-class-troop", found,
+                "a class " + rootId + " leads to and a troop of " + cultureId + " that does not",
+                found ? wantedClass + ", off-class " + unwantedId : "none");
+            if (!found)
+            {
+                return;
+            }
+
+            allowance.RemovePlan(leader);
+            MusterSharesRig.ClearTroops(party);
+            long logOffset = CompanionFixture.LogLength();
+            if (!MusterSharesRig.SetAndCheckPlan(ctx, service, leader, cultureId, wantedClass, logOffset))
+            {
+                return;
+            }
+
+            int gated = model.MaximumIndexHeroCanRecruitFromHero(leader, seeded);
+            ctx.Check("shares.leader-gated", gated == -1, "-1 for the leader of a shares-managed party", gated.ToString());
+
+            CharacterObject root = Troop(rootId);
+            CharacterObject unwanted = Troop(unwantedId);
+            SeedVolunteers(town, seeded, unwanted, root);
+            int rootBefore = party.MemberRoster.GetTroopCount(root);
+            int unwantedBefore = party.MemberRoster.GetTroopCount(unwanted);
+            int bought = recruiter.RecruitNow(party, town);
+            int rootAfter = party.MemberRoster.GetTroopCount(root);
+            int unwantedAfter = party.MemberRoster.GetTroopCount(unwanted);
+            bool slots = Enumerable.Range(0, Slots).All(i => i % 2 == 0 ? seeded.VolunteerTypes[i] == unwanted : seeded.VolunteerTypes[i] == null);
+            ctx.Check("shares.recruits-wanted-only",
+                bought == PlannedSlots && rootAfter - rootBefore == PlannedSlots && unwantedAfter == unwantedBefore && slots,
+                PlannedSlots + " x " + rootId + " recruited, " + unwantedId + " stays in the notable's slots",
+                "returned " + bought + ", " + rootId + " " + rootBefore + " -> " + rootAfter + ", " + unwantedId + " "
+                + unwantedBefore + " -> " + unwantedAfter);
+            allowance.RemovePlan(leader);
         }
 
         /// <summary>Clears every notable's slots in the town, then fills the seeded notable with off, planned, off, planned, off, planned. Returns the array written.</summary>

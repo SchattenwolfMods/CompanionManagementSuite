@@ -60,11 +60,13 @@ namespace CompanionSuite.Integration
 
         /// <summary>
         /// Adds the preset or replaces the one with the same name. Edits the raw file text, so other presets,
-        /// troop ids of mods that are not loaded and malformed lines survive unchanged. False on failure.
+        /// troop ids of mods that are not loaded and malformed lines survive unchanged. False on failure, and for a
+        /// shares preset without any weight (its line would be rejected when read back).
         /// </summary>
         public bool Upsert(MusterPreset preset)
         {
-            if (preset == null || string.IsNullOrWhiteSpace(preset.Name))
+            if (preset == null || string.IsNullOrWhiteSpace(preset.Name)
+                || (preset.Shares != null && preset.Shares.IsEmpty))
             {
                 return false;
             }
