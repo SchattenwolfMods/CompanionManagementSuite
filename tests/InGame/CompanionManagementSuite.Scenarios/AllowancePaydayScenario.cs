@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CompanionSuite.Allowance;
 using CompanionSuite.Integration;
@@ -11,14 +12,19 @@ using TestRig.Harness.Logic;
 namespace CompanionManagementSuite.Scenarios
 {
     /// <summary>
-    /// AC6: a clan-party leader with a weekly allowance of 1,000 gets a ledger balance of 1,000 on
-    /// payday, the cap holds, the player's gold does not move, and the account survives the save
-    /// data round trip.
+    /// AC6: a clan-party leader with a percent allowance gets exactly that share of the weekly income
+    /// basis as ledger balance on payday (nothing without income), the cap holds, the player's gold
+    /// does not move, and the account survives the save data round trip.
     /// </summary>
     public sealed class AllowancePaydayScenario : IScenario
     {
-        // Income percentage of the test account; the gold per payday follows from the mod's own basis at runtime.
+        // Income percentage of the test account and the basis seeded for the paying steps: 10 % of 100,000.
         private const int Weekly = 10;
+        private const int IncomeBasisGold = 100000;
+        private const int Credit = 10000;
+
+        // 1.5 paydays, so the second credit is cut in half.
+        private const int LowCap = 15000;
 
         public string Id => "companion.allowance-payday";
 
@@ -57,7 +63,8 @@ namespace CompanionManagementSuite.Scenarios
                 yield break;
             }
 
-            // From here on the party exists; the settings and the party are put back in the finally.
+            // From here on the party exists; the settings, the income basis and the party are put back in the finally.
+            Action restoreBasis = null;
             try
             {
                 yield return ScenarioStep.Ticks(1);
@@ -86,25 +93,45 @@ namespace CompanionManagementSuite.Scenarios
                 service.Save(leader, account);
                 int goldBefore = Hero.MainHero.Gold;
 
-                // Payday 1: the balance is Weekly % of the weekly net basis (0 without a surplus), no gold moves.
-                int basis = service.WeeklyIncomeBasis;
-                int expected = AllowanceIncome.AmountFor(Weekly, basis);
+                // Without income nothing is credited. No tick runs from here on, so no daily sample can move the basis.
+                restoreBasis = CompanionFixture.SeedIncomeBasis(service, 0);
+                bool zeroSeeded = restoreBasis != null && service.WeeklyIncomeBasis == 0;
+                ctx.Check("setup.basis-zero", zeroSeeded, "income basis seeded to 0",
+                    restoreBasis == null ? "basis fields not found" : service.WeeklyIncomeBasis.ToString());
+                if (!zeroSeeded)
+                {
+                    yield break;
+                }
+
+                behavior.RunPayday();
+                AllowanceAccount afterZero = StoredAccount(service, leader);
+                bool nothing = afterZero != null && afterZero.Balance == 0;
+                ctx.Check("payday.zero-income", nothing, "balance == 0 at " + Weekly + " % of basis 0",
+                    afterZero == null ? "no account" : afterZero.Balance.ToString());
+
+                // Payday 1 with income: the balance is exactly Weekly % of the basis, no gold moves.
+                CompanionFixture.SeedIncomeBasis(service, IncomeBasisGold);
+                bool seeded = service.WeeklyIncomeBasis == IncomeBasisGold;
+                ctx.Check("setup.basis", seeded, "income basis seeded to " + IncomeBasisGold, service.WeeklyIncomeBasis.ToString());
+                if (!seeded)
+                {
+                    yield break;
+                }
+
                 behavior.RunPayday();
                 AllowanceAccount afterFirst = StoredAccount(service, leader);
-                bool first = afterFirst != null && afterFirst.Balance == expected;
-                ctx.Check("payday.balance", first, "balance == AmountFor(" + Weekly + " %, basis " + basis + ") = " + expected,
+                bool first = afterFirst != null && afterFirst.Balance == Credit;
+                ctx.Check("payday.balance", first, "balance == " + Credit + " (" + Weekly + " % of basis " + IncomeBasisGold + ")",
                     afterFirst == null ? "no account" : afterFirst.Balance.ToString());
                 ctx.Check("payday.gold-unchanged", Hero.MainHero.Gold == goldBefore, "player gold unchanged",
                     Hero.MainHero.Gold == goldBefore ? "unchanged" : "changed by " + (Hero.MainHero.Gold - goldBefore));
 
-                // Payday 2 under a cap of 1.5 paydays: two credits would exceed it. Without a surplus nothing is credited at all.
-                int capValue = expected > 0 ? expected + expected / 2 : 1500;
-                int expectedSecond = System.Math.Min(2 * expected, capValue);
-                settings.AllowanceCap = capValue;
+                // Payday 2 under a cap of 1.5 paydays: two full credits would exceed it, so only half is added.
+                settings.AllowanceCap = LowCap;
                 behavior.RunPayday();
                 AllowanceAccount afterSecond = StoredAccount(service, leader);
-                bool capped = afterSecond != null && afterSecond.Balance == expectedSecond;
-                ctx.Check("payday.cap", capped, "balance == " + expectedSecond + " under cap " + capValue + " (two credits would be " + (2 * expected) + ")",
+                bool capped = afterSecond != null && afterSecond.Balance == LowCap;
+                ctx.Check("payday.cap", capped, "balance == " + LowCap + " under cap " + LowCap + " (two credits would be " + (2 * Credit) + ")",
                     afterSecond == null ? "no account" : afterSecond.Balance.ToString());
                 ctx.Check("payday.gold-unchanged-cap", Hero.MainHero.Gold == goldBefore, "player gold unchanged",
                     Hero.MainHero.Gold == goldBefore ? "unchanged" : "changed by " + (Hero.MainHero.Gold - goldBefore));
@@ -123,6 +150,7 @@ namespace CompanionManagementSuite.Scenarios
             }
             finally
             {
+                restoreBasis?.Invoke();
                 settings.Enabled = enabled;
                 settings.AllowanceCap = cap;
                 MobileParty party = leader.PartyBelongedTo;
