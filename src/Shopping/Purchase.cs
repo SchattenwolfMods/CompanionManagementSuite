@@ -24,7 +24,8 @@ namespace CompanionSuite.Shopping
             ShoppingStep step,
             IReadOnlyList<MarketOffer> acquired,
             IReadOnlyList<WornItem> replaced,
-            int townGold = int.MaxValue)
+            int townGold = int.MaxValue,
+            bool byPreference = false)
         {
             if (acquired == null)
             {
@@ -32,6 +33,7 @@ namespace CompanionSuite.Shopping
             }
 
             Step = step;
+            ByPreference = byPreference;
             Acquired = acquired;
             Replaced = replaced ?? new List<WornItem>();
 
@@ -52,6 +54,9 @@ namespace CompanionSuite.Shopping
         }
 
         public ShoppingStep Step { get; }
+
+        /// <summary>The loadout preference decided this pick (the proof log names it).</summary>
+        public bool ByPreference { get; }
 
         /// <summary>Offers taken. Exactly one, except a ranged weapon step: weapon plus its ammo (both or neither).</summary>
         public IReadOnlyList<MarketOffer> Acquired { get; }

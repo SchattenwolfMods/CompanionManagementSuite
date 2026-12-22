@@ -25,6 +25,15 @@ namespace CompanionSuite.Core
         /// <summary>Automation for independent task assignments (governor, caravan, own party).</summary>
         public AutomationLevel TaskAutomation { get; set; } = AutomationLevel.Off;
 
+        /// <summary>Gear wishes on top of the role (G3); never null.</summary>
+        public LoadoutPreference Loadout
+        {
+            get { return _loadout; }
+            set { _loadout = value ?? LoadoutPreference.Default; }
+        }
+
+        private LoadoutPreference _loadout = LoadoutPreference.Default;
+
         /// <summary>Current independent task assignment, if any.</summary>
         public TaskAssignmentKind TaskAssignment { get; set; } = TaskAssignmentKind.None;
 
@@ -47,7 +56,8 @@ namespace CompanionSuite.Core
             AutomationLevel partyRoleAutomation,
             AutomationLevel taskAutomation,
             TaskAssignmentKind taskAssignment,
-            bool defaultsApplied = false)
+            bool defaultsApplied = false,
+            LoadoutPreference loadout = null)
         {
             return new CompanionProfile
             {
@@ -59,6 +69,7 @@ namespace CompanionSuite.Core
                 TaskAutomation = taskAutomation,
                 TaskAssignment = taskAssignment,
                 DefaultsApplied = defaultsApplied,
+                Loadout = loadout,
             };
         }
 

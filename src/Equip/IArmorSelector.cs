@@ -13,10 +13,12 @@ namespace CompanionSuite.Equip
         /// <summary>
         /// Choose one item per armor/mount slot the archetype should fill. Items whose skill requirement
         /// the hero does not meet must be excluded. Slots with no suitable candidate are simply absent.
+        /// With an armor weight preference the closest weight band wins before effectiveness.
         /// </summary>
         IReadOnlyDictionary<EquipSlot, ItemView> SelectArmor(
             CombatArchetype archetype,
             IReadOnlyList<ItemView> candidates,
-            IHeroStats hero);
+            IHeroStats hero,
+            LoadoutPreference preference = null);
     }
 }

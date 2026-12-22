@@ -16,7 +16,8 @@ namespace CompanionSuite.Shopping
             IReadOnlyList<Purchase> purchases,
             IReadOnlyList<KeyValuePair<EquipSlot, bool>> unfilledArmor,
             int unfilledWeapons,
-            int remainingBudget)
+            int remainingBudget,
+            IReadOnlyList<string> loadoutNotes = null)
         {
             if (purchases == null)
             {
@@ -27,6 +28,7 @@ namespace CompanionSuite.Shopping
             UnfilledArmor = unfilledArmor ?? new List<KeyValuePair<EquipSlot, bool>>();
             UnfilledWeapons = unfilledWeapons;
             RemainingBudget = remainingBudget;
+            LoadoutNotes = loadoutNotes ?? new List<string>();
             int total = 0;
             for (int i = 0; i < purchases.Count; i++)
             {
@@ -46,6 +48,9 @@ namespace CompanionSuite.Shopping
 
         /// <summary>Weapon pieces of the role kit that are neither worn nor bought by this plan.</summary>
         public int UnfilledWeapons { get; }
+
+        /// <summary>Proof log reasons for loadout wants this plan leaves unmet or drops; empty for the default preference.</summary>
+        public IReadOnlyList<string> LoadoutNotes { get; }
 
         /// <summary>Budget left after all planned purchases.</summary>
         public int RemainingBudget { get; }

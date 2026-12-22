@@ -25,6 +25,11 @@ namespace CompanionSuite.Persistence
         /// <summary>1 once the auto defaults were considered for this hero; absent (0) in saves from before.</summary>
         [SaveableField(9)] public int DefaultsApplied;
 
+        /// <summary>Loadout preference axes (G3); 0 = Auto, which is also what saves from before read.</summary>
+        [SaveableField(10)] public int MeleeStyle;
+        [SaveableField(11)] public int Polearm;
+        [SaveableField(12)] public int ArmorWeight;
+
         public CompanionProfileData()
         {
             Version = CurrentVersion;
@@ -43,6 +48,9 @@ namespace CompanionSuite.Persistence
                 TaskAutomation = (int)profile.TaskAutomation,
                 TaskAssignment = (int)profile.TaskAssignment,
                 DefaultsApplied = profile.DefaultsApplied ? 1 : 0,
+                MeleeStyle = (int)profile.Loadout.Melee,
+                Polearm = (int)profile.Loadout.Polearm,
+                ArmorWeight = (int)profile.Loadout.Armor,
             };
         }
 
@@ -66,7 +74,8 @@ namespace CompanionSuite.Persistence
                 (AutomationLevel)PartyRoleAutomation,
                 (AutomationLevel)TaskAutomation,
                 (TaskAssignmentKind)TaskAssignment,
-                DefaultsApplied != 0);
+                DefaultsApplied != 0,
+                LoadoutPreference.FromStored(MeleeStyle, Polearm, ArmorWeight));
         }
     }
 }

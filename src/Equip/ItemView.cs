@@ -12,7 +12,8 @@ namespace CompanionSuite.Equip
             float effectiveness,
             int tier,
             string requiredSkillId,
-            int difficulty)
+            int difficulty,
+            float weight = 0f)
         {
             ItemId = itemId;
             Category = category;
@@ -20,6 +21,7 @@ namespace CompanionSuite.Equip
             Tier = tier;
             RequiredSkillId = requiredSkillId;
             Difficulty = difficulty;
+            Weight = weight;
         }
 
         /// <summary>Stable identifier of the underlying item (vanilla ItemObject.StringId).</summary>
@@ -40,5 +42,8 @@ namespace CompanionSuite.Equip
 
         /// <summary>Minimum skill value required to use the item (vanilla ItemObject.Difficulty).</summary>
         public int Difficulty { get; }
+
+        /// <summary>Vanilla ItemObject.Weight; only the armor weight preference reads it.</summary>
+        public float Weight { get; }
     }
 }

@@ -17,7 +17,8 @@ namespace CompanionSuite.Shopping
             IReadOnlyList<MarketOffer> offers,
             int availableBudget,
             ShoppingSettings settings,
-            int townGold = int.MaxValue)
+            int townGold = int.MaxValue,
+            LoadoutPreference preference = null)
         {
             if (hero == null)
             {
@@ -32,9 +33,13 @@ namespace CompanionSuite.Shopping
             AvailableBudget = availableBudget;
             Settings = settings ?? new ShoppingSettings();
             TownGold = Math.Max(0, townGold);
+            Preference = preference ?? LoadoutPreference.Default;
         }
 
         public CombatArchetype Archetype { get; }
+
+        /// <summary>The hero's loadout preference (G3); never null.</summary>
+        public LoadoutPreference Preference { get; }
 
         public IHeroStats Hero { get; }
 

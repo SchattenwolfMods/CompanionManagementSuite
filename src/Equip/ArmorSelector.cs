@@ -14,8 +14,10 @@ namespace CompanionSuite.Equip
         public IReadOnlyDictionary<EquipSlot, ItemView> SelectArmor(
             CombatArchetype archetype,
             IReadOnlyList<ItemView> candidates,
-            IHeroStats hero)
+            IHeroStats hero,
+            LoadoutPreference preference = null)
         {
+            preference = preference ?? LoadoutPreference.Default;
             var result = new Dictionary<EquipSlot, ItemView>();
             if (candidates == null || candidates.Count == 0)
             {
@@ -26,18 +28,18 @@ namespace CompanionSuite.Equip
 
             var usable = candidates.Where(item => IsUsable(item, hero)).ToList();
 
-            AssignBestForCategory(result, usable, ItemCategory.HeadArmor, EquipSlot.Head);
-            AssignBestForCategory(result, usable, ItemCategory.BodyArmor, EquipSlot.Body);
-            AssignBestForCategory(result, usable, ItemCategory.LegArmor, EquipSlot.Leg);
-            AssignBestForCategory(result, usable, ItemCategory.HandArmor, EquipSlot.Gloves);
-            AssignBestForCategory(result, usable, ItemCategory.Cape, EquipSlot.Cape);
+            AssignBestForCategory(result, usable, ItemCategory.HeadArmor, EquipSlot.Head, preference);
+            AssignBestForCategory(result, usable, ItemCategory.BodyArmor, EquipSlot.Body, preference);
+            AssignBestForCategory(result, usable, ItemCategory.LegArmor, EquipSlot.Leg, preference);
+            AssignBestForCategory(result, usable, ItemCategory.HandArmor, EquipSlot.Gloves, preference);
+            AssignBestForCategory(result, usable, ItemCategory.Cape, EquipSlot.Cape, preference);
 
             if (isMounted)
             {
-                bool gotMount = AssignBestForCategory(result, usable, ItemCategory.Mount, EquipSlot.Mount);
+                bool gotMount = AssignBestForCategory(result, usable, ItemCategory.Mount, EquipSlot.Mount, preference);
                 if (gotMount)
                 {
-                    AssignBestForCategory(result, usable, ItemCategory.MountHarness, EquipSlot.MountHarness);
+                    AssignBestForCategory(result, usable, ItemCategory.MountHarness, EquipSlot.MountHarness, preference);
                 }
             }
 
@@ -48,9 +50,10 @@ namespace CompanionSuite.Equip
             IDictionary<EquipSlot, ItemView> result,
             IReadOnlyList<ItemView> usable,
             ItemCategory category,
-            EquipSlot slot)
+            EquipSlot slot,
+            LoadoutPreference preference)
         {
-            ItemView best = PickBest(usable, category);
+            ItemView best = PickBest(usable, category, preference);
             if (best == null)
             {
                 return false;
@@ -60,7 +63,7 @@ namespace CompanionSuite.Equip
             return true;
         }
 
-        private static ItemView PickBest(IReadOnlyList<ItemView> usable, ItemCategory category)
+        private static ItemView PickBest(IReadOnlyList<ItemView> usable, ItemCategory category, LoadoutPreference preference)
         {
             ItemView best = null;
             for (int i = 0; i < usable.Count; i++)
@@ -71,13 +74,22 @@ namespace CompanionSuite.Equip
                     continue;
                 }
 
-                if (best == null || ItemRanking.IsBetter(candidate, best))
+                if (best == null || IsPreferred(candidate, best, preference))
                 {
                     best = candidate;
                 }
             }
 
             return best;
+        }
+
+        private static bool IsPreferred(ItemView candidate, ItemView current, LoadoutPreference preference)
+        {
+            int candidateDistance = preference.ArmorDistance(candidate);
+            int currentDistance = preference.ArmorDistance(current);
+            return candidateDistance != currentDistance
+                ? candidateDistance < currentDistance
+                : ItemRanking.IsBetter(candidate, current);
         }
 
         internal static bool IsUsable(ItemView item, IHeroStats hero)

@@ -69,7 +69,49 @@ namespace CompanionSuite.Shopping
             AddUnfilled(armor, run, EquipSlot.Mount, ItemCategory.Mount, ShoppingStep.Horse, mounted);
             AddUnfilled(armor, run, EquipSlot.MountHarness, ItemCategory.MountHarness, ShoppingStep.Harness, mounted && run.Mount != null);
 
-            return new ShoppingPlan(run.Purchases, armor, UnfilledWeapons(run), run.Remaining);
+            return new ShoppingPlan(run.Purchases, armor, UnfilledWeapons(run), run.Remaining, LoadoutNotes(run));
+        }
+
+        /// <summary>Unmet weapon wants, then every armor slot whose resulting piece is outside the wanted band.</summary>
+        private IReadOnlyList<string> LoadoutNotes(PlanRun run)
+        {
+            ShoppingRequest request = run.Request;
+            var notes = new List<string>();
+            if (request.Preference.IsDefault)
+            {
+                return notes;
+            }
+
+            notes.AddRange(ReferenceKit(run).Notes);
+            var pieces = request.WornArmor.ToDictionary(p => p.Key, p => p.Value.Item);
+            foreach (Purchase purchase in run.Purchases.Where(p => p.Step != ShoppingStep.Weapons))
+            {
+                pieces[SlotOf(purchase.Step)] = purchase.Acquired[0].Item;
+            }
+
+            notes.AddRange(request.Preference.ArmorNotes(pieces));
+            return notes;
+        }
+
+        private static EquipSlot SlotOf(ShoppingStep step)
+        {
+            switch (step)
+            {
+                case ShoppingStep.Body:
+                    return EquipSlot.Body;
+                case ShoppingStep.Head:
+                    return EquipSlot.Head;
+                case ShoppingStep.Leg:
+                    return EquipSlot.Leg;
+                case ShoppingStep.Gloves:
+                    return EquipSlot.Gloves;
+                case ShoppingStep.Cape:
+                    return EquipSlot.Cape;
+                case ShoppingStep.Horse:
+                    return EquipSlot.Mount;
+                default:
+                    return EquipSlot.MountHarness;
+            }
         }
 
         private static void AddUnfilled(
@@ -99,8 +141,11 @@ namespace CompanionSuite.Shopping
             }
 
             var candidates = request.WornWeapons.Select(w => w.Item).ToList();
-            candidates.AddRange(request.Offers.Where(o => IsWeapon(o.Item.Category)).Select(o => o.Item));
-            IReadOnlyList<ItemView> kit = _weaponSelector.SelectWeapons(request.Archetype, candidates, request.Hero);
+            candidates.AddRange(request.Offers
+                .Where(o => IsWeapon(o.Item.Category) && !IsBlockedByPreference(o.Item, request))
+                .Select(o => o.Item));
+            IReadOnlyList<ItemView> kit =
+                _weaponSelector.SelectWeapons(request.Archetype, candidates, request.Hero, request.Preference);
             return kit.Count(item => !kept.Contains(item.ItemId));
         }
 
@@ -112,7 +157,7 @@ namespace CompanionSuite.Shopping
             MarketOffer offer = ChooseArmorOffer(run, slot, category, worn, null);
             if (offer != null)
             {
-                run.Commit(step, new[] { offer }, WornList(worn));
+                run.Commit(step, new[] { offer }, WornList(worn), DecidedByPreference(run, slot, offer, worn));
             }
         }
 
@@ -154,20 +199,50 @@ namespace CompanionSuite.Shopping
                 && request.Hero.GetSkill(Skills.Riding) >= settings.MinRidingForFirstHorse;
         }
 
-        /// <summary>Best qualifying offer for one armor-like slot; own loot pool first when enabled.</summary>
+        /// <summary>The bought piece is in a closer band than the worn one, or the preference changed what an empty slot gets.</summary>
+        private bool DecidedByPreference(PlanRun run, EquipSlot slot, MarketOffer offer, WornItem worn)
+        {
+            LoadoutPreference preference = run.Request.Preference;
+            if (preference.Armor == ArmorWeight.Auto)
+            {
+                return false;
+            }
+
+            if (worn != null)
+            {
+                return preference.ArmorDistance(offer.Item) < preference.ArmorDistance(worn.Item);
+            }
+
+            var candidates = run.Request.Offers
+                .Where(o => o.Item.Category == offer.Item.Category && run.Fits(o.BuyPrice, 0))
+                .Select(o => o.Item)
+                .ToList();
+            IReadOnlyDictionary<EquipSlot, ItemView> plain =
+                _armorSelector.SelectArmor(run.Request.Archetype, candidates, run.Request.Hero);
+            ItemView best;
+            return plain.TryGetValue(slot, out best) && preference.ArmorDistance(best) > preference.ArmorDistance(offer.Item);
+        }
+
+        /// <summary>
+        /// Best qualifying offer for one armor-like slot; own loot pool first when enabled, unless a later pool
+        /// has a piece in a closer weight band.
+        /// </summary>
         private MarketOffer ChooseArmorOffer(
             PlanRun run, EquipSlot slot, ItemCategory category, WornItem worn, ItemView mount)
         {
+            LoadoutPreference preference = run.Request.Preference;
+            MarketOffer chosen = null;
             foreach (IReadOnlyList<MarketOffer> pool in run.Pools())
             {
                 MarketOffer offer = ChooseFromPool(run, pool, slot, category, worn, mount);
-                if (offer != null)
+                if (offer != null
+                    && (chosen == null || preference.ArmorDistance(offer.Item) < preference.ArmorDistance(chosen.Item)))
                 {
-                    return offer;
+                    chosen = offer;
                 }
             }
 
-            return null;
+            return chosen;
         }
 
         private MarketOffer ChooseFromPool(
@@ -193,26 +268,27 @@ namespace CompanionSuite.Shopping
             }
 
             IReadOnlyDictionary<EquipSlot, ItemView> picked =
-                _armorSelector.SelectArmor(run.Request.Archetype, candidates, run.Request.Hero);
+                _armorSelector.SelectArmor(run.Request.Archetype, candidates, run.Request.Hero, run.Request.Preference);
             ItemView best;
             if (!picked.TryGetValue(slot, out best))
             {
                 return null;
             }
 
-            return CheapestEquallyRanked(qualifying, best);
+            return CheapestEquallyRanked(qualifying, best, run.Request.Preference);
         }
 
         /// <summary>
         /// The cheapest offer among those ranked exactly like <paramref name="best"/> (same effectiveness, tier,
-        /// category and usability, e.g. two modifier variants of one item); lowest item id breaks a price tie.
+        /// category, usability and, with an armor preference, weight band; e.g. two modifier variants of one item); lowest item id breaks a price tie.
         /// </summary>
-        private static MarketOffer CheapestEquallyRanked(IReadOnlyList<MarketOffer> offers, ItemView best)
+        private static MarketOffer CheapestEquallyRanked(
+            IReadOnlyList<MarketOffer> offers, ItemView best, LoadoutPreference preference)
         {
             MarketOffer chosen = null;
             foreach (MarketOffer offer in offers)
             {
-                if (!SameRank(offer.Item, best))
+                if (!SameRank(offer.Item, best, preference))
                 {
                     continue;
                 }
@@ -229,29 +305,51 @@ namespace CompanionSuite.Shopping
             return chosen;
         }
 
-        private static bool SameRank(ItemView a, ItemView b)
+        private static bool SameRank(ItemView a, ItemView b, LoadoutPreference preference)
         {
             return a.Category == b.Category
                 && a.Effectiveness == b.Effectiveness
                 && a.Tier == b.Tier
                 && a.RequiredSkillId == b.RequiredSkillId
-                && a.Difficulty == b.Difficulty;
+                && a.Difficulty == b.Difficulty
+                && (preference.Armor == ArmorWeight.Auto
+                    || LoadoutPreference.BandOf(a.Category, a.Weight) == LoadoutPreference.BandOf(b.Category, b.Weight));
         }
 
         // ---- weapons --------------------------------------------------------------------------
 
+        /// <summary>
+        /// The first pool (own loot first) that yields an acceptable purchase wins, unless a later one meets more
+        /// loadout wants.
+        /// </summary>
         private void AddWeaponStep(PlanRun run)
         {
+            WeaponKit reference = ReferenceKit(run);
+            WeaponChoice chosen = null;
             foreach (IReadOnlyList<MarketOffer> pool in run.Pools())
             {
-                if (TryCommitWeapons(run, pool))
+                WeaponChoice choice = ChooseWeapons(run, pool, reference);
+                if (choice != null && (chosen == null || choice.Unmet < chosen.Unmet))
                 {
-                    return;
+                    chosen = choice;
                 }
+            }
+
+            if (chosen != null)
+            {
+                run.Commit(ShoppingStep.Weapons, chosen.Acquired, chosen.Replaced, chosen.ByPreference);
             }
         }
 
-        private bool TryCommitWeapons(PlanRun run, IReadOnlyList<MarketOffer> pool)
+        /// <summary>The kit over everything affordable; it defines which wants apply to this visit.</summary>
+        private WeaponKit ReferenceKit(PlanRun run)
+        {
+            ShoppingRequest request = run.Request;
+            return _weaponSelector.SelectKit(
+                request.Archetype, WeaponCandidates(run, request.Offers), request.Hero, request.Preference);
+        }
+
+        private static List<ItemView> WeaponCandidates(PlanRun run, IReadOnlyList<MarketOffer> pool)
         {
             IReadOnlyList<WornItem> worn = run.Request.WornWeapons;
             // Only offers that can be paid at all may take part in the selection; otherwise the best
@@ -259,32 +357,80 @@ namespace CompanionSuite.Shopping
             int maxResale = worn.Sum(w => w.ResalePrice);
             var candidates = worn.Select(w => w.Item).ToList();
             candidates.AddRange(pool
-                .Where(o => IsWeapon(o.Item.Category) && run.Fits(o.BuyPrice, maxResale) && !IsNoBetterVariantOfWorn(o.Item, worn, run.Request.Archetype))
+                .Where(o => IsWeapon(o.Item.Category)
+                    && run.Fits(o.BuyPrice, maxResale)
+                    && !IsNoBetterVariantOfWorn(o.Item, worn, run.Request.Archetype)
+                    && !IsBlockedByPreference(o.Item, run.Request))
                 .Select(o => o.Item));
+            return candidates;
+        }
 
-            IReadOnlyList<ItemView> target =
-                _weaponSelector.SelectWeapons(run.Request.Archetype, candidates, run.Request.Hero);
+        /// <summary>A weapon that violates the preference is offered only to a hero wearing no melee weapon.</summary>
+        private static bool IsBlockedByPreference(ItemView offer, ShoppingRequest request)
+        {
+            LoadoutPreference preference = request.Preference;
+            bool violates =
+                (preference.Melee == MeleeStyle.OneHandedShield && offer.Category == ItemCategory.TwoHandedWeapon)
+                || (preference.Melee == MeleeStyle.TwoHanded && offer.Category == ItemCategory.Shield)
+                || (preference.Polearm == PolearmPreference.No && offer.Category == ItemCategory.Polearm);
+            return violates && request.WornWeapons.Any(w => w.Item.Category == ItemCategory.OneHandedWeapon
+                || w.Item.Category == ItemCategory.TwoHandedWeapon
+                || w.Item.Category == ItemCategory.Polearm);
+        }
+
+        private WeaponChoice ChooseWeapons(PlanRun run, IReadOnlyList<MarketOffer> pool, WeaponKit reference)
+        {
+            ShoppingRequest request = run.Request;
+            IReadOnlyList<WornItem> worn = request.WornWeapons;
+            IReadOnlyList<ItemView> target = _weaponSelector.SelectWeapons(
+                request.Archetype, WeaponCandidates(run, pool), request.Hero, request.Preference);
 
             List<MarketOffer> acquired = NewWeaponOffers(pool, worn, target);
             if (acquired.Count == 0)
             {
-                return false;
+                return null;
+            }
+
+            int wornUnmet = reference.UnmetWants(worn.Select(w => w.Item).ToList());
+            int targetUnmet = reference.UnmetWants(target);
+            if (targetUnmet > wornUnmet)
+            {
+                return null;
             }
 
             List<WornItem> replaced = worn.Where(w => !ContainsId(target, w.Item.ItemId)).ToList();
-            if (!FillsEmptySlot(worn, target, replaced)
-                && !WeaponsImprove(worn, target, run.Request.Settings.ImprovementMargin))
+            if (targetUnmet == wornUnmet
+                && !FillsEmptySlot(worn, target, replaced)
+                && !WeaponsImprove(worn, target, request.Settings.ImprovementMargin))
             {
-                return false;
+                return null;
             }
 
             if (!run.Fits(acquired.Sum(o => o.BuyPrice), replaced.Sum(w => w.ResalePrice)))
             {
-                return false;
+                return null;
             }
 
-            run.Commit(ShoppingStep.Weapons, acquired, replaced);
-            return true;
+            return new WeaponChoice(acquired, replaced, targetUnmet, targetUnmet < wornUnmet);
+        }
+
+        private sealed class WeaponChoice
+        {
+            public WeaponChoice(List<MarketOffer> acquired, List<WornItem> replaced, int unmet, bool byPreference)
+            {
+                Acquired = acquired;
+                Replaced = replaced;
+                Unmet = unmet;
+                ByPreference = byPreference;
+            }
+
+            public List<MarketOffer> Acquired { get; }
+
+            public List<WornItem> Replaced { get; }
+
+            public int Unmet { get; }
+
+            public bool ByPreference { get; }
         }
 
         /// <summary>
@@ -442,7 +588,7 @@ namespace CompanionSuite.Shopping
             /// <summary>Margin, share and budget check for a single-item step.</summary>
             public bool Qualifies(int buyPrice, ItemView candidate, WornItem worn)
             {
-                if (worn != null && !BeatsWorn(candidate, worn.Item))
+                if (worn != null && !Improves(candidate, worn.Item))
                 {
                     return false;
                 }
@@ -456,12 +602,26 @@ namespace CompanionSuite.Shopping
                 return buyPrice <= _shareCap && buyPrice - Math.Min(resale, _townGold) <= _remaining;
             }
 
-            public void Commit(ShoppingStep step, IReadOnlyList<MarketOffer> acquired, IReadOnlyList<WornItem> replaced)
+            public void Commit(
+                ShoppingStep step,
+                IReadOnlyList<MarketOffer> acquired,
+                IReadOnlyList<WornItem> replaced,
+                bool byPreference = false)
             {
-                var purchase = new Purchase(step, acquired, replaced, _townGold);
+                var purchase = new Purchase(step, acquired, replaced, _townGold, byPreference);
                 _remaining -= purchase.NetCost;
                 _townGold -= purchase.ResalePrice;
                 Purchases.Add(purchase);
+            }
+
+            /// <summary>A closer weight band needs no margin, a farther one never qualifies.</summary>
+            private bool Improves(ItemView candidate, ItemView worn)
+            {
+                int candidateDistance = Request.Preference.ArmorDistance(candidate);
+                int wornDistance = Request.Preference.ArmorDistance(worn);
+                return candidateDistance != wornDistance
+                    ? candidateDistance < wornDistance
+                    : BeatsWorn(candidate, worn);
             }
 
             private bool BeatsWorn(ItemView candidate, ItemView worn)

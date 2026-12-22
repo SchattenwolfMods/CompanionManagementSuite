@@ -18,6 +18,16 @@ namespace CompanionSuite.Equip
         IReadOnlyList<ItemView> SelectWeapons(
             CombatArchetype archetype,
             IReadOnlyList<ItemView> candidates,
-            IHeroStats hero);
+            IHeroStats hero,
+            LoadoutPreference preference = null);
+
+        /// <summary>
+        /// The same pick as <see cref="SelectWeapons"/>, plus which loadout wants apply and why others do not.
+        /// </summary>
+        WeaponKit SelectKit(
+            CombatArchetype archetype,
+            IReadOnlyList<ItemView> candidates,
+            IHeroStats hero,
+            LoadoutPreference preference = null);
     }
 }
