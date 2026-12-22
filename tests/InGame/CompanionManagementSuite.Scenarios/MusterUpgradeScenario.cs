@@ -136,6 +136,9 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 // Everything below runs synchronously, so no vanilla daily tick can upgrade between setup and the calls.
+                // A hired wanderer may prefer a formation neither branch leads to, which ties both at 1. Without a
+                // preference vanilla always rates exactly one branch higher.
+                leader.PreferredUpgradeFormation = TaleWorlds.Core.FormationClass.NumberOfAllFormations;
                 // Plan the branch vanilla's own weights rate LOWEST (ties: the last), so vanilla alone would not pick it.
                 PartyTroopUpgradeModel realBase = RealBase(planAware);
                 ctx.Check("setup.base-model-resolved", realBase != null, "the decorator's BaseModel is found by reflection",
