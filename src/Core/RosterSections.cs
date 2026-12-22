@@ -45,6 +45,22 @@ namespace CompanionSuite.Core
             return inPlayerParty ? RosterSection.InMyParty : RosterSection.Elsewhere;
         }
 
+        /// <summary>
+        /// The section of a hero from his live state: which party he travels with and who leads it. Generic only so the
+        /// mapping runs without the game; the caller passes the engine's own objects, compared by reference.
+        /// </summary>
+        /// <param name="party">The party the hero travels with; null when he waits somewhere on his own.</param>
+        /// <param name="partyLeader">The leader of <paramref name="party"/>; null without party or leader.</param>
+        public static RosterSection FromHeroState<THero, TParty>(THero hero, TParty party, TParty playerParty, THero partyLeader,
+            bool isPrisoner, bool isGovernor)
+            where THero : class
+            where TParty : class
+        {
+            bool inPlayerParty = party != null && ReferenceEquals(party, playerParty);
+            bool leadsOwnParty = party != null && !inPlayerParty && ReferenceEquals(partyLeader, hero);
+            return Classify(isPrisoner, leadsOwnParty, isGovernor, inPlayerParty);
+        }
+
         /// <summary>Sort rank by the first party role held, in the order of the tile icons; no role comes last.</summary>
         public static int RoleRank(ICollection<PartySupportRole> roles)
         {

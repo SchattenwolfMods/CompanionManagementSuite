@@ -277,14 +277,12 @@ namespace CompanionSuite.UI.Gauntlet
 
         /// <summary>
         /// Read from the same <see cref="Hero.PartyBelongedTo"/> as the party role icons (<see cref="PartyJobs"/>), so
-        /// icon and section cannot disagree. Priority: <see cref="RosterSections.Classify"/>.
+        /// icon and section cannot disagree. Mapping: <see cref="RosterSections.FromHeroState"/>.
         /// </summary>
         public static RosterSection SectionOf(Hero hero)
         {
             MobileParty party = hero.PartyBelongedTo;
-            bool inPlayerParty = party != null && party == MobileParty.MainParty;
-            bool leadsOwnParty = party != null && !inPlayerParty && party.LeaderHero == hero;
-            return RosterSections.Classify(hero.IsPrisoner, leadsOwnParty, hero.GovernorOf != null, inPlayerParty);
+            return RosterSections.FromHeroState(hero, party, MobileParty.MainParty, party?.LeaderHero, hero.IsPrisoner, hero.GovernorOf != null);
         }
 
         internal static string JobLabel(PartySupportRole role)

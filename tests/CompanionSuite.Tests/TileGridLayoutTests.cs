@@ -20,6 +20,29 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void Sections_shrink_to_the_minimum_tile_before_scrolling_under_the_pool_row()
+        {
+            // The grid area with the equipment pool row shown: about 1079 x 493 units.
+            TileGridLayoutResult r = TileGridLayout.ComputeSections(1079f, 493f, new[] { 1, 2, 3 }, 2 * TileGridLayout.SectionHeaderHeight);
+
+            Assert.False(r.NeedsScroll);
+            Assert.Equal(TileGridLayout.MinTileWidth, r.TileWidth);
+            Assert.Equal(3, r.Columns);
+            Assert.Equal(3, r.Rows);
+            Assert.True(r.Rows * r.CellHeight + 2 * TileGridLayout.SectionHeaderHeight <= 493f);
+        }
+
+        [Fact]
+        public void Sections_that_do_not_fit_even_then_scroll_with_the_smallest_tiles()
+        {
+            TileGridLayoutResult r = TileGridLayout.ComputeSections(1079f, 493f, new[] { 1, 2, 3, 4 }, 3 * TileGridLayout.SectionHeaderHeight);
+
+            Assert.True(r.NeedsScroll);
+            Assert.Equal(TileGridLayout.MinTileWidth, r.TileWidth);
+            Assert.Equal(6, r.Columns);
+        }
+
+        [Fact]
         public void Twenty_one_tiles_in_sections_scroll_in_the_default_window()
         {
             TileGridLayoutResult r = TileGridLayout.ComputeSections(Width, Height, new[] { 1, 5, 2, 9, 4 }, 4 * TileGridLayout.SectionHeaderHeight);

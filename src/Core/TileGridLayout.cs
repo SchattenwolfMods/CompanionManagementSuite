@@ -83,8 +83,15 @@ namespace CompanionSuite.Core
             int bestWidth = 0;
             for (int c = 1; c <= limit; c++)
             {
+                // The width allows this much; the height may ask for smaller tiles, down to the minimum.
                 int width = TileWidthFor(availableWidth, c, maxTileWidth, gap);
-                bool fits = RowsFor(sizes, c) * (TileHeightFor(width) + gap) + reservedHeight <= availableHeight;
+                int rows = RowsFor(sizes, c);
+                bool fits = Fits(rows, width, gap, reservedHeight, availableHeight);
+                while (!fits && width > minTileWidth)
+                {
+                    width--;
+                    fits = Fits(rows, width, gap, reservedHeight, availableHeight);
+                }
 
                 // Largest tile wins; on a tie (clamped at the maximum) more columns, so a few tiles fill one row. Columns
                 // beyond the largest block save no row, so they are taken only when the smaller tile is what fits.
@@ -97,7 +104,13 @@ namespace CompanionSuite.Core
 
             bool scroll = bestColumns == 0;
             int columns = scroll ? limit : bestColumns;
-            return Build(columns, RowsFor(sizes, columns), TileWidthFor(availableWidth, columns, maxTileWidth, gap), gap, scroll);
+            int tileWidth = scroll ? Math.Min(minTileWidth, TileWidthFor(availableWidth, columns, maxTileWidth, gap)) : bestWidth;
+            return Build(columns, RowsFor(sizes, columns), tileWidth, gap, scroll);
+        }
+
+        private static bool Fits(int rows, int tileWidth, int gap, int reservedHeight, float availableHeight)
+        {
+            return rows * (TileHeightFor(tileWidth) + gap) + reservedHeight <= availableHeight;
         }
 
         private static int RowsFor(int[] sizes, int columns)

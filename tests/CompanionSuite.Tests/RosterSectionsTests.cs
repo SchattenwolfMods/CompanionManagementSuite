@@ -21,6 +21,36 @@ namespace CompanionSuite.Tests
             Assert.Equal(expected, RosterSections.Classify(prisoner, leads, governor, inParty));
         }
 
+        [Theory]
+        // party he travels with (null: none), leader of that party, prisoner, governor
+        [InlineData("main", "player", false, false, RosterSection.InMyParty)]
+        [InlineData("own", "hero", false, false, RosterSection.LeadingParty)]
+        [InlineData("other", "somebody", false, false, RosterSection.Elsewhere)] // riding in another clan party
+        [InlineData("other", null, false, false, RosterSection.Elsewhere)]
+        [InlineData(null, null, false, true, RosterSection.Governor)]
+        [InlineData("main", "player", false, true, RosterSection.Governor)]
+        [InlineData("own", "hero", false, true, RosterSection.LeadingParty)]
+        [InlineData(null, null, true, false, RosterSection.Elsewhere)] // prisoner in a settlement
+        [InlineData("captor", "somebody", true, false, RosterSection.Elsewhere)]
+        [InlineData(null, null, true, true, RosterSection.Elsewhere)]
+        [InlineData(null, null, false, false, RosterSection.Elsewhere)] // waiting in a settlement
+        public void Section_from_hero_state(string party, string leader, bool prisoner, bool governor, RosterSection expected)
+        {
+            Assert.Equal(expected, RosterSections.FromHeroState("hero", Same(party), "main", Same(leader), prisoner, governor));
+        }
+
+        // The mapping compares by reference (engine objects); strings from attributes need interning for that.
+        private static string Same(string name)
+        {
+            return name == null ? null : string.Intern(name);
+        }
+
+        [Fact]
+        public void Without_any_player_party_a_hero_without_party_is_not_in_it()
+        {
+            Assert.Equal(RosterSection.Elsewhere, RosterSections.FromHeroState<string, string>("hero", null, null, null, false, false));
+        }
+
         [Fact]
         public void Role_rank_follows_the_icon_order_and_no_role_is_last()
         {

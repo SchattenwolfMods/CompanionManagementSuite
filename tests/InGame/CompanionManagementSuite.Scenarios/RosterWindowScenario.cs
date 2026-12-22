@@ -16,6 +16,7 @@ using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.CampaignSystem.Extensions;
 using TaleWorlds.CampaignSystem.Roster;
+using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
@@ -419,9 +420,11 @@ namespace CompanionManagementSuite.Scenarios
                 && sections.SelectMany(s => s.Heroes).SequenceEqual(o.Vm.Heroes);
             string counts = string.Join(", ", sections.Select(s => s.Section + " " + s.Heroes.Count));
             ctx.Check(tag + ".sections.order", order, "player first and alone, non-empty sections in display order, same order as the tile list", counts);
-            bool placed = sections.Skip(1).All(s => s.Heroes.All(h => RosterItemVM.SectionOf(h.Hero) == s.Section));
-            ctx.Check(tag + ".sections.placement", placed && (o.Vm.Heroes.Count == 1 || sections.Any(s => s.Section == RosterSection.LeadingParty)),
-                "every companion sits in the section of his live state; the party leader gives a Leading section", counts);
+            string[] misplaced = sections.Skip(1).SelectMany(s => s.Heroes.Where(h => ExpectedSection(h.Hero) != s.Section)
+                .Select(h => h.Hero.Name + " in " + s.Section + ", expected " + ExpectedSection(h.Hero))).ToArray();
+            ctx.Check(tag + ".sections.placement", misplaced.Length == 0 && (o.Vm.Heroes.Count == 1 || sections.Any(s => s.Section == RosterSection.LeadingParty)),
+                "every companion sits in the section the party rosters and fiefs ask for; the party leader gives a Leading section",
+                misplaced.Length == 0 ? counts : string.Join("; ", misplaced));
 
             Widget list = o.Root.FindChild("HeroSections", true);
             if (list == null || list.ChildCount != sections.Count)
@@ -479,6 +482,30 @@ namespace CompanionManagementSuite.Scenarios
 
             ctx.Check(tag + ".sections.geometry", problems.Count == 0, "headings above their grids, every row shown, no overlap",
                 problems.Count == 0 ? "ok" : string.Join("; ", problems.ToArray()));
+        }
+
+        /// <summary>
+        /// The expected section, deliberately not through the mod's own mapping: asked from the other side (party leaders,
+        /// fief governors, the main party roster) instead of the hero properties the mod reads.
+        /// </summary>
+        private static RosterSection ExpectedSection(Hero hero)
+        {
+            if (hero.PartyBelongedToAsPrisoner != null)
+            {
+                return RosterSection.Elsewhere;
+            }
+
+            if (MobileParty.All.Any(p => p != MobileParty.MainParty && p.LeaderHero == hero))
+            {
+                return RosterSection.LeadingParty;
+            }
+
+            if (Town.AllFiefs.Any(t => t.Governor == hero))
+            {
+                return RosterSection.Governor;
+            }
+
+            return MobileParty.MainParty.MemberRoster.Contains(hero.CharacterObject) ? RosterSection.InMyParty : RosterSection.Elsewhere;
         }
 
         /// <summary>The player's tile: first in the VM, carries the player's name, and its widget exists, is visible and sized.</summary>
