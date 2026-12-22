@@ -49,6 +49,7 @@ namespace CompanionManagementSuite.Scenarios
 
         // Equipment pool percent for the run (T-0707): a non-leader hero spends only while the pool is on (P > 0).
         private const int PoolPercent = 10;
+        private const int PoolIncomeBasis = 100000;
         private const int Balance = 60000;
         private const int GoldAboveReserve = 150000;
         private const int TownGold = 400000;
@@ -326,30 +327,46 @@ namespace CompanionManagementSuite.Scenarios
                     stays == null ? "account gone" : "shops " + stays.ShopsOnOwn + ", weekly " + stays.Percent);
 
                 // ---- payday.*
+                // The off-stays-off step above left A opted out, which would drop him from the pool: opt him back in.
+                if (stays != null)
+                {
+                    stays.SetShopsOnOwn(true);
+                    service.Save(a, stays);
+                }
+
+                // Without income there is no pool at all: give the mod a known weekly net basis for the payday.
+                Action restoreBasis = CompanionFixture.SeedIncomeBasis(service, PoolIncomeBasis);
+                if (restoreBasis != null)
+                {
+                    undo.Add(Step("income basis", restoreBasis));
+                }
+
                 int goldBeforePayday = Hero.MainHero.Gold;
                 int balanceBefore = stays != null ? stays.Balance : -1;
-                // The weekly equipment pool credits A his share: at most the whole pool (P % of the mod's weekly net basis, 0 without a surplus).
+                // A is the only recipient (B and everybody else are Equip Off), so the weekly equipment pool credits him all of it.
                 int paydayBasis = service.WeeklyIncomeBasis;
                 int poolTotal = EquipPool.Pool(PoolPercent, paydayBasis);
+                ctx.Check("setup.income-basis", restoreBasis != null && paydayBasis == PoolIncomeBasis && poolTotal > 0,
+                    "weekly net basis " + PoolIncomeBasis + " and a pool above 0", "basis " + paydayBasis + ", pool " + poolTotal);
                 long paydayOffset = CompanionFixture.LogLength();
                 allowance.RunEquipPool(AllowanceSettings.Current);
                 AllowanceAccount credited = StoredAccount(service, a);
                 int delta = credited != null ? credited.Balance - balanceBefore : -1;
 
-                // The summary line of the round names the share the round computed; with a positive pool A (Equip Auto, main party) must have got it.
+                // The summary line of the round names the head count and share it computed; A must have got exactly that.
                 string paydayLog = CompanionFixture.ReadLogSince(paydayOffset);
                 Match summary = Regex.Match(paydayLog ?? string.Empty, @"\| heroes (\d+) \| share (\d+) \|");
                 int recipients = summary.Success ? int.Parse(summary.Groups[1].Value) : -1;
                 int share = summary.Success ? int.Parse(summary.Groups[2].Value) : -1;
-                bool creditOk = credited != null && summary.Success && recipients >= 1
-                    && (poolTotal > 0 ? share > 0 && delta > 0 && delta <= share : delta == 0);
+                bool creditOk = credited != null && recipients == 1 && poolTotal > 0 && share == poolTotal && delta == share;
                 ctx.Check("payday.credited", creditOk,
-                    "pool " + poolTotal + " (" + PoolPercent + " %, basis " + paydayBasis + "): with a pool above 0 A's balance rose by 0 < share <= the round's share (>= 1 recipient); pool 0 credits nothing",
+                    "pool " + poolTotal + " (" + PoolPercent + " %, basis " + paydayBasis + "): exactly 1 recipient, his share is the whole pool and A's balance rose by it",
                     credited == null ? "no account"
                         : "balance " + credited.Balance + " (+" + delta + "), " + (summary.Success ? "heroes " + recipients + ", share " + share : "no summary line"));
                 ctx.Check("payday.gold-unchanged", Hero.MainHero.Gold == goldBeforePayday, "player gold unchanged",
                     (Hero.MainHero.Gold - goldBeforePayday).ToString("+0;-0;0"));
                 ctx.Check("payday.opens-no-account", StoredAccount(service, b) == null, "the payday opened no account for B", StoredAccount(service, b) == null ? "none" : "account exists");
+                restoreBasis?.Invoke();
 
                 // ---- Visit state: accounts, gear, inventory, market, gold.
                 CompanionProfile autoB = profiles.GetProfile(b);

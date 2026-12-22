@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using CompanionSuite.Allowance;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
@@ -31,6 +32,43 @@ namespace CompanionManagementSuite.Scenarios
     /// </summary>
     internal static class CompanionFixture
     {
+        /// <summary>
+        /// The test campaign's clan has no income, so the mod's income basis is 0 and every percentage of it pays nothing.
+        /// Sets the basis to one known weekly sample for a check that needs a positive one (the game's own finance state
+        /// stays untouched). Returns the action that puts the previous samples back, or null when the mod's basis fields
+        /// were not found.
+        /// </summary>
+        internal static Action SeedIncomeBasis(AllowanceService service, int weekly)
+        {
+            AllowanceBehavior behavior = Campaign.Current.GetCampaignBehavior<AllowanceBehavior>();
+            object basis = typeof(AllowanceBehavior).GetField("_basis", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(behavior);
+            var samples = typeof(IncomeBasis).GetField("_samples", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(basis) as Queue<int>;
+            if (samples == null)
+            {
+                return null;
+            }
+
+            // Reading the basis first makes the mod seed it now, so it cannot seed over the value set here later.
+            int unused = service.WeeklyIncomeBasis;
+            int[] found = samples.ToArray();
+            var income = (IncomeBasis)basis;
+            income.Seed(weekly);
+            return () =>
+            {
+                for (int i = 0; i < found.Length; i++)
+                {
+                    if (i == 0)
+                    {
+                        income.Seed(found[i]);
+                    }
+                    else
+                    {
+                        income.Add(found[i]);
+                    }
+                }
+            };
+        }
+
         /// <summary>
         /// Pops the roster window (a RosterState since T-0670) and a Muster window left on the state stack by a
         /// failed path, newest first; bounded so a broken stack never loops. Never throws: returns the error text of a

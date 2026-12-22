@@ -1640,6 +1640,8 @@ namespace CompanionManagementSuite.Scenarios
             SetPlayerGold(PlayerReserve.Current() + 20000);
 
             int percentFound = service.EquipPoolPercent;
+            // The test clan has no income; without a positive basis every pool share is 0.
+            Action restoreBasis = CompanionFixture.SeedIncomeBasis(service, 100000);
             try
             {
                 service.EquipPoolPercent = 10;
@@ -1709,6 +1711,7 @@ namespace CompanionManagementSuite.Scenarios
             finally
             {
                 service.EquipPoolPercent = percentFound;
+                restoreBasis?.Invoke();
             }
 
             // Put the arranged state back here (the finally of CheckDetailForHero stays as the safety net).
