@@ -41,7 +41,10 @@ project and tells you what and why. A queue you filled yourself is never touched
 **Clan parties.** Suggests companions who could lead a party of their own while slots are free. Never
 creates one on its own - that costs gold now and wages forever.
 
-**Muster plan.** Each party leader of your clan can have a troop plan (Muster window). The plan now steers
+**Muster plan.** Each party leader of your clan can have a troop plan (Muster window). By default you set the
+composition: a culture and shares for infantry, ranged, cavalry and horse archers. The mod picks the troop
+lines and scales the numbers with the party size limit. "Per troop" instead takes a fixed count per troop type;
+existing plans stay in that mode. The plan steers
 the party: troop upgrades go only toward planned troops, volunteers are recruited only when they lead to the
 plan (paid from the party's own gold), and a party that still lacks planned troops and has recruited nobody
 for a while travels to a town of the plan's culture to recruit (MCM, default 7 days). Optionally (off by
