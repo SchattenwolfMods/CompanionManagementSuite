@@ -145,7 +145,7 @@ namespace CompanionSuite.UI.Gauntlet
         {
             var parts = new List<string>
             {
-                new TextObject("{=CMS_Muster_SharesNote}Plan size {SIZE} = party limit {LIMIT} minus {HEROES} heroes.")
+                new TextObject("{=CMS_Muster_SharesNote}Plan size {SIZE} = party limit {LIMIT}; heroes in the party: {HEROES}.")
                     .SetTextVariable("SIZE", size)
                     .SetTextVariable("LIMIT", limit)
                     .SetTextVariable("HEROES", heroes)

@@ -138,7 +138,7 @@
     <string id="CMS_Muster_ShareNone" text="in dieser Kultur keine" />
     <string id="CMS_Muster_ShareLines" text="Bildet aus: {LINES}" />
     <string id="CMS_Muster_ShareMore" text="+{COUNT} weitere" />
-    <string id="CMS_Muster_SharesNote" text="Plangröße {SIZE} = Gruppenlimit {LIMIT} minus {HEROES} Helden." />
+    <string id="CMS_Muster_SharesNote" text="Plangröße {SIZE} = Gruppenlimit {LIMIT}; Helden in der Gruppe: {HEROES}." />
     <string id="CMS_Muster_SharesNoteDropped" text="Nicht in dieser Kultur: {CLASSES}. Ihr Anteil geht an die anderen Klassen." />
     <string id="CMS_Muster_SharesNoteEmpty" text="Noch nichts zu planen: Gib einer Klasse dieser Kultur ein Gewicht über 0." />
     <string id="CMS_Muster_SummaryShares" text="{PLANNED} Truppen in {LINES} Truppentypen geplant, {PARTY} dieser Kultur jetzt in der Gruppe" />

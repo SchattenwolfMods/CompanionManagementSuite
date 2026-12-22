@@ -571,11 +571,11 @@ Rig (probe build, CS suite scenarios; no battle scenario):
 
 #### Acceptance (G2)
 
-- [ ] G2-AC1 Unit tests of this section green; Mode-0 plans, presets files and M1/M2 tests unchanged and green.
-- [ ] G2-AC2 `companion.muster-window` `shares.*` and geometry checks green (EN and DE pass), `companion.muster-upgrade` and
+- [x] G2-AC1 Unit tests of this section green; Mode-0 plans, presets files and M1/M2 tests unchanged and green.
+- [x] G2-AC2 `companion.muster-window` `shares.*` and geometry checks green (EN and DE pass), `companion.muster-upgrade` and
   `companion.muster-recruit` Mode-1 phases green, proof-log lines present.
-- [ ] G2-AC3 A Mode-1 plan keeps working after a reload and after a party-limit change (targets follow T).
-- [ ] G2-AC4 Maintainer sign-off on the Shares panel look at 5120x1440 (visual, in play).
+- [x] G2-AC3 A Mode-1 plan keeps working after a reload and after a party-limit change (targets follow T).
+- [ ] G2-AC4 Maintainer sign-off on the Shares panel look at 5120x1440 (visual, in play). Open.
 
 #### Build order and files
 
