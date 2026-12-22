@@ -187,7 +187,7 @@
                             <!--Culture switch-->
                             <Widget Id="MusterCultureRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="50">
                               <Children>
-                                <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" HorizontalAlignment="Left" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                <ListPanel Id="MusterCulturePicker" WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" HorizontalAlignment="Left" StackLayout.LayoutMethod="HorizontalLeftToRight">
                                   <Children>
                                     <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginRight="20" VerticalAlignment="Center" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Text="@CultureHeaderText" />
                                     <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="43" VerticalAlignment="Center" DoNotAcceptEvents="true">
@@ -208,11 +208,55 @@
                                   </Children>
                                 </ListPanel>
                                 <HintWidget DataSource="{HintCulture}" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="500" HorizontalAlignment="Left" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+
+                                <!--Mode switch: composition shares or per-troop counts (each toggle 180, fits EN and DE)-->
+                                <ListPanel Id="MusterModeSwitch" WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" HorizontalAlignment="Right" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                  <Children>
+                                        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="180" SuggestedHeight="50">
+                                          <Children>
+                                            <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                              <Children>
+                                                <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="40" VerticalAlignment="Center">
+                                                  <Children>
+                                                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@IsSharesMode" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
+                                                      <Children>
+                                                        <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
+                                                      </Children>
+                                                    </ButtonWidget>
+                                                  </Children>
+                                                </Widget>
+                                                <TextWidget Id="ModeLabel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="6" VerticalAlignment="Center" Brush="Clan.Subtitle.Text" Text="@ModeSharesText" />
+                                              </Children>
+                                            </ListPanel>
+                                            <HintWidget DataSource="{HintModeShares}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                                          </Children>
+                                        </Widget>
+                                        <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="180" SuggestedHeight="50">
+                                          <Children>
+                                            <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                              <Children>
+                                                <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="40" VerticalAlignment="Center">
+                                                  <Children>
+                                                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@IsAdvancedMode" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
+                                                      <Children>
+                                                        <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
+                                                      </Children>
+                                                    </ButtonWidget>
+                                                  </Children>
+                                                </Widget>
+                                                <TextWidget Id="ModeLabel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="6" VerticalAlignment="Center" Brush="Clan.Subtitle.Text" Text="@ModeAdvancedText" />
+                                              </Children>
+                                            </ListPanel>
+                                            <HintWidget DataSource="{HintModeAdvanced}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                                          </Children>
+                                        </Widget>
+                                  </Children>
+                                </ListPanel>
                               </Children>
                             </Widget>
 
                             <!--Column headers (same columns as the rows below)-->
-                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="30" MarginRight="26" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="30" MarginRight="26" IsVisible="@IsAdvancedMode" StackLayout.LayoutMethod="HorizontalLeftToRight">
                               <Children>
                                 <TextWidget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="150" MarginLeft="52" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@ColumnTroopText" />
                                 <TextWidget Id="HeaderTier" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="48" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@ColumnTierText" />
@@ -227,7 +271,7 @@
                             <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="20" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" IsVisible="@HasNoRows" Text="@EmptyText" />
 
                             <!--Troop table-->
-                            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@HasRows">
+                            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@TroopTableVisible">
                               <Children>
                                 <ScrollablePanel Id="TroopScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\TroopList" VerticalScrollbar="..\TroopScrollbar\Scrollbar">
                                   <Children>
@@ -331,6 +375,68 @@
                                     </ScrollbarWidget>
                                   </Children>
                                 </Widget>
+                              </Children>
+                            </Widget>
+
+                            <!--
+                              Shares panel (same slot as the troop table). Row columns: class 140 + stepper 24+348 + share 20+120 + in party 10+60 + lines 20+rest (382).
+                              Height: header 30 + 4 rows of 60 + note 56 = 326, less than the slot with every optional row shown.
+                            -->
+                            <Widget Id="MusterSharesPanel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@SharesPanelVisible">
+                              <Children>
+                                <ListPanel DataSource="{Shares}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                  <Children>
+                                    <TextWidget Id="MusterSharesHeader" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="30" Brush="Clan.Subtitle.Text" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@HeaderText" />
+                                    <ListPanel Id="MusterShareList" DataSource="{Rows}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                      <ItemTemplate>
+                                        <Widget Id="ShareRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="60">
+                                          <Children>
+                                            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                              <Children>
+                                                <TextWidget Id="ShareRowClass" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="140" Brush="Clan.Party.Wage.Text" Brush.TextVerticalAlignment="Center" Text="@NameText" />
+                                                <ListPanel WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="348" MarginLeft="24" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                                  <Children>
+                                        <ButtonWidget Id="ShareDecreaseTen" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="56" SuggestedHeight="44" MarginRight="24" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteDecreaseTen">
+                                                      <Children>
+                                                        <TextWidget Id="ShareDecreaseTenLabel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Text="-10" />
+                                                      </Children>
+                                                    </ButtonWidget>
+                                                    <ButtonWidget Id="ShareDecrease" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="44" SuggestedHeight="44" MarginRight="24" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteDecrease">
+                                                      <Children>
+                                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="-" />
+                                                      </Children>
+                                                    </ButtonWidget>
+                                                    <TextWidget Id="ShareRowWeight" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="52" MarginRight="24" Brush="Clan.Stat.Value.Text" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="@WeightText" />
+                                                    <ButtonWidget Id="ShareIncrease" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="44" SuggestedHeight="44" MarginRight="24" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteIncrease">
+                                                      <Children>
+                                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="+" />
+                                                      </Children>
+                                                    </ButtonWidget>
+                                                    <ButtonWidget Id="ShareIncreaseTen" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="56" SuggestedHeight="44" VerticalAlignment="Center" Brush="ButtonBrush1" Command.Click="ExecuteIncreaseTen">
+                                                      <Children>
+                                                        <TextWidget Id="ShareIncreaseTenLabel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Text="+10" />
+                                                      </Children>
+                                                    </ButtonWidget>
+                                                  </Children>
+                                                </ListPanel>
+                                                <TextWidget Id="ShareRowPercent" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="120" MarginLeft="20" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="@PercentText" />
+                                                <TextWidget Id="ShareRowParty" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="60" MarginLeft="10" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@PartyCountText" />
+                                                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20">
+                                                  <Children>
+                                                    <TextWidget Id="ShareRowLines" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@LinesText" />
+                                                    <HintWidget DataSource="{LinesHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                                                  </Children>
+                                                </Widget>
+                                              </Children>
+                                            </ListPanel>
+                                            <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="2" VerticalAlignment="Bottom" Sprite="Clan\divider_mid" AlphaFactor="0.4" />
+                                          </Children>
+                                        </Widget>
+                                      </ItemTemplate>
+                                    </ListPanel>
+                                    <TextWidget Id="MusterSharesNote" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="56" Brush="Clan.Party.Wage.Text" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@NoteText" />
+                                  </Children>
+                                </ListPanel>
                               </Children>
                             </Widget>
 

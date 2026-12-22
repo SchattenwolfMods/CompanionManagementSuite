@@ -128,6 +128,22 @@
     <string id="CMS_Muster_McmReleaseHint" text="Einmal pro Woche entlässt eine Gruppe mit Truppenplan, die ihre Größengrenze erreicht hat, Truppen, die zu keiner geplanten Truppe führen, die niedrigste Stufe zuerst. Entlassen lässt sich nicht rückgängig machen, deshalb ist das standardmäßig aus." />
     <string id="CMS_Muster_McmReleaseMax" text="Höchstens entlassen pro Woche" />
     <string id="CMS_Muster_McmReleaseMaxHint" text="Wie viele Truppen eine Gruppe pro Woche höchstens entlässt." />
+    <string id="CMS_Muster_ModeShares" text="Anteile" />
+    <string id="CMS_Muster_ModeAdvanced" text="Je Truppe" />
+    <string id="CMS_Muster_ModeSharesHint" text="Du sagst, wie viel von jeder Truppenklasse du willst; der Begleiter wählt die Truppen." />
+    <string id="CMS_Muster_ModeAdvancedHint" text="Du legst die Anzahl jeder einzelnen Truppe selbst fest." />
+    <string id="CMS_Muster_SwitchToSharesHint" text="Der Wechsel von Je Truppe macht aus deinen Anzahlen Klassengewichte; die Wahl einzelner Truppen geht verloren." />
+    <string id="CMS_Muster_SwitchToAdvancedHint" text="Der Wechsel von Anteile beginnt mit den Anzahlen, für die deine Gewichte jetzt stehen." />
+    <string id="CMS_Muster_SharesHeader" text="Anteil je Truppenklasse: Gewicht, wirksamer Anteil, in der Gruppe, ausgebildete Truppen" />
+    <string id="CMS_Muster_ShareNone" text="in dieser Kultur keine" />
+    <string id="CMS_Muster_ShareLines" text="Bildet aus: {LINES}" />
+    <string id="CMS_Muster_ShareMore" text="+{COUNT} weitere" />
+    <string id="CMS_Muster_SharesNote" text="Plangröße {SIZE} = Gruppenlimit {LIMIT} minus {HEROES} Helden." />
+    <string id="CMS_Muster_SharesNoteDropped" text="Nicht in dieser Kultur: {CLASSES}. Ihr Anteil geht an die anderen Klassen." />
+    <string id="CMS_Muster_SharesNoteEmpty" text="Noch nichts zu planen: Gib einer Klasse dieser Kultur ein Gewicht über 0." />
+    <string id="CMS_Muster_SummaryShares" text="{PLANNED} Truppen in {LINES} Truppentypen geplant, {PARTY} dieser Kultur jetzt in der Gruppe" />
+    <string id="CMS_Muster_PresetTagShares" text="Anteile" />
+    <string id="CMS_Muster_PresetTagTroops" text="je Truppe" />
     <!-- General and automatic features (converted from the older keys) -->
     <string id="CMS_Auto_Roles" text="Companion Suite: {COUNT} Gruppenrolle(n) neu vergeben." />
     <string id="CMS_Auto_Develop" text="Companion Suite: {COUNT} Entwicklungsänderung(en)." />

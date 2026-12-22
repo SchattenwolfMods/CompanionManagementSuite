@@ -44,8 +44,17 @@ namespace CompanionSuite.UI.Gauntlet
         // targets of troops the current tree does not know, so a mod that is not loaded now loses nothing.
         private MusterPlan _storedPlan;
 
-        // Set by any real edit (stepper, preset load, culture switch). Done without an edit is Cancel.
-        private bool _dirty;
+        // Set by any real edit (stepper, weight, preset load). Done without an edit is Cancel (see HasChanges).
+        private bool _edited;
+
+        // Which side changed since shares and per-troop counts were last converted into each other. Only a changed
+        // side overwrites the other, so switching there and back without an edit changes nothing.
+        private bool _troopsChanged;
+        private bool _sharesChanged;
+
+        private bool _isSharesMode = true;
+        private bool _openedInSharesMode = true;
+        private string _openedCultureId = string.Empty;
 
         private IReadOnlyList<MusterPreset> _presets = new List<MusterPreset>();
         private int _cultureIndex;
@@ -150,6 +159,16 @@ namespace CompanionSuite.UI.Gauntlet
                 SuiteLog.Count("muster", ProofOutcome.Failed);
             }
 
+            ModeSharesText = new TextObject("{=CMS_Muster_ModeShares}Shares").ToString();
+            ModeAdvancedText = new TextObject("{=CMS_Muster_ModeAdvanced}Per troop").ToString();
+            HintModeShares = ModeHint(
+                "{=CMS_Muster_ModeSharesHint}Say how much of each troop class you want; the companion picks the troops.",
+                "{=CMS_Muster_SwitchToSharesHint}Switching from Per troop turns your counts into class weights; the choice of single troops is lost.");
+            HintModeAdvanced = ModeHint(
+                "{=CMS_Muster_ModeAdvancedHint}Set the number of every single troop type yourself.",
+                "{=CMS_Muster_SwitchToAdvancedHint}Switching from Shares starts with the counts your weights stand for now.");
+            Shares = new MusterSharesVM(leader, _service, _partyCounts, ClassName, TroopName, OnSharesEdited);
+
             LoadStoredPlan();
             ReloadPresets(null);
             RebuildRows();
@@ -214,6 +233,50 @@ namespace CompanionSuite.UI.Gauntlet
 
         [DataSourceProperty]
         public string CancelText { get; }
+
+        // Mode: composition shares or per-troop counts.
+
+        /// <summary>Working weights and their preview.</summary>
+        [DataSourceProperty]
+        public MusterSharesVM Shares { get; }
+
+        [DataSourceProperty]
+        public string ModeSharesText { get; }
+
+        [DataSourceProperty]
+        public string ModeAdvancedText { get; }
+
+        [DataSourceProperty]
+        public HintViewModel HintModeShares { get; }
+
+        [DataSourceProperty]
+        public HintViewModel HintModeAdvanced { get; }
+
+        [DataSourceProperty]
+        public bool IsSharesMode
+        {
+            get { return _isSharesMode; }
+            set { SelectMode(true, value); }
+        }
+
+        [DataSourceProperty]
+        public bool IsAdvancedMode
+        {
+            get { return !_isSharesMode; }
+            set { SelectMode(false, value); }
+        }
+
+        [DataSourceProperty]
+        public bool SharesPanelVisible
+        {
+            get { return _isSharesMode && _hasRows; }
+        }
+
+        [DataSourceProperty]
+        public bool TroopTableVisible
+        {
+            get { return !_isSharesMode && _hasRows; }
+        }
 
         // Allowance block (read-only).
 
@@ -473,7 +536,7 @@ namespace CompanionSuite.UI.Gauntlet
             }
         }
 
-        /// <summary>Save as new needs at least one target; an empty plan has nothing worth a preset.</summary>
+        /// <summary>Save as new needs at least one target or weight; an empty plan has nothing worth a preset.</summary>
         [DataSourceProperty]
         public bool CanSavePreset
         {
@@ -564,25 +627,41 @@ namespace CompanionSuite.UI.Gauntlet
                 return;
             }
 
-            MusterPlan plan = _presets[_presetIndex].Plan;
+            MusterPreset preset = _presets[_presetIndex];
+            MusterPlan plan = preset.Plan;
             int index = IndexOfCulture(plan.CultureId);
             if (index < 0)
             {
-                SuiteLog.UiResult(Surface(), "load preset " + _presets[_presetIndex].Name, "refused: culture " + plan.CultureId + " not available");
+                SuiteLog.UiResult(Surface(), "load preset " + preset.Name, "refused: culture " + plan.CultureId + " not available");
                 ShowFailure(new TextObject("{=CMS_Muster_MsgPresetCultureMissing}This preset belongs to a culture that is not available. Nothing was loaded.").ToString());
                 return;
             }
 
-            _targets.Clear();
-            foreach (KeyValuePair<string, int> target in plan.Targets)
+            // The preset keeps its own kind: no conversion.
+            bool shares = preset.Shares != null;
+            if (shares)
             {
-                _targets[target.Key] = target.Value;
+                Shares.SetWeights(preset.Shares);
+                _sharesChanged = true;
+            }
+            else
+            {
+                _targets.Clear();
+                foreach (KeyValuePair<string, int> target in plan.Targets)
+                {
+                    _targets[target.Key] = target.Value;
+                }
+
+                _troopsChanged = true;
             }
 
             _cultureIndex = index;
-            _dirty = true;
+            _edited = true;
+            SetMode(shares);
             RebuildRows();
-            SuiteLog.UiResult(Surface(), "load preset " + _presets[_presetIndex].Name, "working plan now " + MusterPlan.Describe(plan));
+            SuiteLog.UiResult(Surface(), "load preset " + preset.Name, shares
+                ? "kind=shares, culture " + plan.CultureId + ", weights " + ClassSharesCodec.Encode(preset.Shares)
+                : "kind=troops, working plan now " + MusterPlan.Describe(plan));
         }
 
         /// <summary>Asks for a name through the vanilla text inquiry, then stores the current plan as a preset.</summary>
@@ -634,40 +713,47 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>
-        /// Stores the plan (an empty plan removes the stored one) and closes the window. Without an edit, or without a
-        /// troop table to edit, nothing is written (same as Cancel). Targets of the stored plan for troops this
-        /// session's tree does not know are kept when the plan is for the same culture. If the leader can no longer
-        /// take a plan the player is told; the window closes either way.
+        /// Stores the plan of the active mode (an empty one removes the stored plan) and closes the window. Without an
+        /// edit, or without a troop tree to edit, nothing is written (same as Cancel). Targets of the stored per-troop
+        /// plan for troops this session's tree does not know are kept when the plan is for the same culture. If the
+        /// leader can no longer take a plan the player is told; the window closes either way.
         /// </summary>
         public void ExecuteDone()
         {
             SuiteLog.UiClick(Surface(), "Done");
             _done = true;
             ApplyRoleMount();
-            if (!_dirty || !HasRows)
+            if (!HasChanges() || !HasRows)
             {
                 SuiteLog.UiResult(Surface(), "done", "no edit, nothing stored");
                 _onClose?.Invoke();
                 return;
             }
 
-            MusterPlan plan = MusterPlanCodec.KeepUnknownTargets(BuildPlan(), _storedPlan, _service.IsKnownTroop);
+            ClassShares weights = Shares.Weights;
+            MusterPlan plan = _isSharesMode
+                ? BuildPlan()
+                : MusterPlanCodec.KeepUnknownTargets(BuildPlan(), _storedPlan, _service.IsKnownTroop);
+            bool remove = _isSharesMode ? weights.IsEmpty : plan.IsEmpty;
             bool stored = _service.IsEligible(_leader);
             if (stored)
             {
-                if (plan.IsEmpty)
+                if (remove)
                 {
                     _service.RemovePlan(_leader);
                 }
                 else
                 {
-                    stored = _service.SetPlan(_leader, plan);
+                    stored = _isSharesMode
+                        ? _service.SetSharesPlan(_leader, CurrentCultureId, weights, plan)
+                        : _service.SetPlan(_leader, plan);
                 }
             }
 
             if (stored)
             {
-                SuiteLog.Decision("muster", LeaderName(), "player edit in muster window", plan.IsEmpty ? "remove plan" : "store plan",
+                string mode = _isSharesMode ? " mode=shares weights " + ClassSharesCodec.Encode(weights) : " mode=troops";
+                SuiteLog.Decision("muster", LeaderName(), "player edit in muster window" + mode, remove ? "remove plan" : "store plan",
                     MusterPlan.Describe(_storedPlan), MusterPlan.Describe(plan));
                 SuiteLog.Count("muster", ProofOutcome.Changed);
             }
@@ -778,8 +864,18 @@ namespace CompanionSuite.UI.Gauntlet
             }
         }
 
-        /// <summary>The plan the window would store now: troops of the shown culture with a target.</summary>
+        /// <summary>The plan the window would store now: the resolved shares, or the troops of the shown culture with a target.</summary>
         public MusterPlan BuildPlan()
+        {
+            if (_isSharesMode && Shares.Resolution != null)
+            {
+                return Shares.Resolution.Plan;
+            }
+
+            return BuildTroopPlan();
+        }
+
+        private MusterPlan BuildTroopPlan()
         {
             var targets = new List<KeyValuePair<string, int>>();
             foreach (MusterTroopRowVM row in _rows)
@@ -983,28 +1079,142 @@ namespace CompanionSuite.UI.Gauntlet
                 _cultureIndex = 0;
             }
 
+            int mode;
+            string sharesCulture;
+            ClassShares shares;
+            if (_service.TryGetStoredShares(_leader, out mode, out sharesCulture, out shares))
+            {
+                Shares.SetWeights(shares);
+            }
+
             MusterPlan stored;
-            if (!_service.TryGetStoredPlan(_leader, out stored))
+            if (_service.TryGetStoredPlan(_leader, out stored))
             {
-                return;
-            }
+                _storedPlan = stored;
+                _isSharesMode = mode == MusterPlanCodec.ModeShares;
+                _openedInSharesMode = _isSharesMode;
+                _sharesChanged = _isSharesMode;
+                _troopsChanged = !_isSharesMode;
 
-            _storedPlan = stored;
-            int index = IndexOfCulture(stored.CultureId);
-            if (index < 0)
-            {
-                // The plan's culture is not available (removed mod): show the default culture, not the foreign targets.
-                return;
-            }
-
-            _cultureIndex = index;
-            foreach (KeyValuePair<string, int> target in stored.Targets)
-            {
-                if (_service.IsKnownTroop(target.Key))
+                // A culture that is not available (removed mod) shows the default culture, not the foreign targets.
+                int index = IndexOfCulture(stored.CultureId);
+                if (index >= 0)
                 {
-                    _targets[target.Key] = target.Value;
+                    _cultureIndex = index;
+                    foreach (KeyValuePair<string, int> target in stored.Targets)
+                    {
+                        if (_service.IsKnownTroop(target.Key))
+                        {
+                            _targets[target.Key] = target.Value;
+                        }
+                    }
                 }
             }
+
+            _openedCultureId = CurrentCultureId;
+        }
+
+        /// <summary>True when Done has something to store.</summary>
+        private bool HasChanges()
+        {
+            if (_edited)
+            {
+                return true;
+            }
+
+            bool hasContent = _isSharesMode ? !Shares.Weights.IsEmpty : !BuildTroopPlan().IsEmpty;
+            if (!hasContent)
+            {
+                return false;
+            }
+
+            // Shares are stored with their culture, so another culture is a change there; browsing per troop is not.
+            return _isSharesMode != _openedInSharesMode
+                || (_isSharesMode && !string.Equals(CurrentCultureId, _openedCultureId, StringComparison.Ordinal));
+        }
+
+        private static HintViewModel ModeHint(string mode, string switching)
+        {
+            return new HintViewModel(new TextObject("{=!}" + new TextObject(mode) + " " + new TextObject(switching)));
+        }
+
+        /// <summary>One of the two mode toggles was clicked; unchecking the active one is put back.</summary>
+        private void SelectMode(bool shares, bool selected)
+        {
+            if (!selected || _isSharesMode == shares)
+            {
+                NotifyMode();
+                return;
+            }
+
+            SuiteLog.UiClick(Surface(), "mode " + (shares ? "shares" : "troops"));
+            string result = shares ? DeriveShares() : CopyTroops();
+            SetMode(shares);
+            RebuildRows();
+            SuiteLog.UiResult(Surface(), "mode switch to " + (shares ? "shares" : "troops"), result);
+        }
+
+        /// <summary>Per-troop counts into weights, when the counts changed since the last conversion.</summary>
+        private string DeriveShares()
+        {
+            if (!_troopsChanged)
+            {
+                return "kept shares " + ClassSharesCodec.Encode(Shares.Weights);
+            }
+
+            ClassShares derived = ClassShares.FromTargets(_service.Tree, CurrentCultureId, BuildTroopPlan().Targets);
+            if (derived.IsEmpty)
+            {
+                return "no per-troop counts, kept shares " + ClassSharesCodec.Encode(Shares.Weights);
+            }
+
+            Shares.SetWeights(derived);
+            _troopsChanged = false;
+            _sharesChanged = false;
+            return "derived shares " + ClassSharesCodec.Encode(derived);
+        }
+
+        /// <summary>Resolved targets of the weights into per-troop counts, when the shares changed since the last conversion.</summary>
+        private string CopyTroops()
+        {
+            MusterPlan resolved = Shares.Resolution == null ? null : Shares.Resolution.Plan;
+            if (!_sharesChanged || resolved == null || resolved.IsEmpty)
+            {
+                return "kept per-troop counts";
+            }
+
+            _targets.Clear();
+            int troops = 0;
+            foreach (KeyValuePair<string, int> target in resolved.Targets)
+            {
+                _targets[target.Key] = target.Value;
+                troops += target.Value;
+            }
+
+            _troopsChanged = false;
+            _sharesChanged = false;
+            return "copied " + troops + " troops";
+        }
+
+        private void SetMode(bool shares)
+        {
+            _isSharesMode = shares;
+            NotifyMode();
+        }
+
+        private void NotifyMode()
+        {
+            OnPropertyChangedWithValue(IsSharesMode, nameof(IsSharesMode));
+            OnPropertyChangedWithValue(IsAdvancedMode, nameof(IsAdvancedMode));
+            OnPropertyChangedWithValue(SharesPanelVisible, nameof(SharesPanelVisible));
+            OnPropertyChangedWithValue(TroopTableVisible, nameof(TroopTableVisible));
+        }
+
+        private void OnSharesEdited()
+        {
+            _sharesChanged = true;
+            _edited = true;
+            OnPlanChanged();
         }
 
         /// <summary>Position of the culture in the picker list, -1 when it is not there.</summary>
@@ -1030,7 +1240,12 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             _cultureIndex = ((_cultureIndex + delta) % count + count) % count;
-            // Browsing cultures alone is no edit: Done without a target change keeps the stored plan.
+            // Per troop, browsing cultures alone is no edit (see HasChanges for shares).
+            if (_isSharesMode)
+            {
+                _sharesChanged = true;
+            }
+
             RebuildRows();
         }
 
@@ -1043,15 +1258,22 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             _presetIndex = ((_presetIndex + delta) % count + count) % count;
-            PresetNameText = _presets[_presetIndex].Name;
+            PresetNameText = PresetLabel(_presets[_presetIndex]);
+        }
+
+        private static string PresetLabel(MusterPreset preset)
+        {
+            string kind = preset.Shares != null
+                ? new TextObject("{=CMS_Muster_PresetTagShares}shares").ToString()
+                : new TextObject("{=CMS_Muster_PresetTagTroops}per troop").ToString();
+            return preset.Name + " (" + kind + ")";
         }
 
         private void ReloadPresets(string select)
         {
             try
             {
-                // Shares presets carry no troop targets; this per-troop window neither lists nor loads them.
-                _presets = _service.LoadPresets().Where(p => p.Shares == null).ToList();
+                _presets = _service.LoadPresets();
             }
             catch (Exception ex)
             {
@@ -1071,7 +1293,7 @@ namespace CompanionSuite.UI.Gauntlet
 
             HasPresets = _presets.Count > 0;
             PresetNameText = _presets.Count > 0
-                ? _presets[_presetIndex].Name
+                ? PresetLabel(_presets[_presetIndex])
                 : new TextObject("{=CMS_Muster_PresetNone}No presets saved").ToString();
         }
 
@@ -1083,8 +1305,10 @@ namespace CompanionSuite.UI.Gauntlet
                 return;
             }
 
+            // Both kinds are captured now: the overwrite inquiry answers later.
             MusterPlan plan = BuildPlan();
-            if (plan.IsEmpty)
+            ClassShares weights = _isSharesMode ? Shares.Weights : null;
+            if (weights != null ? weights.IsEmpty : plan.IsEmpty)
             {
                 return;
             }
@@ -1092,7 +1316,7 @@ namespace CompanionSuite.UI.Gauntlet
             string stored = new MusterPreset(name, plan).Name;
             if (!HasPreset(stored))
             {
-                StorePreset(stored, plan);
+                StorePreset(stored, plan, weights);
                 return;
             }
 
@@ -1108,14 +1332,13 @@ namespace CompanionSuite.UI.Gauntlet
                 () =>
                 {
                     SuiteLog.UiClick("muster overwrite-preset inquiry", "Replace " + stored);
-                    StorePreset(stored, plan);
+                    StorePreset(stored, plan, weights);
                 },
                 null));
         }
 
         private bool HasPreset(string name)
         {
-            // All stored presets, also the unlisted shares ones: replacing any of them needs the confirmation.
             foreach (MusterPreset preset in _service.LoadPresets())
             {
                 if (string.Equals(preset.Name, name, StringComparison.Ordinal))
@@ -1127,9 +1350,13 @@ namespace CompanionSuite.UI.Gauntlet
             return false;
         }
 
-        private void StorePreset(string name, MusterPlan plan)
+        /// <summary>Stores a shares preset when <paramref name="weights"/> is given, else a per-troop preset.</summary>
+        private void StorePreset(string name, MusterPlan plan, ClassShares weights)
         {
-            if (!_service.SavePreset(name, plan))
+            bool saved = weights != null
+                ? _service.SaveSharesPreset(name, plan.CultureId.Length > 0 ? plan.CultureId : CurrentCultureId, weights)
+                : _service.SavePreset(name, plan);
+            if (!saved)
             {
                 SuiteLog.UiResult(Surface(), "save preset " + name, "failed");
                 SuiteLog.Count("muster", ProofOutcome.Failed);
@@ -1139,7 +1366,9 @@ namespace CompanionSuite.UI.Gauntlet
                 return;
             }
 
-            SuiteLog.UiResult(Surface(), "save preset " + name, "stored, " + MusterPlan.Describe(plan));
+            SuiteLog.UiResult(Surface(), "save preset " + name, weights != null
+                ? "stored, kind=shares, weights " + ClassSharesCodec.Encode(weights)
+                : "stored, kind=troops, " + MusterPlan.Describe(plan));
             SuiteLog.Count("muster", ProofOutcome.Changed);
             ReloadPresets(name);
         }
@@ -1205,19 +1434,23 @@ namespace CompanionSuite.UI.Gauntlet
 
             Rows = rows;
             HasRows = rows.Count > 0;
+            OnPropertyChangedWithValue(SharesPanelVisible, nameof(SharesPanelVisible));
+            OnPropertyChangedWithValue(TroopTableVisible, nameof(TroopTableVisible));
             OnPlanChanged();
         }
 
         private void OnRowChanged(MusterTroopRowVM row)
         {
             _targets[row.TroopId] = row.Target;
-            _dirty = true;
+            _troopsChanged = true;
+            _edited = true;
             OnPlanChanged();
         }
 
-        /// <summary>Refreshes the summary line, the composition bars and the preset button state.</summary>
+        /// <summary>Refreshes the shares preview, the summary line, the composition bars and the preset button state.</summary>
         private void OnPlanChanged()
         {
+            Shares.Refresh(CurrentCultureId);
             MusterPlan plan = BuildPlan();
             int planned = 0;
             foreach (KeyValuePair<string, int> target in plan.Targets)
@@ -1231,13 +1464,19 @@ namespace CompanionSuite.UI.Gauntlet
                 inParty += row.PartyCount;
             }
 
-            SummaryText = plan.IsEmpty
+            SummaryText = _isSharesMode
+                ? new TextObject("{=CMS_Muster_SummaryShares}{PLANNED} troops planned in {LINES} troop types, {PARTY} of this culture in the party now")
+                    .SetTextVariable("PLANNED", planned)
+                    .SetTextVariable("LINES", plan.Targets.Count)
+                    .SetTextVariable("PARTY", inParty)
+                    .ToString()
+                : plan.IsEmpty
                 ? new TextObject("{=CMS_Muster_SummaryNone}No targets yet. Use + on a troop to plan it.").ToString()
                 : new TextObject("{=CMS_Muster_Summary}{PLANNED} troops planned, {PARTY} of this culture in the party now")
                     .SetTextVariable("PLANNED", planned)
                     .SetTextVariable("PARTY", inParty)
                     .ToString();
-            CanSavePreset = !plan.IsEmpty;
+            CanSavePreset = _isSharesMode ? !Shares.Weights.IsEmpty : !plan.IsEmpty;
 
             IReadOnlyDictionary<TroopClass, double> targetShares = _planner.CompositionShares(plan.Targets);
             IReadOnlyDictionary<TroopClass, double> currentShares = _planner.CompositionShares(_partyCounts);
