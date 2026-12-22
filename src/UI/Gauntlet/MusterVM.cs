@@ -139,7 +139,7 @@ namespace CompanionSuite.UI.Gauntlet
             ArchetypeHeaderText = new TextObject("{=CMS_Setup_ArchetypeHeader}Combat role").ToString();
             DevelopmentHeaderText = new TextObject("{=CMS_Setup_DevelopmentHeader}Development").ToString();
             AutonomousLabelText = new TextObject("{=CMS_Setup_AutonomousLabel}Autonomous").ToString();
-            GlobalSwitchHintText = new TextObject("{=CMS_Setup_GlobalOff}Automatic development is disabled globally in the mod options").ToString();
+            GlobalSwitchHintText = new TextObject("{=CMS_Setup_GlobalOff}Auto development is off in the mod options").ToString();
 
             BuildAllowance();
             try

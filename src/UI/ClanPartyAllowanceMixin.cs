@@ -461,7 +461,7 @@ namespace CompanionSuite.UI
 
         [DataSourceProperty]
         public string CmsAutonomousGlobalOffText =>
-            new TextObject("{=CMS_Setup_GlobalOff}Automatic development is disabled globally in the mod options").ToString();
+            new TextObject("{=CMS_Setup_GlobalOff}Auto development is off in the mod options").ToString();
 
         [DataSourceProperty]
         public HintViewModel CmsAutonomousHint

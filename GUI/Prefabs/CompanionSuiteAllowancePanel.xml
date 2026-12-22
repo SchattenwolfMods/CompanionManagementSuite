@@ -6,7 +6,8 @@
 
   Layout mirrors the vanilla wage row above it (ClanPartiesRightPanel): a 338 wide column with the amount text and the
   slider, a 40x40 checkbox to its right with a short label above it, the whole row 408 wide and centered, so the slider
-  has the same left edge and width as the wage slider. The block must fit under the wage slider at 1080p (rig-checked).
+  has the same left edge and width as the wage slider. The block must fit under the wage slider at 1080 UI units (1920x1080, 5120x1440) with
+  every row visible: no scrolling here, so rows are shared (AllowancePanelHeightTests holds the budget).
 -->
 <Widget Id="CmsAllowancePanel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" IsVisible="@CmsPanelVisible">
   <Children>
@@ -14,32 +15,35 @@
       <Children>
 
         <!--Separator-->
-        <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="408" SuggestedHeight="2" HorizontalAlignment="Center" MarginTop="8" MarginBottom="6" Sprite="Clan\divider_mid" AlphaFactor="0.7" />
+        <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="408" SuggestedHeight="2" HorizontalAlignment="Center" MarginTop="4" MarginBottom="4" Sprite="Clan\divider_mid" AlphaFactor="0.7" />
 
-        <!--Allowance block: hidden while the allowance master switch is off; the buttons row below stays-->
+        <!--Allowance block: hidden while the allowance master switch is off; of the two rows below only Muster stays-->
         <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom" IsVisible="@CmsAllowanceVisible">
           <Children>
 
-            <!--Preset: fully autonomous (allowance + development Auto + shopping on their own, set together)-->
-            <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="40" HorizontalAlignment="Left">
+            <!--Header: section title (vanilla sub-title brush of this pane, not the orange Clan.Subtitle.Text) and the
+                "fully autonomous" preset (allowance + development Auto + shopping on their own, set together)-->
+            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="40">
               <Children>
-                <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="40" VerticalAlignment="Center">
+                <TextWidget Id="CmsAllowanceTitle" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" VerticalAlignment="Center" Brush="Clan.RightPanel.SubName.Text" Text="@CmsAllowanceTitleText" />
+                <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="40" HorizontalAlignment="Right">
                   <Children>
-                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@CmsAutonomous" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
+                    <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="40" VerticalAlignment="Center">
                       <Children>
-                        <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
+                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@CmsAutonomous" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
+                          <Children>
+                            <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
+                          </Children>
+                        </ButtonWidget>
+                        <HintWidget DataSource="{CmsAutonomousHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
                       </Children>
-                    </ButtonWidget>
-                    <HintWidget DataSource="{CmsAutonomousHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                    </Widget>
+                    <TextWidget Id="CmsAutonomousLabel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="10" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@CmsAutonomousLabel" />
                   </Children>
-                </Widget>
-                <TextWidget Id="CmsAutonomousLabel" WidthSizePolicy="Fixed" SuggestedWidth="350" HeightSizePolicy="CoverChildren" MarginLeft="10" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@CmsAutonomousLabel" />
+                </ListPanel>
               </Children>
-            </ListPanel>
+            </Widget>
             <TextWidget Id="CmsAutonomousGlobalOffText" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Clan.Party.Wage.Text" IsVisible="@CmsAutonomousGlobalOff" Text="@CmsAutonomousGlobalOffText" />
-
-            <!--Section title (vanilla sub-title brush of this pane, not the orange Clan.Subtitle.Text)-->
-            <TextWidget Id="CmsAllowanceTitle" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" MarginTop="4" Brush="Clan.RightPanel.SubName.Text" Text="@CmsAllowanceTitleText" />
 
             <!--Amount + slider (338 column) and the treasury checkbox with its label above it, like the wage row-->
             <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" MarginTop="2">
@@ -110,48 +114,60 @@
               </Children>
             </Widget>
 
-            <!--Release the reservation (balance to 0, no gold moves): only while the treasury option is off-->
-            <ListPanel Id="CmsReleaseRow" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" MarginTop="2" IsVisible="@CmsAllowanceBalanceVisible">
-              <Children>
-                <ButtonWidget Id="CmsReleaseButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="36" Brush="ButtonBrush1" IsEnabled="@CmsReleaseEnabled" Command.Click="ExecuteCmsReleaseReservation">
-                  <Children>
-                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" MarginRight="8" Brush="Popup.Button.Text" Text="@CmsReleaseText" />
-                    <HintWidget DataSource="{CmsReleaseHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
-                  </Children>
-                </ButtonWidget>
-              </Children>
-            </ListPanel>
-
-            <!--Toggle: shops on their own (the single shopping toggle)-->
-            <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="40" HorizontalAlignment="Left">
-              <Children>
-                <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="40" VerticalAlignment="Center">
-                  <Children>
-                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@CmsAllowanceShopsOnOwn" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
-                      <Children>
-                        <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
-                      </Children>
-                    </ButtonWidget>
-                    <HintWidget DataSource="{CmsAllowanceShopsHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
-                  </Children>
-                </Widget>
-                <TextWidget Id="CmsShopsLabel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="10" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@CmsAllowanceShopsLabel" />
-              </Children>
-            </ListPanel>
-
           </Children>
         </ListPanel>
 
-        <!--Buttons on one row: sends the leader's party to a market (disabled while a trip runs) and opens the per-leader Muster window (own game state and screen)-->
-        <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" MarginTop="4">
+        <!--Release the reservation (balance to 0, no gold moves; only while the treasury option is off) and send the
+            leader's party to a market (disabled while a trip runs)-->
+        <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" MarginTop="2">
           <Children>
-            <ButtonWidget Id="CmsSendToMarketButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="198" SuggestedHeight="40" Brush="ButtonBrush1" IsVisible="@CmsSendToMarketVisible" IsEnabled="@CmsSendToMarketEnabled" Command.Click="ExecuteCmsSendToMarket">
+            <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" VerticalAlignment="Center" IsVisible="@CmsAllowanceVisible">
+              <Children>
+                <ListPanel Id="CmsReleaseRow" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginRight="12" IsVisible="@CmsAllowanceBalanceVisible">
+                  <Children>
+                    <ButtonWidget Id="CmsReleaseButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="198" SuggestedHeight="36" Brush="ButtonBrush1" IsEnabled="@CmsReleaseEnabled" Command.Click="ExecuteCmsReleaseReservation">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" MarginRight="8" Brush="Popup.Button.Text" Text="@CmsReleaseText" />
+                        <HintWidget DataSource="{CmsReleaseHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+                      </Children>
+                    </ButtonWidget>
+                  </Children>
+                </ListPanel>
+              </Children>
+            </ListPanel>
+            <ButtonWidget Id="CmsSendToMarketButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="198" SuggestedHeight="36" Brush="ButtonBrush1" IsVisible="@CmsSendToMarketVisible" IsEnabled="@CmsSendToMarketEnabled" Command.Click="ExecuteCmsSendToMarket">
               <Children>
                 <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" MarginRight="8" Brush="Popup.Button.Text" Text="@CmsSendToMarketText" />
                 <HintWidget DataSource="{CmsSendToMarketHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
               </Children>
             </ButtonWidget>
-            <ButtonWidget Id="CmsMusterButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="198" SuggestedHeight="40" MarginLeft="12" Brush="ButtonBrush1" IsVisible="@CmsMusterVisible" Command.Click="ExecuteCmsOpenMuster">
+          </Children>
+        </ListPanel>
+
+        <!--Toggle "shops on their own" (the single shopping toggle) and the per-leader Muster window (own game state
+            and screen; also while the allowance master switch is off)-->
+        <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Left" MarginTop="2">
+          <Children>
+            <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" VerticalAlignment="Center" IsVisible="@CmsAllowanceVisible">
+              <Children>
+                <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="40" MarginRight="12">
+                  <Children>
+                    <Widget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="40" SuggestedHeight="40" VerticalAlignment="Center">
+                      <Children>
+                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Empty.Button" ButtonType="Toggle" IsSelected="@CmsAllowanceShopsOnOwn" ToggleIndicator="ToggleIndicator" UpdateChildrenStates="true">
+                          <Children>
+                            <ImageWidget Id="ToggleIndicator" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="SPOptions.Checkbox.Full.Button" />
+                          </Children>
+                        </ButtonWidget>
+                        <HintWidget DataSource="{CmsAllowanceShopsHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsDisabled="true" />
+                      </Children>
+                    </Widget>
+                    <TextWidget Id="CmsShopsLabel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginLeft="10" VerticalAlignment="Center" Brush="Clan.Party.Wage.Text" Text="@CmsAllowanceShopsLabel" />
+                  </Children>
+                </ListPanel>
+              </Children>
+            </ListPanel>
+            <ButtonWidget Id="CmsMusterButton" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="170" SuggestedHeight="36" VerticalAlignment="Center" Brush="ButtonBrush1" IsVisible="@CmsMusterVisible" Command.Click="ExecuteCmsOpenMuster">
               <Children>
                 <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="8" MarginRight="8" Brush="Popup.Button.Text" Text="@CmsMusterButtonText" />
                 <HintWidget DataSource="{CmsMusterHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
