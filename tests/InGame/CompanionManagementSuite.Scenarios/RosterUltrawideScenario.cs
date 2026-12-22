@@ -8,7 +8,11 @@ using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using CompanionSuite.UI;
 using CompanionSuite.UI.Gauntlet;
+using SandBox.GauntletUI;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.GameState;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.Core;
 using TaleWorlds.Engine;
 using TaleWorlds.Engine.Options;
 using TaleWorlds.GauntletUI.BaseTypes;
@@ -22,7 +26,8 @@ namespace CompanionManagementSuite.Scenarios
     /// T-0707 pool row of the roster window at 32:9 (the player runs 5120x1440; 2560x720 gives the same UI units), with
     /// the same population as the largest grid state of companion.roster-window (30 hired companions, the first leading
     /// a party, roles given). The window is opened after the switch with a stored 20 %, which opening must keep (slider
-    /// binding), then the sections, the row geometry and texts are checked and one screenshot taken.
+    /// binding), then the sections, the row geometry and texts are checked and one screenshot taken. In the same switch the
+    /// allowance panel of the leader's party row is opened in its tallest state and checked (second screenshot).
     /// Run it LAST in a job: it changes the display, and where the original render size exceeds the desktop (test PC:
     /// 1760x1440 borderless on 1024x768) the engine cannot bring that size back, so later scenarios would run on another
     /// display. Percent, display and heroes are restored also on failure.
@@ -99,7 +104,7 @@ namespace CompanionManagementSuite.Scenarios
                 RosterWindowScenario.GiveRoles(ctx, behavior, hired, previousHolders);
                 yield return ScenarioStep.Ticks(1);
 
-                foreach (ScenarioStep step in CheckPoolRowUltrawide(ctx, service))
+                foreach (ScenarioStep step in CheckUltrawide(ctx, service, behavior, hired[0]))
                 {
                     yield return step;
                 }
@@ -118,7 +123,8 @@ namespace CompanionManagementSuite.Scenarios
             RosterWindowScenario.CheckCleanup(ctx, behavior, hired);
         }
 
-        private static IEnumerable<ScenarioStep> CheckPoolRowUltrawide(IScenarioContext ctx, AllowanceService service)
+        private static IEnumerable<ScenarioStep> CheckUltrawide(IScenarioContext ctx, AllowanceService service,
+            CompanionSuiteBehavior behavior, Hero leader)
         {
             // What Restore() has to put back, read before the switch.
             float displayMode = NativeOptions.GetConfig(NativeOptions.NativeOptionsType.DisplayMode);
@@ -178,6 +184,18 @@ namespace CompanionManagementSuite.Scenarios
                         ctx.Check("pool-32x9.closed", closed, "Close pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
                     }
 
+                    // Same switch: the allowance panel of the leader's party row.
+                    string windowError = CompanionFixture.CloseRosterWindows();
+                    if (windowError != null)
+                    {
+                        ctx.Log("CloseRosterWindows failed: " + windowError);
+                    }
+
+                    foreach (ScenarioStep step in CheckAllowancePanel(ctx, service, behavior, leader))
+                    {
+                        yield return step;
+                    }
+
                     if (originalFitsDesktop)
                     {
                         // Also checks the render size (display.restored) and ends the scenario when it is not back.
@@ -207,6 +225,105 @@ namespace CompanionManagementSuite.Scenarios
                 finally
                 {
                     service.EquipPoolPercent = found;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The tallest state of the allowance panel (every row visible: reservation and release, the global-switch
+        /// sentence, both button rows) with the longest amounts, checked with the companion.allowance-panel checks
+        /// (the panel once ran below the bottom band at 1080 UI units, which 1760x1440 cannot show). One screenshot.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckAllowancePanel(IScenarioContext ctx, AllowanceService service,
+            CompanionSuiteBehavior behavior, Hero leader)
+        {
+            const string prefix = "pool-32x9.allowance.";
+            const int Reserved = 1234567;
+            LeaderSetupService setup = SuiteServices.LeaderSetupService;
+            PartyBase party = leader.PartyBelongedTo?.Party;
+            bool ready = setup != null && party != null && HeroEligibility.IsOwnPartyLeader(leader);
+            ctx.Check(prefix + "setup", ready, "LeaderSetupService and an own-party leader available",
+                "setup " + (setup != null) + ", party " + (party != null));
+            if (!ready)
+            {
+                yield break;
+            }
+
+            AllowanceAccount previous;
+            bool hadAccount = service.TryGetAccount(leader, out previous);
+            CompanionProfile profile = behavior.GetProfile(leader);
+            AutomationLevel development = profile.DevelopmentAutomation;
+            bool irreversible = DevelopmentService.AllowIrreversibleAutomation;
+            try
+            {
+                // Development Auto while the global switch is off shows the extra sentence under the header.
+                DevelopmentService.AllowIrreversibleAutomation = false;
+                profile.DevelopmentAutomation = AutomationLevel.Auto;
+                behavior.SetProfile(leader, profile);
+                service.Save(leader, new AllowanceAccount(AllowanceAccount.MaxPercent, false, Reserved, true));
+                LeaderSetupService.NotifyChanged(leader);
+
+                Game.Current.GameStateManager.PushState(Game.Current.GameStateManager.CreateState<ClanState>(), 0);
+                GauntletClanScreen screen = null;
+                foreach (ScenarioStep step in AllowancePanelScenario.WaitForClanScreen(shown => screen = shown))
+                {
+                    yield return step;
+                }
+
+                ctx.Check(prefix + "clan-screen", screen != null, "GauntletClanScreen on top with a data source and layer",
+                    screen != null ? "ok" : "top " + ScreenManager.TopScreen);
+                if (screen == null)
+                {
+                    yield break;
+                }
+
+                screen._dataSource.SelectParty(party);
+                Widget root = AllowancePanelScenario.FindClanLayer(screen).UIContext.Root;
+                for (int tick = 0; tick < 15 && root.FindChild(AllowancePanelLayout.PanelId, true) == null; tick++)
+                {
+                    yield return ScenarioStep.Ticks(1);
+                }
+
+                yield return ScenarioStep.Ticks(3);
+
+                // The layout check tolerates hidden rows, so the worst case is asserted on its own.
+                Widget panel = root.FindChild(AllowancePanelLayout.PanelId, true);
+                var hidden = new List<string>();
+                foreach (string id in new[] { "CmsAutonomousGlobalOffText", "CmsBalanceRow", "CmsReleaseButton", "CmsSendToMarketButton", "CmsMusterButton" })
+                {
+                    Widget widget = panel?.FindChild(id, true);
+                    if (widget == null || !widget.IsRecursivelyVisible())
+                    {
+                        hidden.Add(id);
+                    }
+                }
+
+                ctx.Check(prefix + "every-row-visible", hidden.Count == 0, "the panel is in its tallest state",
+                    hidden.Count == 0 ? "ok" : "hidden or missing: " + string.Join(", ", hidden));
+                AllowancePanelLayout.Check(ctx, prefix, root, "Fully autonomous");
+                AllowancePanelLayout.CheckTexts(ctx, prefix, root, false, AllowanceAccount.MaxPercent, service.WeeklyIncomeBasis, Reserved);
+                foreach (ScenarioStep step in ctx.Screenshot("allowance-panel-32x9"))
+                {
+                    yield return step;
+                }
+            }
+            finally
+            {
+                if (Game.Current != null && Game.Current.GameStateManager.ActiveState is ClanState)
+                {
+                    Game.Current.GameStateManager.PopState(0);
+                }
+
+                DevelopmentService.AllowIrreversibleAutomation = irreversible;
+                profile.DevelopmentAutomation = development;
+                behavior.SetProfile(leader, profile);
+                if (hadAccount)
+                {
+                    service.Save(leader, previous);
+                }
+                else
+                {
+                    service.RemoveAccount(leader);
                 }
             }
         }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using CompanionSuite.Allowance;
@@ -110,16 +111,9 @@ namespace CompanionManagementSuite.Scenarios
                 Game.Current.GameStateManager.PushState(Game.Current.GameStateManager.CreateState<ClanState>(), 0);
 
                 GauntletClanScreen screen = null;
-                for (int tick = 0; tick < ScreenWaitTicks; tick++)
+                foreach (ScenarioStep step in WaitForClanScreen(found => screen = found))
                 {
-                    yield return ScenarioStep.Ticks(1);
-                    screen = ScreenManager.TopScreen as GauntletClanScreen;
-                    if (screen != null && screen._dataSource != null && FindClanLayer(screen) != null)
-                    {
-                        break;
-                    }
-
-                    screen = null;
+                    yield return step;
                 }
 
                 bool up = screen != null;
@@ -417,7 +411,22 @@ namespace CompanionManagementSuite.Scenarios
             return button == null ? "missing" : "visible " + button.IsRecursivelyVisible() + ", enabled " + button.IsEnabled;
         }
 
-        private static GauntletLayer FindClanLayer(ScreenBase screen)
+        /// <summary>Ticks until the pushed Clan screen is on top with a data source and layer; reports it only then.</summary>
+        internal static IEnumerable<ScenarioStep> WaitForClanScreen(Action<GauntletClanScreen> report)
+        {
+            for (int tick = 0; tick < ScreenWaitTicks; tick++)
+            {
+                yield return ScenarioStep.Ticks(1);
+                GauntletClanScreen screen = ScreenManager.TopScreen as GauntletClanScreen;
+                if (screen != null && screen._dataSource != null && FindClanLayer(screen) != null)
+                {
+                    report(screen);
+                    yield break;
+                }
+            }
+        }
+
+        internal static GauntletLayer FindClanLayer(ScreenBase screen)
         {
             for (int i = 0; i < screen.Layers.Count; i++)
             {
