@@ -509,6 +509,9 @@ namespace CompanionSuite.UI.Gauntlet
             bool recipient;
             EquipPoolPreview pool = service.PreviewEquipPool(_hero, out recipient);
             int share = recipient ? pool.Share : 0;
+            int next = EquipPool.NextCredit(share, AllowanceSettings.Current.AllowanceCap, saved);
+            PoolShopPlace place = HeroShoppingRules.ShopPlaceFor(HeroEligibility.IsMainPartyCompanion(_hero),
+                _hero.GovernorOf != null && _hero.GovernorOf.Settlement != null && _hero.GovernorOf.Settlement.IsCastle);
             SetShoppingEligible(true);
             IsShoppingOn = shops;
             ShoppingText = IsShoppingOn
@@ -516,17 +519,21 @@ namespace CompanionSuite.UI.Gauntlet
                 : new TextObject("{=CMS_Detail_ShopOff}Shops in towns: Off").ToString();
             AllowanceText = pool.Percent <= 0
                 ? new TextObject("{=CMS_Detail_PoolShareOff}Pool off. Saved: {SAVED} gold (not spent)").SetTextVariable("SAVED", saved).ToString()
-                : new TextObject("{=CMS_Detail_PoolShare}Weekly pool share: {SHARE} gold. Saved: {SAVED} gold")
-                    .SetTextVariable("SHARE", share).SetTextVariable("SAVED", saved).ToString();
-            ShoppingHint.HintText = new TextObject("{=CMS_Detail_ShopHint}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse, up to the saved allowance. Nothing is bought while your gold is at or below the reserve of {RESERVE}.")
-                .SetTextVariable("RESERVE", reserve);
+                : share > 0 && next == 0
+                    ? new TextObject("{=CMS_Detail_PoolShareFull}Saved amount is full: {SAVED} gold, nothing is added").SetTextVariable("SAVED", saved).ToString()
+                    : new TextObject("{=CMS_Detail_PoolShare}Weekly pool share: {SHARE} gold. Saved: {SAVED} gold")
+                        .SetTextVariable("SHARE", next).SetTextVariable("SAVED", saved).ToString();
+            ShoppingHint.HintText = ShopHintFor(place, reserve);
 
-            bool unlimited = HeroShoppingRules.UnlimitedCounts(hasAccount && account.Unlimited, true);
+            // Unlimited never counts for a pool-funded hero.
             MainPartyShoppingSkip skip = MainPartyShoppingRules.SkipFor(
                 true, profile.EquipAutomation == AutomationLevel.Auto, true, shops,
-                unlimited, saved, Hero.MainHero != null ? Hero.MainHero.Gold : 0, reserve);
-            switch (HeroShoppingRules.PoolNoteFor(skip, pool.Percent, share))
+                false, saved, Hero.MainHero != null ? Hero.MainHero.Gold : 0, reserve);
+            switch (HeroShoppingRules.PoolNoteFor(skip, pool.Percent, next, place))
             {
+                case ShoppingNote.CastleExcluded:
+                    ShoppingNoteText = CastleExcludedText().ToString();
+                    break;
                 case ShoppingNote.PoolOff:
                     ShoppingNoteText = new TextObject("{=CMS_Detail_ShopNotePoolOff}The equipment pool is off: nothing is bought. Set it above the hero tiles.").ToString();
                     break;
@@ -539,7 +546,7 @@ namespace CompanionSuite.UI.Gauntlet
                     break;
                 case ShoppingNote.BalanceEmpty:
                     ShoppingNoteText = new TextObject("{=CMS_Detail_ShopNoteEmpty}Nothing saved yet: the next allowance day adds {AMOUNT} gold.")
-                        .SetTextVariable("AMOUNT", share).ToString();
+                        .SetTextVariable("AMOUNT", next).ToString();
                     break;
                 case ShoppingNote.WeeklyZero:
                     ShoppingNoteText = new TextObject("{=CMS_Detail_ShopNoteZero}Nothing saved yet: the weekly amount is 0, so nothing is added.").ToString();
@@ -550,7 +557,27 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             SuiteLog.Line("hero detail pool row " + HeroName + ": P " + pool.Percent + " %, heroes " + pool.Recipients + ", share " + share
-                + " (recipient " + recipient + "), saved " + saved + ", shops " + shops);
+                + " (recipient " + recipient + "), next " + next + ", place " + place + ", saved " + saved + ", shops " + shops);
+        }
+
+        private static TextObject CastleExcludedText()
+        {
+            return new TextObject("{=CMS_Detail_ShopNoteCastle}Heroes in castles are not included in the equipment pool.");
+        }
+
+        private static TextObject ShopHintFor(PoolShopPlace place, int reserve)
+        {
+            switch (place)
+            {
+                case PoolShopPlace.CastleExcluded:
+                    return CastleExcludedText();
+                case PoolShopPlace.DailyVisit:
+                    return new TextObject("{=CMS_Detail_ShopHintDaily}Every {DAYS} days this hero buys at the market of the town they are in. The purchases are paid from your purse, up to the saved allowance. Nothing is bought while your gold is at or below the reserve of {RESERVE}.")
+                        .SetTextVariable("DAYS", AwayCadence.GovernorIntervalDays).SetTextVariable("RESERVE", reserve);
+                default:
+                    return new TextObject("{=CMS_Detail_ShopHint}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse, up to the saved allowance. Nothing is bought while your gold is at or below the reserve of {RESERVE}.")
+                        .SetTextVariable("RESERVE", reserve);
+            }
         }
 
         private bool ShowsPoolRow()

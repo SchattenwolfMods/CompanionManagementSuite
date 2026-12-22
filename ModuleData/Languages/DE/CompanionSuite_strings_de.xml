@@ -176,7 +176,7 @@
     <string id="CMS_Allowance_MsgReleased" text="Die Reservierung von {AMOUNT} für {LEADER} ist freigegeben. Das Gold bleibt in deiner Kasse." />
     <string id="CMS_Allowance_HintWithPurse" text="{TEXT} {PURSE}" />
     <string id="CMS_Allowance_HintPercent" text="Anteil am wöchentlichen Netto-Einkommen des Clans (Schnitt der letzten 21 Tage), der jede Woche für diesen Anführer reserviert wird. Ohne Überschuss wird nichts reserviert. Der Anführer gibt nie etwas unter deiner Reserve aus (siehe Mod-Optionen). 0 schaltet das Einkaufen aus. Alle Budgets zusammen: {TOTAL} % des Einkommens." />
-    <string id="CMS_Allowance_McmAutonomousDefaultPctHint" text="Anteil am wöchentlichen Netto-Einkommen des Clans (in %), den der Schalter Autonom setzt und mit dem ein Gefährte in deiner Gruppe startet, der noch kein Budget hat. Wer schon eines hat, behält es." />
+    <string id="CMS_Allowance_McmAutonomousDefaultPctHint" text="Anteil am wöchentlichen Netto-Einkommen des Clans (in %), den der Schalter Autonom setzt und mit dem ein neuer Gruppenanführer startet, wenn der Held noch kein Budget hat. Wer schon eines hat, behält es." />
     <!-- Diagnostics (MCM) -->
     <string id="CMS_Diag_McmProofLog" text="Nachweis-Protokoll" />
     <string id="CMS_Diag_McmProofLogHint" text="Schreibt ins Sitzungsprotokoll, was belegt, dass ein Feature funktioniert: Entscheidungen, Ergebnisse (vorher -> nachher), Klicks, Gründe fürs Überspringen. Eine Zeile pro echtem Ereignis. Aus: nur Kopfzeile, Warnungen, Fehler und die Tageszusammenfassungen." />
@@ -369,6 +369,9 @@
     <string id="CMS_Detail_ShopNotAvailable" text="Dieser Held kann nicht mehr selbst einkaufen." />
     <string id="CMS_Detail_PoolShare" text="Wöchentlicher Pool-Anteil: {SHARE} Gold. Gespart: {SAVED} Gold" />
     <string id="CMS_Detail_PoolShareOff" text="Pool aus. Gespart: {SAVED} Gold (wird nicht ausgegeben)" />
+    <string id="CMS_Detail_ShopHintDaily" text="Alle {DAYS} Tage kauft dieser Held auf dem Markt der Stadt ein, in der er sich befindet. Der Einkauf wird aus deiner Börse bezahlt, höchstens bis zum zurückgelegten Budget. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
+    <string id="CMS_Detail_ShopNoteCastle" text="Helden in Burgen sind beim Ausrüstungs-Pool nicht dabei." />
+    <string id="CMS_Detail_PoolShareFull" text="Sparbetrag ist voll: {SAVED} Gold, nichts kommt dazu" />
     <string id="CMS_Detail_ShopNotePoolOff" text="Der Ausrüstungs-Pool ist aus: Es wird nichts gekauft. Einstellen über den Heldenkacheln." />
     <string id="CMS_Pool_Title" text="Ausrüstungs-Pool" />
     <string id="CMS_Pool_Percent" text="% des durchschnittlichen wöchentlichen Nettoeinkommens (letzte 3 Wochen)" />

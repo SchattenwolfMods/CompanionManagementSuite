@@ -156,7 +156,7 @@ namespace CompanionSuite.Config
         public bool ShowAllowanceMessages { get; set; } = true;
 
         [SettingPropertyInteger("{=CMS_Allowance_McmAutonomousDefault}Autonomous default allowance", 1, AllowanceAccount.MaxPercent, "0", Order = 6, RequireRestart = false,
-            HintText = "{=CMS_Allowance_McmAutonomousDefaultPctHint}Share of the clan's weekly net income (in %) the Autonomous toggle sets, and the share a companion in your party starts with, "
+            HintText = "{=CMS_Allowance_McmAutonomousDefaultPctHint}Share of the clan's weekly net income (in %) the Autonomous toggle sets, and the share a new party leader starts with, "
                        + "for a hero who has no allowance yet. A hero who already has one keeps it.")]
         [SettingPropertyGroup(AllowanceGroup, GroupOrder = 5)]
         public int AllowanceAutonomousDefaultPercent { get; set; } = 5;

@@ -27,22 +27,31 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
-        public void Unlimited_never_counts_for_a_pool_funded_hero()
+        public void A_main_party_companion_buys_on_town_entry_others_daily_castle_governors_never()
         {
-            Assert.False(HeroShoppingRules.UnlimitedCounts(true, true));
-            Assert.False(HeroShoppingRules.UnlimitedCounts(false, true));
-            Assert.True(HeroShoppingRules.UnlimitedCounts(true, false));
-            Assert.False(HeroShoppingRules.UnlimitedCounts(false, false));
+            Assert.Equal(PoolShopPlace.TownEntry, HeroShoppingRules.ShopPlaceFor(true, false));
+            Assert.Equal(PoolShopPlace.TownEntry, HeroShoppingRules.ShopPlaceFor(true, true));
+            Assert.Equal(PoolShopPlace.DailyVisit, HeroShoppingRules.ShopPlaceFor(false, false));
+            Assert.Equal(PoolShopPlace.CastleExcluded, HeroShoppingRules.ShopPlaceFor(false, true));
+        }
+
+        [Fact]
+        public void A_castle_governor_is_told_he_is_excluded_even_with_the_pool_off()
+        {
+            Assert.Equal(ShoppingNote.CastleExcluded,
+                HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 5, 0, PoolShopPlace.CastleExcluded));
+            Assert.Equal(ShoppingNote.CastleExcluded,
+                HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.None, 0, 0, PoolShopPlace.CastleExcluded));
         }
 
         [Fact]
         public void Pool_note_is_pool_off_at_zero_percent_whatever_else_applies()
         {
-            Assert.Equal(ShoppingNote.PoolOff, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.None, 0, 500));
-            Assert.Equal(ShoppingNote.PoolOff, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 0, 0));
-            Assert.Equal(ShoppingNote.BalanceEmpty, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 5, 500));
-            Assert.Equal(ShoppingNote.WeeklyZero, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 5, 0));
-            Assert.Equal(ShoppingNote.None, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.None, 5, 500));
+            Assert.Equal(ShoppingNote.PoolOff, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.None, 0, 500, PoolShopPlace.TownEntry));
+            Assert.Equal(ShoppingNote.PoolOff, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 0, 0, PoolShopPlace.TownEntry));
+            Assert.Equal(ShoppingNote.BalanceEmpty, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 5, 500, PoolShopPlace.TownEntry));
+            Assert.Equal(ShoppingNote.WeeklyZero, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 5, 0, PoolShopPlace.TownEntry));
+            Assert.Equal(ShoppingNote.None, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.None, 5, 500, PoolShopPlace.TownEntry));
         }
 
         [Fact]

@@ -119,6 +119,12 @@ namespace CompanionSuite.Allowance
             return (int)Math.Min(int.MaxValue, ceiling);
         }
 
+        /// <summary>What the next payday really adds to a balance: the share, cut off at <see cref="Ceiling"/>; 0 when the balance is full.</summary>
+        public static int NextCredit(int share, int allowanceCap, int balance)
+        {
+            return (int)Math.Max(0, Math.Min((long)share, (long)Ceiling(share, allowanceCap) - balance));
+        }
+
         /// <summary>Non-leader balances may only be spent while the pool is on (P above 0).</summary>
         public static bool MaySpend(int percent)
         {

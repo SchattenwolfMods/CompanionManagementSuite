@@ -21,6 +21,22 @@ namespace CompanionSuite.Core
 
         /// <summary>The equipment pool is off: nothing is bought and saved gold is not spent (T-0707 OPEN-2).</summary>
         PoolOff = 5,
+
+        /// <summary>Castle governor: never a recipient of the pool and never at a market.</summary>
+        CastleExcluded = 6,
+    }
+
+    /// <summary>Where a pool-funded hero buys.</summary>
+    public enum PoolShopPlace
+    {
+        /// <summary>Main-party companion: when the player enters a town, inventory first.</summary>
+        TownEntry = 0,
+
+        /// <summary>Governor or idle hero: every few days at the market of the town he is in.</summary>
+        DailyVisit = 1,
+
+        /// <summary>Castle governor: not at all.</summary>
+        CastleExcluded = 2,
     }
 
     /// <summary>
@@ -37,13 +53,10 @@ namespace CompanionSuite.Core
             return isEligible && !isOwnPartyLeader;
         }
 
-        /// <summary>
-        /// Whether Unlimited counts for the hero. The pool budget ignores it for every pool-funded (non-leader) hero, so the
-        /// row never treats such a hero as unlimited, whatever a leftover flag says.
-        /// </summary>
-        public static bool UnlimitedCounts(bool unlimited, bool poolFunded)
+        /// <summary>A companion of the main party buys with the player, whatever post he holds; else a castle governor never buys.</summary>
+        public static PoolShopPlace ShopPlaceFor(bool inMainParty, bool castleGovernor)
         {
-            return unlimited && !poolFunded;
+            return inMainParty ? PoolShopPlace.TownEntry : castleGovernor ? PoolShopPlace.CastleExcluded : PoolShopPlace.DailyVisit;
         }
 
         /// <summary>The pool pays a hero who has no entry yet (the entry opens with shopping on) or whose entry shops on its own.</summary>
@@ -59,12 +72,17 @@ namespace CompanionSuite.Core
         }
 
         /// <summary>
-        /// The note of a pool-funded hero: with the pool off that is the one thing that matters (nothing is spent at P = 0),
-        /// otherwise <see cref="NoteFor"/> with the share the next payday adds.
+        /// The note of a pool-funded hero: a castle governor is excluded whatever else applies; with the pool off that is the
+        /// one thing that matters (nothing is spent at P = 0), otherwise <see cref="NoteFor"/> with what the next payday adds.
         /// </summary>
-        public static ShoppingNote PoolNoteFor(MainPartyShoppingSkip skip, int poolPercent, int share)
+        public static ShoppingNote PoolNoteFor(MainPartyShoppingSkip skip, int poolPercent, int nextCredit, PoolShopPlace place)
         {
-            return poolPercent <= 0 ? ShoppingNote.PoolOff : NoteFor(skip, share);
+            if (place == PoolShopPlace.CastleExcluded)
+            {
+                return ShoppingNote.CastleExcluded;
+            }
+
+            return poolPercent <= 0 ? ShoppingNote.PoolOff : NoteFor(skip, nextCredit);
         }
 
         /// <summary>

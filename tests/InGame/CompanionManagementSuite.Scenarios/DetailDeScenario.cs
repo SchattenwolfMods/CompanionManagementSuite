@@ -133,6 +133,39 @@ namespace CompanionManagementSuite.Scenarios
                 }
 
                 yield return ScenarioStep.Ticks(3);
+
+                // ---- T-0707: the pool row in German, with the pool on so the live line has its long form.
+                SliderWidget poolSlider = o.Root.FindChild("PoolSlider", true) as SliderWidget;
+                if (SuiteServices.AllowanceService != null && AllowanceSettings.Current.Enabled)
+                {
+                    int poolFound = SuiteServices.AllowanceService.EquipPoolPercent;
+                    try
+                    {
+                        ctx.Check("de.pool.slider", poolSlider != null, "the pool slider exists", poolSlider == null ? "missing" : "ok");
+                        if (poolSlider != null)
+                        {
+                            poolSlider.ValueInt = 10;
+                            yield return ScenarioStep.Ticks(3);
+                        }
+
+                        foreach (ScenarioStep step in RosterWindowScenario.CheckPoolRow(ctx, "de", o, false))
+                        {
+                            yield return step;
+                        }
+
+                        string poolFit = RosterWindowScenario.PoolTextProblem(o.Root);
+                        ctx.Check("de.pool.text-fits", poolFit == null, "every German pool row text is one line inside its widget", poolFit ?? "ok");
+                    }
+                    finally
+                    {
+                        SuiteServices.AllowanceService.EquipPoolPercent = poolFound;
+                    }
+                }
+                else
+                {
+                    ctx.Log("de.pool.* skipped: the allowance is off");
+                }
+
                 RosterItemVM item = o.Vm.Heroes.FirstOrDefault(t => t.Hero == hero);
                 int index = item == null ? -1 : o.Vm.Heroes.IndexOf(item);
                 Widget grid = o.Root.FindChild("HeroList", true);

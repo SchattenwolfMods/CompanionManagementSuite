@@ -197,6 +197,11 @@ namespace CompanionManagementSuite.Scenarios
 
                 CheckTileSizesShrink(ctx, tileWidths);
 
+                foreach (ScenarioStep step in CheckPoolRowUltrawide(ctx))
+                {
+                    yield return step;
+                }
+
                 // ---- detail-c.*: view C of the party leader (hired[0]): the tile click shows it inside the window in place of the
                 // grid, the subtitle is hidden, the screenshot is the proof; Back returns to the grid. No per-element clicks here.
                 foreach (ScenarioStep step in CheckHeroDetailView(ctx, leader))
@@ -548,7 +553,7 @@ namespace CompanionManagementSuite.Scenarios
         /// overlap, the row ends above the grid. With <paramref name="moveSlider"/> the real slider widget is moved to 10 and back to 0:
         /// the stored percent and the live line follow at once (one screenshot with the pool on). The percent found is restored.
         /// </summary>
-        private static IEnumerable<ScenarioStep> CheckPoolRow(IScenarioContext ctx, string tag, Opened o, bool moveSlider)
+        internal static IEnumerable<ScenarioStep> CheckPoolRow(IScenarioContext ctx, string tag, Opened o, bool moveSlider)
         {
             AllowanceService service = SuiteServices.AllowanceService;
             bool expected = service != null && AllowanceSettings.Current.Enabled;
@@ -621,6 +626,96 @@ namespace CompanionManagementSuite.Scenarios
             finally
             {
                 service.EquipPoolPercent = found;
+            }
+        }
+
+        /// <summary>Null when every text of the pool row is on one line inside its widget, else the ones that are not.</summary>
+        internal static string PoolTextProblem(Widget root)
+        {
+            var problems = new List<string>();
+            foreach (string id in new[] { "PoolTitle", "PoolValue", "PoolLive", "PoolPercentLabel" })
+            {
+                TextWidget text = root.FindChild(id, true) as TextWidget;
+                string problem = text == null ? "missing" : string.IsNullOrWhiteSpace(text.Text) ? "empty" : DetailDeScenario.TextFitProblem(text);
+                if (problem != null)
+                {
+                    problems.Add(id + ": " + problem);
+                }
+            }
+
+            return problems.Count == 0 ? null : string.Join("; ", problems);
+        }
+
+        /// <summary>
+        /// T-0707 pool row at 32:9 (the player runs 5120x1440; 2560x720 gives the same UI units): the window is opened after the
+        /// switch with a stored 20 %, which opening must keep (slider binding), then the row geometry and texts are checked and
+        /// one screenshot taken. Percent and display are restored also on failure.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckPoolRowUltrawide(IScenarioContext ctx)
+        {
+            AllowanceService service = SuiteServices.AllowanceService;
+            if (service == null || !AllowanceSettings.Current.Enabled)
+            {
+                ctx.Log("pool-32x9 skipped: the allowance is off");
+                yield break;
+            }
+
+            int found = service.EquipPoolPercent;
+            using (DisplaySession display = ctx.Display())
+            {
+                try
+                {
+                    foreach (ScenarioStep step in display.Switch(2560, 720))
+                    {
+                        yield return step;
+                    }
+
+                    service.EquipPoolPercent = 20;
+                    var o = new Opened();
+                    foreach (ScenarioStep step in OpenWindow(o))
+                    {
+                        yield return step;
+                    }
+
+                    ctx.Check("pool-32x9.opened", o.Vm != null, "the roster window opens", o.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
+                    if (o.Vm != null)
+                    {
+                        yield return ScenarioStep.Ticks(8);
+                        SliderWidget slider = o.Root.FindChild("PoolSlider", true) as SliderWidget;
+                        ctx.Check("pool-32x9.percent-kept", service.EquipPoolPercent == 20 && slider != null && slider.ValueInt == 20,
+                            "opening the window keeps the stored 20 % and the slider shows it",
+                            "stored " + service.EquipPoolPercent + ", slider " + (slider == null ? "missing" : slider.ValueInt.ToString()));
+                        foreach (ScenarioStep step in CheckPoolRow(ctx, "pool-32x9", o, false))
+                        {
+                            yield return step;
+                        }
+
+                        string fit = PoolTextProblem(o.Root);
+                        ctx.Check("pool-32x9.text-fits", fit == null, "every pool row text is one line inside its widget", fit ?? "ok");
+                        foreach (ScenarioStep step in ctx.Screenshot("roster-pool-32x9"))
+                        {
+                            yield return step;
+                        }
+
+                        o.Vm.ExecuteClose();
+                        bool closed = false;
+                        foreach (ScenarioStep step in WaitClosed(r => closed = r))
+                        {
+                            yield return step;
+                        }
+
+                        ctx.Check("pool-32x9.closed", closed, "Close pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
+                    }
+
+                    foreach (ScenarioStep step in display.Restore())
+                    {
+                        yield return step;
+                    }
+                }
+                finally
+                {
+                    service.EquipPoolPercent = found;
+                }
             }
         }
 
@@ -1486,9 +1581,6 @@ namespace CompanionManagementSuite.Scenarios
             try
             {
                 service.EquipPoolPercent = 10;
-                bool recipient;
-                EquipPoolPreview pool = service.PreviewEquipPool(r.Hero, out recipient);
-                int share = recipient ? pool.Share : 0;
 
                 // Negative case: something saved, gold above the reserve, Equip Auto -> nothing blocks buying, no note. The stored
                 // unlimited flag is ignored for a pool-funded hero.
@@ -1497,8 +1589,16 @@ namespace CompanionManagementSuite.Scenarios
                     yield return step;
                 }
 
-                string expectedText = new TextObject("{=CMS_Detail_PoolShare}Weekly pool share: {SHARE} gold. Saved: {SAVED} gold")
-                    .SetTextVariable("SHARE", share).SetTextVariable("SAVED", 400).ToString();
+                bool recipient;
+                EquipPoolPreview pool = service.PreviewEquipPool(r.Hero, out recipient);
+                int share = recipient ? pool.Share : 0;
+                ctx.Check(r.Id("shopping.share-positive"), recipient && share > 0, "the hero is a recipient with a share above 0 at 10 %",
+                    "recipient " + recipient + ", share " + share);
+                int next = EquipPool.NextCredit(share, AllowanceSettings.Current.AllowanceCap, 400);
+                string expectedText = share > 0 && next == 0
+                    ? new TextObject("{=CMS_Detail_PoolShareFull}Saved amount is full: {SAVED} gold, nothing is added").SetTextVariable("SAVED", 400).ToString()
+                    : new TextObject("{=CMS_Detail_PoolShare}Weekly pool share: {SHARE} gold. Saved: {SAVED} gold")
+                        .SetTextVariable("SHARE", next).SetTextVariable("SAVED", 400).ToString();
                 ctx.Check(r.Id("shopping.amount-text"), r.Vm.AllowanceText == expectedText,
                     "the text names the pool share and the saved gold, unlimited ignored: '" + expectedText + "'", "'" + r.Vm.AllowanceText + "'");
 
@@ -1514,9 +1614,10 @@ namespace CompanionManagementSuite.Scenarios
                     yield return step;
                 }
 
-                string expectedNote = share > 0
+                int firstCredit = EquipPool.NextCredit(share, AllowanceSettings.Current.AllowanceCap, 0);
+                string expectedNote = firstCredit > 0
                     ? new TextObject("{=CMS_Detail_ShopNoteEmpty}Nothing saved yet: the next allowance day adds {AMOUNT} gold.")
-                        .SetTextVariable("AMOUNT", share).ToString()
+                        .SetTextVariable("AMOUNT", firstCredit).ToString()
                     : new TextObject("{=CMS_Detail_ShopNoteZero}Nothing saved yet: the weekly amount is 0, so nothing is added.").ToString();
                 Widget note = r.Find("DetailShoppingNote");
                 ctx.Check(r.Id("shopping.note"), r.Vm.ShowShoppingNote && note != null && note.IsRecursivelyVisible() && r.Vm.ShoppingNoteText == expectedNote,
