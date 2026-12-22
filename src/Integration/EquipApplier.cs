@@ -41,6 +41,8 @@ namespace CompanionSuite.Integration
         /// caller that equips many heroes build the lock set once.
         /// Returns the number of slots actually changed. <paramref name="trigger"/> only labels the
         /// per-change decision line ("daily", "inventory", "manual", "away", "loot", "governor").
+        /// <paramref name="equipAutomation"/> is the hero's real level: only the banner step reads it, so an explicit
+        /// command never swaps the banner of an Off or Suggest hero.
         /// <para>
         /// With <paramref name="playerArmor"/> set this is the player's armor-only path (T-0630): nothing but the
         /// five armor slots is considered, a slot is only changed for a strictly better piece, and the per-slot hand
@@ -48,7 +50,7 @@ namespace CompanionSuite.Integration
         /// <see cref="PlayerArmorSettings.Enabled"/> is off.
         /// </para>
         /// </summary>
-        public int EquipHero(Hero hero, CombatArchetype archetype, LoadoutPreference preference, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null, PlayerArmorLocks playerArmor = null)
+        public int EquipHero(Hero hero, CombatArchetype archetype, LoadoutPreference preference, AutomationLevel equipAutomation, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null, PlayerArmorLocks playerArmor = null)
         {
             if (playerArmor != null && !PlayerArmorSettings.Enabled)
             {
@@ -155,6 +157,13 @@ namespace CompanionSuite.Integration
 
             if (candidates.Count == 0)
             {
+                // A roster may hold nothing but banners, which are no candidates for armor or weapons.
+                if (playerArmor == null && EquipBanner(hero, equipment, roster, locked, archetype, equipAutomation, trigger))
+                {
+                    SuiteLog.EndSection("1 slot(s) changed for " + hero.Name);
+                    return 1;
+                }
+
                 SuiteLog.Skip("equip", hero.Name.ToString(), playerArmor != null ? PlayerArmorRules.NothingBetter : "nothing usable in the inventory");
                 SuiteLog.EndSection("nothing usable in the inventory - no changes");
                 return 0;
@@ -239,7 +248,7 @@ namespace CompanionSuite.Integration
             }
 
             // Last, so the bucket sees the horse the armor loop above has just settled on.
-            if (EquipBanner(hero, equipment, roster, locked, archetype, trigger))
+            if (EquipBanner(hero, equipment, roster, locked, archetype, equipAutomation, trigger))
             {
                 changed++;
             }
@@ -399,11 +408,10 @@ namespace CompanionSuite.Integration
         /// T-0706: the banner step. A banner buffs the formation its holder captains in battle, so the pick follows the
         /// role and the horse actually worn after this pass (<see cref="BannerRule"/>). An empty slot is filled; a worn
         /// banner is replaced only by a strictly better one and returns to the roster (same recipe as
-        /// <see cref="TrySwapSlot"/>). A worn banner the rule cannot score, or one the player locked, stays. Every
-        /// caller of <see cref="EquipHero"/> already gates on Auto (EquipNow is the player's explicit command and acts
-        /// like Auto), so the rule is asked with Auto here. No-ops are written at trace level only.
+        /// <see cref="TrySwapSlot"/>). A worn banner the rule cannot score, or one the player locked, stays. Only heroes
+        /// on Auto are touched, also by an explicit command. No-ops are written at trace level only.
         /// </summary>
-        private static bool EquipBanner(Hero hero, Equipment equipment, ItemRoster roster, HashSet<string> locked, CombatArchetype archetype, string trigger)
+        private static bool EquipBanner(Hero hero, Equipment equipment, ItemRoster roster, HashSet<string> locked, CombatArchetype archetype, AutomationLevel equipAutomation, string trigger)
         {
             string who = hero.Name.ToString();
             EquipmentElement current = equipment.GetEquipmentFromSlot(EquipmentIndex.ExtraWeaponSlot);
@@ -435,7 +443,7 @@ namespace CompanionSuite.Integration
             }
 
             bool wearsHorse = !equipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty;
-            BannerPlan plan = BannerRule.Decide(BannerSettings.Enabled, hero == Hero.MainHero, AutomationLevel.Auto, archetype, wearsHorse,
+            BannerPlan plan = BannerRule.Decide(BannerSettings.Enabled, hero == Hero.MainHero, equipAutomation, archetype, wearsHorse,
                 occupied, occupied ? ItemViewMapper.ToBannerView(current.Item) : null, candidates);
             if (!plan.TakesFromRoster)
             {
@@ -466,10 +474,12 @@ namespace CompanionSuite.Integration
             int stockAfter = CountOf(roster, element);
             int displacedAfter = occupied ? CountOf(roster, current) : 0;
 
-            SuiteLog.Decision("banner", who, BannerRule.ProofInputs(trigger, archetype, plan),
+            SuiteLog.Decision("banner", who, BannerRule.ProofInputs(trigger, archetype, plan, EstimateCaptain(hero, wearsHorse, plan.Bucket)),
                 plan.DisplacedToRoster ? "swap banner slot" : "fill banner slot",
                 occupied ? Describe(current) : "(empty)", Describe(element));
             SuiteLog.Count("equip", ProofOutcome.Changed);
+            SuiteLog.Trace("inventory: " + stockBefore + " -> " + stockAfter
+                + (plan.DisplacedToRoster ? " | displaced " + displacedBefore + " -> " + displacedAfter : string.Empty));
 
             if (stockAfter != stockBefore - 1)
             {
@@ -484,6 +494,57 @@ namespace CompanionSuite.Integration
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// <see cref="CaptainEstimate"/> over the healthy heroes and troops of the hero's own party (the main party for a
+        /// companion travelling with the player). A hero without a party captains nothing.
+        /// </summary>
+        private static string EstimateCaptain(Hero hero, bool wearsHorse, BannerBucket wanted)
+        {
+            MobileParty party = hero.PartyBelongedTo;
+            if (party == null)
+            {
+                return CaptainEstimate.LikelyNo;
+            }
+
+            MobileParty main = MobileParty.MainParty;
+            bool playerLeads = party.Army != null ? party.Army.LeaderParty == main : party == main;
+
+            var heroes = new List<CaptainCandidate>();
+            var troops = new Dictionary<BannerBucket, int>();
+            int target = -1;
+            foreach (TroopRosterElement member in party.MemberRoster.GetTroopRoster())
+            {
+                CharacterObject character = member.Character;
+                if (character.IsHero)
+                {
+                    Hero other = character.HeroObject;
+                    if (other.IsWounded)
+                    {
+                        continue;
+                    }
+
+                    if (other == hero)
+                    {
+                        target = heroes.Count;
+                    }
+
+                    bool mounted = other == hero ? wearsHorse : !other.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Horse).IsEmpty;
+                    heroes.Add(new CaptainCandidate(character.GetPower(), mounted, other == party.LeaderHero));
+                }
+                else
+                {
+                    BannerBucket bucket = character.IsMounted
+                        ? (character.IsRanged ? BannerBucket.HorseArcher : BannerBucket.Cavalry)
+                        : (character.IsRanged ? BannerBucket.Ranged : BannerBucket.Infantry);
+                    troops.TryGetValue(bucket, out int count);
+                    troops[bucket] = count + member.Number - member.WoundedNumber;
+                }
+            }
+
+            return CaptainEstimate.Estimate(heroes, target, troops, wanted,
+                CaptainEstimate.UsesOrderOfBattle(playerLeads, main.MemberRoster.TotalHealthyCount));
         }
 
         /// <summary>One reason line per slot that is still empty after the pass (proof log only; mount slots only for mounted roles).</summary>

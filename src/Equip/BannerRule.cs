@@ -341,10 +341,10 @@ namespace CompanionSuite.Equip
         }
 
         /// <summary>
-        /// Inputs part of the proof line. Whether this hero will captain a formation is decided at battle spawn
-        /// (by power and horse), so it is not computable here: the line names the formation the banner is meant for.
+        /// Inputs part of the proof line. <paramref name="captain"/> is the <see cref="CaptainEstimate"/> for the formation
+        /// the banner is meant for; vanilla only decides it at battle spawn.
         /// </summary>
-        public static string ProofInputs(string trigger, CombatArchetype archetype, BannerPlan plan)
+        public static string ProofInputs(string trigger, CombatArchetype archetype, BannerPlan plan, string captain)
         {
             BannerView banner = plan.Chosen;
             string effect = banner == null ? "?" : banner.EffectId + " L" + banner.Level.ToString(CultureInfo.InvariantCulture)
@@ -354,7 +354,7 @@ namespace CompanionSuite.Equip
                 : "score " + Num(plan.ChosenScore);
             return trigger + ", " + archetype + ", " + effect + ", fit "
                 + FitOf(KindOf(banner?.EffectId), plan.Bucket).ToString(CultureInfo.InvariantCulture) + ", " + score
-                + ", captain of " + FormationOf(plan.Bucket) + ": unknown until battle";
+                + ", captain of " + FormationOf(plan.Bucket) + ": " + captain;
         }
 
         private static string Num(double value)

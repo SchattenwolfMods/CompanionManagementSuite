@@ -256,14 +256,14 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
-        public void ProofInputsNameTheFormationAndStateThatCaptaincyIsUnknown()
+        public void ProofInputsNameTheFormationAndTheCaptainEstimate()
         {
             BannerView worn = B("m1", "IncreasedMeleeDamage", 1);
             BannerView better = B("m2", "IncreasedMeleeDamage", 2);
             BannerPlan plan = Auto(CombatArchetype.Infantry, false, true, worn, better);
-            string line = BannerRule.ProofInputs("daily", CombatArchetype.Infantry, plan);
+            string line = BannerRule.ProofInputs("daily", CombatArchetype.Infantry, plan, CaptainEstimate.LikelyYes);
             Assert.Contains("IncreasedMeleeDamage L2 +10%", line);
-            Assert.Contains("captain of Infantry: unknown until battle", line);
+            Assert.Contains("captain of Infantry: likely yes", line);
             Assert.StartsWith("daily, Infantry", line);
         }
     }

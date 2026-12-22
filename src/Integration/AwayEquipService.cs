@@ -198,7 +198,7 @@ namespace CompanionSuite.Integration
             List<EquipmentElement> craftedBefore = WornCrafted(hero);
             try
             {
-                return _applier.EquipHero(hero, archetype, profile.Loadout, tag, party.ItemRoster, locked);
+                return _applier.EquipHero(hero, archetype, profile.Loadout, profile.EquipAutomation, tag, party.ItemRoster, locked);
             }
             finally
             {
@@ -258,7 +258,8 @@ namespace CompanionSuite.Integration
                 ItemRosterElement row = roster.GetElementCopyAtIndex(i);
                 ItemObject item = row.EquipmentElement.Item;
                 if (item != null && row.Amount > 0 && !locked.Contains(item.StringId)
-                    && ItemViewMapper.CategoryOf(item) != CompanionSuite.Equip.ItemCategory.Other)
+                    && (ItemViewMapper.CategoryOf(item) != CompanionSuite.Equip.ItemCategory.Other
+                        || (BannerSettings.Enabled && item.IsBannerItem)))
                 {
                     return true;
                 }
