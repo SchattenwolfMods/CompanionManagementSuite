@@ -39,7 +39,7 @@ namespace CompanionManagementSuite.Scenarios
     /// </summary>
     public sealed class DetailDeScenario : IScenario
     {
-        private const string GermanId = "Deutsch";
+        internal const string GermanId = "Deutsch";
         private const double MapReadySeconds = 120;
 
         // Stable ids of ModuleData/Languages/DE/CompanionSuite_strings_de.xml (the English literals are the fallback of the keys).
@@ -645,7 +645,7 @@ namespace CompanionManagementSuite.Scenarios
                 cleaned ? "ok" : "clan " + leader.Clan + ", party " + leader.PartyBelongedTo);
         }
 
-        private static string Lookup(Dictionary<string, string> map, string key)
+        internal static string Lookup(Dictionary<string, string> map, string key)
         {
             string value;
             return map != null && map.TryGetValue(key, out value) ? value : null;
@@ -685,7 +685,7 @@ namespace CompanionManagementSuite.Scenarios
         }
 
         // Module folder = two levels above CompanionSuite.dll (<module>\bin\Win64_Shipping_Client\CompanionSuite.dll).
-        private static Dictionary<string, string> ReadGermanXml(IScenarioContext ctx)
+        internal static Dictionary<string, string> ReadGermanXml(IScenarioContext ctx)
         {
             try
             {
