@@ -275,6 +275,7 @@ namespace CompanionManagementSuite.Scenarios
                         leader.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Weapon1, new EquipmentElement(roundShield));
                         ParkGear(partyRoster);
                         partyRoster.AddToCounts(twoHander, 1);
+                        int shieldMainBefore = CountOf(mainRoster, roundShield);
                         dailyHandler.Invoke(behavior, null);
                         bool shieldOn = false;
                         bool axeOn = false;
@@ -285,9 +286,16 @@ namespace CompanionManagementSuite.Scenarios
                             axeOn |= held == twoHander;
                         }
 
-                        ctx.Check("loadout.away.unequip", axeOn && !shieldOn && CountOf(partyRoster, roundShield) == 1,
-                            "the leader wears the two-hander, the shield is in the party roster",
-                            "axe " + axeOn + ", shield worn " + shieldOn + ", shields in roster " + CountOf(partyRoster, roundShield));
+                        // The shield is worth more than the axe: it goes to the player, since a lord party's roster is sold.
+                        int shieldKept = CountOf(mainRoster, roundShield) - shieldMainBefore;
+                        ctx.Check("loadout.away.unequip", axeOn && !shieldOn && shieldKept == 1 && CountOf(partyRoster, roundShield) == 0,
+                            "the leader wears the two-hander, the more valuable shield is in the player's inventory, not the leader's",
+                            "axe " + axeOn + ", shield worn " + shieldOn + ", moved to player " + shieldKept
+                            + ", in leader roster " + CountOf(partyRoster, roundShield));
+                        if (shieldKept > 0)
+                        {
+                            mainRoster.AddToCounts(roundShield, -shieldKept);
+                        }
                     }
                     finally
                     {
