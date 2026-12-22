@@ -646,7 +646,7 @@ behaves as Auto for this pass.
 **Slot conflicts (4 slots).** To add a wanted polearm to a full kit, remove the first of: second thrown stack, extra melee
 weapon, shield that was not explicitly asked for. Never remove the ranged weapon, its ammunition, the first thrown stack,
 the primary melee weapon, or the pieces of an explicit melee style. If nothing is removable, the polearm is dropped and
-logged. For Cavalry the lance stays primary under "Two-handed" unless polearm is No.
+logged. For Cavalry the lance stays primary under "Two-handed" and "One-handed + shield" unless polearm is No.
 
 **Equip path (`EquipApplier`).** After slot assignment, a worn weapon that violates an applied want and is not in the kit
 goes back to the source roster. This runs only if the kit really contains the wanted thing, and stays inventory-neutral.
@@ -658,7 +658,9 @@ goes back to the source roster. This runs only if the kit really contains the wa
 - `SameRank` also compares the weight band.
 - Weapons: count the unmet applied wants for the worn set and for the target set. Fewer: accept without the margin. More:
   reject. Equal: today's rule.
-- A violating weapon is offered only to a hero wearing no melee weapon.
+- A weapon violating an applied want is offered only to a hero wearing no melee weapon. A want that the affordable offers
+  and worn pieces cannot meet is not applied: that axis behaves as Auto, as on the equip path (AC5). Once it becomes
+  affordable, meeting it needs no margin, and afterwards the violating weapon is blocked, so nothing is bought back.
 - Replaced pieces are sold and credited as today, forged pieces are kept (T-0687). A preference change can therefore sell
   worn gear at the next town.
 

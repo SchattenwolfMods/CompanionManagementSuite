@@ -256,10 +256,59 @@ namespace CompanionSuite.Integration
         internal static void LogLoadout(string who, LoadoutPreference preference, IEnumerable<string> reasons)
         {
             SuiteLog.Line("loadout " + who + ": " + preference.Describe());
+            LogUnmetWants(who, preference, reasons);
+        }
+
+        /// <summary>The preference is the dedupe value, so a changed preference writes its reasons again.</summary>
+        private static void LogUnmetWants(string who, LoadoutPreference preference, IEnumerable<string> reasons)
+        {
             foreach (string reason in reasons.Distinct())
             {
-                SuiteLog.SkipReason("loadout", who + " " + reason, "preference not met");
+                SuiteLog.SkipReason("loadout", who + " " + reason, preference.Describe());
             }
+        }
+
+        /// <summary>
+        /// For a roster with nothing to take: the only change a pass can still make is putting a violating worn weapon
+        /// back (G3). False if there is none; then only the deduplicated reason lines are written, no per-hero block.
+        /// </summary>
+        public bool NeedsUnequip(Hero hero, CombatArchetype archetype, LoadoutPreference preference, HashSet<string> locked)
+        {
+            Equipment equipment = hero.BattleEquipment;
+            if (equipment == null)
+            {
+                return false;
+            }
+
+            bool[] slotLocked;
+            ItemView[] worn = WornWeaponViews(equipment, locked, out slotLocked);
+            WeaponKit kit = _weaponSelector.SelectKit(
+                archetype, worn.Where(w => w != null).ToList(), new HeroStatsAdapter(hero), preference);
+            UnequipDecision decision = kit.Unequip(worn, slotLocked);
+            if (decision.Slots.Count > 0)
+            {
+                return true;
+            }
+
+            LogUnmetWants(hero.Name.ToString(), preference, kit.Notes.Concat(decision.Notes));
+            return false;
+        }
+
+        private static ItemView[] WornWeaponViews(Equipment equipment, HashSet<string> locked, out bool[] slotLocked)
+        {
+            var worn = new ItemView[MaxWeaponSlots];
+            slotLocked = new bool[MaxWeaponSlots];
+            for (int slot = 0; slot < MaxWeaponSlots; slot++)
+            {
+                ItemObject item = equipment.GetEquipmentFromSlot((EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot)).Item;
+                if (item != null)
+                {
+                    worn[slot] = ItemViewMapper.ToView(item);
+                    slotLocked[slot] = locked.Contains(item.StringId);
+                }
+            }
+
+            return worn;
         }
 
         /// <summary>
@@ -277,18 +326,8 @@ namespace CompanionSuite.Integration
             LoadoutPreference preference,
             List<string> notes)
         {
-            var worn = new ItemView[MaxWeaponSlots];
-            var slotLocked = new bool[MaxWeaponSlots];
-            for (int slot = 0; slot < MaxWeaponSlots; slot++)
-            {
-                ItemObject item = equipment.GetEquipmentFromSlot((EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot)).Item;
-                if (item != null)
-                {
-                    worn[slot] = ItemViewMapper.ToView(item);
-                    slotLocked[slot] = locked.Contains(item.StringId);
-                }
-            }
-
+            bool[] slotLocked;
+            ItemView[] worn = WornWeaponViews(equipment, locked, out slotLocked);
             UnequipDecision decision = kit.Unequip(worn, slotLocked);
             foreach (int slot in decision.Slots)
             {
@@ -296,9 +335,9 @@ namespace CompanionSuite.Integration
                 EquipmentElement current = equipment.GetEquipmentFromSlot(index);
                 int before = CountOf(roster, current);
 
-                // Clear the slot before the roster gets the item, so a fault cannot duplicate it.
-                equipment.AddEquipmentToSlotWithoutAgent(index, EquipmentElement.Invalid);
+                // Roster first, then clear the slot (as in TrySwapSlot): a fault in between never loses the item.
                 roster.AddToCounts(current, 1);
+                equipment.AddEquipmentToSlotWithoutAgent(index, EquipmentElement.Invalid);
                 worn[slot] = null;
 
                 int after = CountOf(roster, current);

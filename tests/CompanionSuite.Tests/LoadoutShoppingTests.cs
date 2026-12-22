@@ -25,9 +25,10 @@ namespace CompanionSuite.Tests
             Dictionary<EquipSlot, WornItem> armor = null,
             IReadOnlyList<ItemView> weapons = null,
             int budget = 100000,
-            CombatArchetype role = CombatArchetype.Infantry)
+            CombatArchetype role = CombatArchetype.Infantry,
+            double share = 1.0)
         {
-            var settings = new ShoppingSettings { MaxShareOfBudgetPerItem = 1.0, ImprovementMargin = 0.10 };
+            var settings = new ShoppingSettings { MaxShareOfBudgetPerItem = share, ImprovementMargin = 0.10 };
             return new ShoppingPlanner().Plan(new ShoppingRequest(
                 role, new FakeHeroStats(), armor, weapons?.Select(w => new WornItem(w, 1)).ToList(), offers, budget,
                 settings, preference: preference));
@@ -127,15 +128,62 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
-        public void Weapons_ViolatingOfferIsNotBoughtForAnArmedHero()
+        public void Weapons_AppliedWantBlocksAViolatingOffer()
+        {
+            var greatsword = Item("greatsword", ItemCategory.TwoHandedWeapon, 500f);
+            var offers = new[] { Offer(greatsword, 0, OfferSource.PartyLoot), Offer(Sword) };
+
+            ShoppingPlan plan = Plan(SwordAndShield, offers, weapons: new[] { Maul });
+
+            Assert.Equal("sword", plan.Purchases.Single().Acquired.Single().Item.ItemId);
+        }
+
+        [Fact]
+        public void Weapons_UnobtainableOneHanderLetsATwoHanderBeBoughtLikeAuto()
         {
             var greatsword = Item("greatsword", ItemCategory.TwoHandedWeapon, 500f);
 
-            // No one-hander anywhere: the want does not apply, the two-hander is still not bought.
             ShoppingPlan plan = Plan(SwordAndShield, new[] { Offer(greatsword) }, weapons: new[] { Maul });
 
-            Assert.Empty(plan.Purchases);
+            Assert.Equal("greatsword", plan.Purchases.Single().Acquired.Single().Item.ItemId);
+            Assert.False(plan.Purchases.Single().ByPreference);
             Assert.Contains("no usable one-hander", plan.LoadoutNotes);
+        }
+
+        [Fact]
+        public void Weapons_UnobtainableTwoHanderLetsAShieldBeBoughtLikeAuto()
+        {
+            ShoppingPlan plan = Plan(TwoHanded, new[] { Offer(Shield) }, weapons: new[] { Sword });
+
+            Assert.Equal("shield", plan.Purchases.Single().Acquired.Single().Item.ItemId);
+        }
+
+        [Fact]
+        public void Weapons_AWantThatBecomesAffordableSwitchesOnce()
+        {
+            var greatsword = Item("greatsword", ItemCategory.TwoHandedWeapon, 500f);
+            var offers = new[] { Offer(Sword, 500), Offer(greatsword, 50) };
+
+            ShoppingPlan poor = Plan(SwordAndShield, offers, weapons: new[] { Maul }, budget: 100);
+            ShoppingPlan rich = Plan(SwordAndShield, offers, weapons: new[] { greatsword }, budget: 1000);
+            ShoppingPlan again = Plan(SwordAndShield, offers, weapons: new[] { Sword }, budget: 1000);
+
+            Assert.Equal("greatsword", poor.Purchases.Single().Acquired.Single().Item.ItemId);
+            Assert.Equal("sword", rich.Purchases.Single().Acquired.Single().Item.ItemId);
+            Assert.Equal("greatsword", rich.Purchases.Single().Replaced.Single().Item.ItemId);
+            Assert.Empty(again.Purchases);
+        }
+
+        [Fact]
+        public void Notes_DoNotCallABoughtWeaponUnusableAfterTheBudgetIsSpent()
+        {
+            var armor = Item("mail", ItemCategory.BodyArmor, 20f, 15f);
+            var offers = new[] { Offer(armor, 400), Offer(Maul, 400) };
+
+            ShoppingPlan plan = Plan(TwoHanded, offers, weapons: new[] { Sword }, budget: 1000, share: 0.4);
+
+            Assert.Equal(2, plan.Purchases.Count);
+            Assert.DoesNotContain("no usable two-hander", plan.LoadoutNotes);
         }
 
         [Fact]

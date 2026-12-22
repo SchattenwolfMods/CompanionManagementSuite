@@ -176,15 +176,22 @@ namespace CompanionSuite.Integration
             }
 
             // Quiet when there is nothing to take: no per-hero log block for a roster without usable gear. A weapon
-            // preference still runs, because it can put a worn weapon back without taking anything (G3).
-            if (profile.Loadout.Melee == MeleeStyle.Auto && profile.Loadout.Polearm == PolearmPreference.Auto
-                && !HasTakeableGear(party.ItemRoster, locked))
+            // preference runs only if it has a worn weapon to put back (G3).
+            bool takeable = HasTakeableGear(party.ItemRoster, locked);
+            bool weaponWant = profile.Loadout.Melee != MeleeStyle.Auto || profile.Loadout.Polearm != PolearmPreference.Auto;
+            if (!takeable && !weaponWant)
             {
                 return 0;
             }
 
             string source;
             CombatArchetype archetype = _equip.ResolveArchetype(hero, profile, out source);
+            if (!takeable && (archetype == CombatArchetype.Undefined
+                || !_applier.NeedsUnequip(hero, archetype, profile.Loadout, locked)))
+            {
+                return 0;
+            }
+
             string tag = path == AwayPath.Leader ? "loot" : "away";
             SuiteLog.Trace(hero.Name + ": archetype " + archetype + " from " + source + ", " + tag
                 + " pass from the roster of " + party.Name);

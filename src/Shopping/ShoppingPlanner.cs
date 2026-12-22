@@ -82,7 +82,7 @@ namespace CompanionSuite.Shopping
                 return notes;
             }
 
-            notes.AddRange(ReferenceKit(run).Notes);
+            notes.AddRange(run.ReferenceKit.Notes);
             var pieces = request.WornArmor.ToDictionary(p => p.Key, p => p.Value.Item);
             foreach (Purchase purchase in run.Purchases.Where(p => p.Step != ShoppingStep.Weapons))
             {
@@ -142,7 +142,7 @@ namespace CompanionSuite.Shopping
 
             var candidates = request.WornWeapons.Select(w => w.Item).ToList();
             candidates.AddRange(request.Offers
-                .Where(o => IsWeapon(o.Item.Category) && !IsBlockedByPreference(o.Item, request))
+                .Where(o => IsWeapon(o.Item.Category) && !IsBlockedByPreference(o.Item, request, run.ReferenceKit.Applied))
                 .Select(o => o.Item));
             IReadOnlyList<ItemView> kit =
                 _weaponSelector.SelectWeapons(request.Archetype, candidates, request.Hero, request.Preference);
@@ -324,7 +324,8 @@ namespace CompanionSuite.Shopping
         /// </summary>
         private void AddWeaponStep(PlanRun run)
         {
-            WeaponKit reference = ReferenceKit(run);
+            WeaponKit reference = BuildReferenceKit(run);
+            run.ReferenceKit = reference;
             WeaponChoice chosen = null;
             foreach (IReadOnlyList<MarketOffer> pool in run.Pools())
             {
@@ -342,14 +343,15 @@ namespace CompanionSuite.Shopping
         }
 
         /// <summary>The kit over everything affordable; it defines which wants apply to this visit.</summary>
-        private WeaponKit ReferenceKit(PlanRun run)
+        private WeaponKit BuildReferenceKit(PlanRun run)
         {
             ShoppingRequest request = run.Request;
             return _weaponSelector.SelectKit(
-                request.Archetype, WeaponCandidates(run, request.Offers), request.Hero, request.Preference);
+                request.Archetype, WeaponCandidates(run, request.Offers, null), request.Hero, request.Preference);
         }
 
-        private static List<ItemView> WeaponCandidates(PlanRun run, IReadOnlyList<MarketOffer> pool)
+        /// <summary><paramref name="applied"/> are the wants that block violating offers; null blocks nothing.</summary>
+        private static List<ItemView> WeaponCandidates(PlanRun run, IReadOnlyList<MarketOffer> pool, LoadoutPreference applied)
         {
             IReadOnlyList<WornItem> worn = run.Request.WornWeapons;
             // Only offers that can be paid at all may take part in the selection; otherwise the best
@@ -360,15 +362,17 @@ namespace CompanionSuite.Shopping
                 .Where(o => IsWeapon(o.Item.Category)
                     && run.Fits(o.BuyPrice, maxResale)
                     && !IsNoBetterVariantOfWorn(o.Item, worn, run.Request.Archetype)
-                    && !IsBlockedByPreference(o.Item, run.Request))
+                    && (applied == null || !IsBlockedByPreference(o.Item, run.Request, applied)))
                 .Select(o => o.Item));
             return candidates;
         }
 
-        /// <summary>A weapon that violates the preference is offered only to a hero wearing no melee weapon.</summary>
-        private static bool IsBlockedByPreference(ItemView offer, ShoppingRequest request)
+        /// <summary>
+        /// A weapon that violates an applied want is offered only to a hero wearing no melee weapon. A want that cannot
+        /// be met is not applied, so its axis behaves as Auto.
+        /// </summary>
+        private static bool IsBlockedByPreference(ItemView offer, ShoppingRequest request, LoadoutPreference preference)
         {
-            LoadoutPreference preference = request.Preference;
             bool violates =
                 (preference.Melee == MeleeStyle.OneHandedShield && offer.Category == ItemCategory.TwoHandedWeapon)
                 || (preference.Melee == MeleeStyle.TwoHanded && offer.Category == ItemCategory.Shield)
@@ -383,7 +387,7 @@ namespace CompanionSuite.Shopping
             ShoppingRequest request = run.Request;
             IReadOnlyList<WornItem> worn = request.WornWeapons;
             IReadOnlyList<ItemView> target = _weaponSelector.SelectWeapons(
-                request.Archetype, WeaponCandidates(run, pool), request.Hero, request.Preference);
+                request.Archetype, WeaponCandidates(run, pool, reference.Applied), request.Hero, request.Preference);
 
             List<MarketOffer> acquired = NewWeaponOffers(pool, worn, target);
             if (acquired.Count == 0)
@@ -563,6 +567,9 @@ namespace CompanionSuite.Shopping
 
             /// <summary>Mount worn or bought earlier in this plan; harness needs one.</summary>
             public ItemView Mount { get; set; }
+
+            /// <summary>Set by the weapon step, before its purchase reduces the budget.</summary>
+            public WeaponKit ReferenceKit { get; set; }
 
             public WornItem WornIn(EquipSlot slot)
             {
