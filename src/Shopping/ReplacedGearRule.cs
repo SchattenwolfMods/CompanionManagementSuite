@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CompanionSuite.Core;
 using CompanionSuite.Equip;
 
 namespace CompanionSuite.Shopping
@@ -18,10 +17,7 @@ namespace CompanionSuite.Shopping
         /// <summary>Kept because the player forged it; it goes to the player's inventory.</summary>
         KeepCrafted,
 
-        /// <summary>
-        /// Kept because a loadout preference replaced it with a less valuable piece (T-0598); it goes to the player's
-        /// inventory.
-        /// </summary>
+        /// <summary>Kept because a less valuable piece replaced it (T-0598); it goes to the player's inventory.</summary>
         KeepValuable
     }
 
@@ -48,23 +44,75 @@ namespace CompanionSuite.Shopping
         }
 
         /// <summary>
-        /// Whether a replaced piece is kept from any sale: a loadout preference decided the swap and the piece is worth
-        /// more than what replaces it (0 if nothing does). Both values are the item value, never a town price.
+        /// Whether a replaced piece is kept from any sale: it is worth more than its successor (<see cref="SuccessorValues"/>),
+        /// whatever triggered the swap. Both values are the item value, never a town price.
         /// </summary>
-        public static bool KeepsForValue(bool byPreference, int replacedValue, int replacementValue)
+        public static bool KeepsForValue(int replacedValue, int replacementValue)
         {
-            return byPreference && replacedValue > replacementValue;
+            return replacedValue > replacementValue;
         }
 
         /// <summary>
-        /// Whether a weapon wish changed the kit of the equip pass, so that every weapon piece it displaces is protected by
-        /// <see cref="KeepsForValue"/>: a wished kit also moves pieces that all-Auto would pick too, into other slots.
-        /// <paramref name="plain"/> is the all-Auto kit, null without a weapon wish.
+        /// The value each replaced piece is compared with, in the order of <paramref name="replaced"/>. One new piece
+        /// replaces exactly one old piece: per kind, both sides are sorted by value and paired in order; old pieces left
+        /// over (the dearest) get 0, so they are kept. One-handed, two-handed and polearm are one kind, so are bow,
+        /// crossbow and thrown, and arrows and bolts; shield and every armor slot stand alone. A banner (category
+        /// <see cref="ItemCategory.Other"/>) is compared with the banner.
         /// </summary>
-        public static bool WeaponKitByPreference(IReadOnlyList<ItemView> kit, IReadOnlyList<ItemView> plain)
+        public static int[] SuccessorValues(IReadOnlyList<ItemView> replaced, IEnumerable<ItemView> acquired)
         {
-            return plain != null && NoLongerWorn(kit.Select(w => w.ItemId), plain.Select(w => w.ItemId), string.Equals).Count
-                + NoLongerWorn(plain.Select(w => w.ItemId), kit.Select(w => w.ItemId), string.Equals).Count > 0;
+            var successors = new int[replaced.Count];
+            ILookup<ItemCategory, int> offered = acquired.ToLookup(a => KindOf(a.Category), a => a.Value);
+            foreach (IGrouping<ItemCategory, int> kind in Enumerable.Range(0, replaced.Count)
+                .GroupBy(i => KindOf(replaced[i].Category)))
+            {
+                foreach (var pair in kind.OrderBy(i => replaced[i].Value)
+                    .Zip(offered[kind.Key].OrderBy(v => v), (index, value) => new { index, value }))
+                {
+                    successors[pair.index] = pair.value;
+                }
+            }
+
+            return successors;
+        }
+
+        /// <summary>
+        /// The pieces a finished pass took off that are worth more than their successor among the newly worn ones, each with
+        /// that successor's value. A piece that only moved to another slot is neither taken off nor new.
+        /// </summary>
+        public static List<KeyValuePair<T, int>> TakenOffForLess<T>(
+            IReadOnlyList<T> before, IReadOnlyList<T> after, Func<T, T, bool> same, Func<T, ItemView> view)
+        {
+            List<T> takenOff = NoLongerWorn(before, after, same);
+            List<ItemView> replaced = takenOff.Select(view).ToList();
+            int[] successors = SuccessorValues(replaced, NoLongerWorn(after, before, same).Select(view));
+            var kept = new List<KeyValuePair<T, int>>();
+            for (int i = 0; i < takenOff.Count; i++)
+            {
+                if (KeepsForValue(replaced[i].Value, successors[i]))
+                {
+                    kept.Add(new KeyValuePair<T, int>(takenOff[i], successors[i]));
+                }
+            }
+
+            return kept;
+        }
+
+        private static ItemCategory KindOf(ItemCategory category)
+        {
+            switch (category)
+            {
+                case ItemCategory.TwoHandedWeapon:
+                case ItemCategory.Polearm:
+                    return ItemCategory.OneHandedWeapon;
+                case ItemCategory.Crossbow:
+                case ItemCategory.Thrown:
+                    return ItemCategory.Bow;
+                case ItemCategory.Bolts:
+                    return ItemCategory.Arrows;
+                default:
+                    return category;
+            }
         }
 
         /// <summary>Gold counted for a worn piece when planning: nothing for a forged piece, which is never sold.</summary>

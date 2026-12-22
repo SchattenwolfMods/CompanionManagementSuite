@@ -197,16 +197,14 @@ namespace CompanionSuite.Integration
 
             List<EquipmentElement> craftedBefore = WornCrafted(hero);
             List<EquipmentElement> wornBefore = Worn(hero);
-            var valuables = new List<KeyValuePair<EquipmentElement, int>>();
             try
             {
-                return _applier.EquipHero(hero, archetype, profile.Loadout, profile.EquipAutomation, tag, party.ItemRoster, locked,
-                    valuables: valuables);
+                return _applier.EquipHero(hero, archetype, profile.Loadout, profile.EquipAutomation, tag, party.ItemRoster, locked);
             }
             finally
             {
                 KeepReplacedCrafted(hero, craftedBefore);
-                KeepReplacedValuables(hero, wornBefore, valuables);
+                KeepReplacedValuables(hero, wornBefore);
             }
         }
 
@@ -233,38 +231,41 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Like <see cref="KeepReplacedCrafted"/>, for the more valuable pieces a loadout preference took off (T-0598).
-        /// Forged pieces are already handled there.
+        /// Like <see cref="KeepReplacedCrafted"/>, for pieces worth more than their successor (T-0598), judged over the whole
+        /// pass. Forged pieces are already handled there.
         /// </summary>
-        private static void KeepReplacedValuables(
-            Hero hero, List<EquipmentElement> wornBefore, List<KeyValuePair<EquipmentElement, int>> valuables)
+        private static void KeepReplacedValuables(Hero hero, List<EquipmentElement> wornBefore)
         {
-            if (valuables.Count == 0)
+            // Guarded as a whole and per piece: this runs in a finally.
+            try
             {
-                return;
-            }
-
-            foreach (EquipmentElement element in ReplacedGearRule.NoLongerWorn(wornBefore, Worn(hero), (x, y) => x.IsEqualTo(y)))
-            {
-                int index = valuables.FindIndex(v => v.Key.IsEqualTo(element));
-                if (index < 0 || element.Item.IsCraftedByPlayer)
+                foreach (KeyValuePair<EquipmentElement, int> valuable in ReplacedGearRule.TakenOffForLess(
+                    wornBefore, Worn(hero), (x, y) => x.IsEqualTo(y), e => ItemViewMapper.ToView(e)))
                 {
-                    continue;
-                }
-
-                // Guarded per piece, like the forged ones.
-                try
-                {
-                    if (!MarketGateway.KeepValuable(hero, element, valuables[index].Value))
+                    EquipmentElement element = valuable.Key;
+                    if (element.Item.IsCraftedByPlayer)
                     {
-                        SuiteLog.Warn("    " + MarketGateway.Describe(element) + " is not in the party roster - nothing moved");
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (!MarketGateway.KeepValuable(hero, element, valuable.Value))
+                        {
+                            SuiteLog.Warn("    " + MarketGateway.Describe(element) + " is not in the party roster - nothing moved");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        SuiteLog.Error("keep valuable " + MarketGateway.Describe(element) + " of " + hero.Name, ex);
+                        SuiteLog.Count("equip", ProofOutcome.Failed);
                     }
                 }
-                catch (Exception ex)
-                {
-                    SuiteLog.Error("keep valuable " + MarketGateway.Describe(element) + " of " + hero.Name, ex);
-                    SuiteLog.Count("equip", ProofOutcome.Failed);
-                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLog.Error("keep valuables of " + hero.Name, ex);
+                SuiteLog.Count("equip", ProofOutcome.Failed);
             }
         }
 

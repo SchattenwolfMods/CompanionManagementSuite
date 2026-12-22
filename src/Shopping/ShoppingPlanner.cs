@@ -356,13 +356,11 @@ namespace CompanionSuite.Shopping
             IReadOnlyList<WornItem> worn = run.Request.WornWeapons;
             // Only offers that can be paid at all may take part in the selection; otherwise the best
             // weapon overall wins the pick, fails the budget check and blocks every cheaper improvement.
-            // With a weapon wish a swap may be preference-driven and keep the worn piece: one worth more than the offer
-            // pays for nothing.
-            bool mayKeep = run.Request.Preference.Melee != MeleeStyle.Auto
-                || run.Request.Preference.Polearm != PolearmPreference.Auto;
+            // One offer replaces one worn piece, and one worth more than it is never sold, so it pays for nothing.
             Func<MarketOffer, int> maxResale = offer => worn
-                .Where(w => !ReplacedGearRule.KeepsForValue(mayKeep, w.Item.Value, offer.Item.Value))
-                .Sum(w => w.ResalePrice);
+                .Select(w => SellableResale(new[] { w }, new[] { offer.Item }))
+                .DefaultIfEmpty(0)
+                .Max();
             var candidates = worn.Select(w => w.Item).ToList();
             candidates.AddRange(pool
                 .Where(o => IsWeapon(o.Item.Category)
@@ -416,17 +414,22 @@ namespace CompanionSuite.Shopping
                 return null;
             }
 
-            bool byPreference = targetUnmet < wornUnmet;
-            int replacementValue = Purchase.ReplacementValue(acquired);
-            int resale = replaced
-                .Where(w => !ReplacedGearRule.KeepsForValue(byPreference, w.Item.Value, replacementValue))
-                .Sum(w => w.ResalePrice);
+            int resale = SellableResale(replaced, acquired.Select(o => o.Item).ToList());
             if (!run.Fits(acquired.Sum(o => o.BuyPrice), resale))
             {
                 return null;
             }
 
-            return new WeaponChoice(acquired, replaced, targetUnmet, byPreference);
+            return new WeaponChoice(acquired, replaced, targetUnmet, targetUnmet < wornUnmet);
+        }
+
+        /// <summary>Summed resale of the worn pieces that may be sold once <paramref name="acquired"/> is bought.</summary>
+        private static int SellableResale(IReadOnlyList<WornItem> worn, IReadOnlyList<ItemView> acquired)
+        {
+            int[] successors = ReplacedGearRule.SuccessorValues(worn.Select(w => w.Item).ToList(), acquired);
+            return worn
+                .Where((w, i) => !ReplacedGearRule.KeepsForValue(w.Item.Value, successors[i]))
+                .Sum(w => w.ResalePrice);
         }
 
         private sealed class WeaponChoice
@@ -616,9 +619,7 @@ namespace CompanionSuite.Shopping
                     return false;
                 }
 
-                // A closer weight band is the preference's swap; a more valuable piece it takes off is not sold.
-                bool byPreference = Request.Preference.ArmorDistance(candidate) < Request.Preference.ArmorDistance(worn.Item);
-                bool kept = ReplacedGearRule.KeepsForValue(byPreference, worn.Item.Value, candidate.Value);
+                bool kept = ReplacedGearRule.KeepsForValue(worn.Item.Value, candidate.Value);
                 return Fits(buyPrice, kept ? 0 : worn.ResalePrice);
             }
 

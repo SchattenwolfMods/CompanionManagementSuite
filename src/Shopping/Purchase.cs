@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CompanionSuite.Equip;
 
 namespace CompanionSuite.Shopping
@@ -44,10 +45,12 @@ namespace CompanionSuite.Shopping
             }
 
             int resale = 0;
+            int[] successors = ReplacedGearRule.SuccessorValues(
+                Replaced.Select(w => w.Item).ToList(), Acquired.Select(o => o.Item));
             for (int i = 0; i < Replaced.Count; i++)
             {
                 // A piece that is kept for its value is never sold, so nothing is credited for it.
-                if (!ReplacedGearRule.KeepsForValue(byPreference, Replaced[i].Item.Value, ReplacementValue(Acquired)))
+                if (!ReplacedGearRule.KeepsForValue(Replaced[i].Item.Value, successors[i]))
                 {
                     resale += Replaced[i].ResalePrice;
                 }
@@ -55,18 +58,6 @@ namespace CompanionSuite.Shopping
 
             BuyPrice = buy;
             ResalePrice = Math.Min(resale, Math.Max(0, townGold));
-        }
-
-        /// <summary>The value a replaced piece is compared with: that of the most valuable piece the step acquires.</summary>
-        public static int ReplacementValue(IReadOnlyList<MarketOffer> acquired)
-        {
-            int value = 0;
-            for (int i = 0; i < acquired.Count; i++)
-            {
-                value = Math.Max(value, acquired[i].Item.Value);
-            }
-
-            return value;
         }
 
         public ShoppingStep Step { get; }

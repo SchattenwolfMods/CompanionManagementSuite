@@ -51,7 +51,7 @@ namespace CompanionSuite.Integration
         /// <see cref="PlayerArmorSettings.Enabled"/> is off.
         /// </para>
         /// </summary>
-        public int EquipHero(Hero hero, CombatArchetype archetype, LoadoutPreference preference, AutomationLevel equipAutomation, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null, PlayerArmorLocks playerArmor = null, List<KeyValuePair<EquipmentElement, int>> valuables = null)
+        public int EquipHero(Hero hero, CombatArchetype archetype, LoadoutPreference preference, AutomationLevel equipAutomation, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null, PlayerArmorLocks playerArmor = null)
         {
             if (playerArmor != null && !PlayerArmorSettings.Enabled)
             {
@@ -199,7 +199,7 @@ namespace CompanionSuite.Integration
                 bool byPreference = plainArmor != null
                     && (!plainArmor.TryGetValue(pick.Key, out plain) || plain.ItemId != pick.Value.ItemId);
                 if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, SlotNames.Armor(pick.Key), hero, archetype, trigger, locked,
-                    decidedBy: byPreference ? preference : null, valuables: valuables))
+                    decidedBy: byPreference ? preference : null))
                 {
                     changed++;
                 }
@@ -211,7 +211,6 @@ namespace CompanionSuite.Integration
                 ? null
                 : _weaponSelector.SelectWeapons(archetype, candidates, stats);
             SuiteLog.Trace("weapon picks: " + weapons.Count);
-            bool kitByPreference = ReplacedGearRule.WeaponKitByPreference(weapons, plainWeapons);
 
             // Kit items the hero already wears keep their slot; the rest fills empty slots first. A kit item lands in
             // exactly one slot, so one item is never put into two weapon slots, and a locked worn item keeps its slot.
@@ -235,7 +234,7 @@ namespace CompanionSuite.Integration
                 var index = (EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot);
                 bool byPreference = plainWeapons != null && plainWeapons.All(w => w.ItemId != weaponPlan[slot].ItemId);
                 if (TrySwapSlot(equipment, index, weaponPlan[slot], elementsById, roster, SlotNames.Weapon(slot), hero, archetype, trigger, locked,
-                    decidedBy: byPreference ? preference : null, valuables: valuables, protectDisplaced: kitByPreference))
+                    decidedBy: byPreference ? preference : null))
                 {
                     changed++;
                 }
@@ -244,7 +243,7 @@ namespace CompanionSuite.Integration
             if (!preference.IsDefault)
             {
                 var notes = new List<string>(kit.Notes);
-                changed += UnequipViolating(equipment, kit, roster, locked, hero, archetype, trigger, preference, notes, valuables);
+                changed += UnequipViolating(equipment, kit, roster, locked, hero, archetype, trigger, preference, notes);
                 AddArmorNotes(equipment, preference, armor, locked, notes);
                 LogLoadout(hero.Name.ToString(), preference, notes);
             }
@@ -341,8 +340,7 @@ namespace CompanionSuite.Integration
             CombatArchetype archetype,
             string trigger,
             LoadoutPreference preference,
-            List<string> notes,
-            List<KeyValuePair<EquipmentElement, int>> valuables)
+            List<string> notes)
         {
             bool[] slotLocked;
             ItemView[] worn = WornWeaponViews(equipment, locked, out slotLocked);
@@ -357,7 +355,6 @@ namespace CompanionSuite.Integration
                 roster.AddToCounts(current, 1);
                 equipment.AddEquipmentToSlotWithoutAgent(index, EquipmentElement.Invalid);
                 worn[slot] = null;
-                NoteValuable(valuables, current, 0);
 
                 int after = CountOf(roster, current);
                 SuiteLog.Decision("equip", hero.Name.ToString(),
@@ -381,17 +378,6 @@ namespace CompanionSuite.Integration
             }
 
             return decision.Slots.Count;
-        }
-
-        /// <summary>Records a piece the preference took off that must not be sold (T-0598), for a caller that asks.</summary>
-        private static void NoteValuable(
-            List<KeyValuePair<EquipmentElement, int>> valuables, EquipmentElement replaced, int replacementValue)
-        {
-            if (valuables != null && replaced.Item != null
-                && ReplacedGearRule.KeepsForValue(true, replaced.ItemValue, replacementValue))
-            {
-                valuables.Add(new KeyValuePair<EquipmentElement, int>(replaced, replacementValue));
-            }
         }
 
         /// <summary>Armor reasons: a pick outside the wanted band, or a locked worn piece that is farther off than the pick.</summary>
@@ -692,9 +678,7 @@ namespace CompanionSuite.Integration
             string trigger,
             HashSet<string> locked,
             string decisionInputs = null,
-            LoadoutPreference decidedBy = null,
-            List<KeyValuePair<EquipmentElement, int>> valuables = null,
-            bool protectDisplaced = false)
+            LoadoutPreference decidedBy = null)
         {
             if (!elementsById.TryGetValue(chosen.ItemId, out EquipmentElement element) || element.Item == null)
             {
@@ -751,10 +735,6 @@ namespace CompanionSuite.Integration
 
             roster.AddToCounts(element, -1);
             equipment.AddEquipmentToSlotWithoutAgent(index, element);
-            if (decidedBy != null || protectDisplaced)
-            {
-                NoteValuable(valuables, current, element.ItemValue);
-            }
 
             int stockAfter = CountOf(roster, element);
             int displacedAfter = current.Item != null ? CountOf(roster, current) : 0;

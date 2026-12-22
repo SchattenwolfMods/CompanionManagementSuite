@@ -223,8 +223,8 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Moves a piece a loadout preference replaced, worth more than its replacement, from the hero's roster to the
-        /// player's inventory (T-0598): vanilla sells a lord party's roster on town entry. False if the source does not
+        /// Moves a replaced piece worth more than its replacement from the hero's roster to the player's inventory
+        /// (T-0598): vanilla sells a lord party's roster on town entry. False if the source does not
         /// hold it.
         /// </summary>
         public static bool KeepValuable(Hero hero, EquipmentElement element, int replacementValue)
@@ -234,8 +234,8 @@ namespace CompanionSuite.Integration
                 return false;
             }
 
-            SuiteLog.Notice("kept valuable item " + Describe(element) + ": worth " + element.ItemValue + ", replaced by "
-                + hero.Name + "'s loadout preference with a piece worth " + replacementValue
+            SuiteLog.Notice("kept valuable item " + Describe(element) + ": worth " + element.ItemValue + ", replaced on "
+                + hero.Name + " with a piece worth " + replacementValue
                 + ", not sold, moved to the player's inventory");
             return true;
         }

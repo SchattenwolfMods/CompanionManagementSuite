@@ -663,14 +663,17 @@ goes back to the source roster. This runs only if the kit really contains the wa
   affordable, meeting it needs no margin, and afterwards the violating weapon is blocked, so nothing is bought back.
 - Replaced pieces are sold and credited as today, forged pieces are kept (T-0687). A preference change can therefore sell
   worn gear at the next town, with one exception:
-- **A preference never sells a piece worth more than its replacement** (T-0598, `ReplacedGearRule.KeepsForValue`).
-  Measure: the item value including the modifier (`EquipmentElement.ItemValue`), the same for both and independent of any
-  town; compared with the most valuable piece the step acquires (nothing = 0). The swap counts as preference-driven when
-  the armor piece is in a closer band or the weapon set meets more wants; in the away pass, when the pick differs from the
-  all-Auto pick, or a weapon wish makes the kit differ from the all-Auto kit (then every displaced weapon piece counts),
-  or a violating weapon is taken off. With a weapon wish, the resale of a more valuable piece does not make a want affordable. The piece goes to the player's inventory (never a lord party's roster,
-  which vanilla sells), no gold is credited to hero or pool share, the planner counts no resale for it, the fault recovery
-  does not sell it either, and one proof line "kept valuable item ..." is written. No new save data.
+- **No automatic swap sells a piece worth more than its replacement** (T-0598, `ReplacedGearRule.KeepsForValue`),
+  whatever triggered it (preference, pure effectiveness upgrade, armor, weapons, banner, horse, harness). Measure: the
+  item value including the modifier (`EquipmentElement.ItemValue`), the same for both and independent of any town;
+  compared with its successor (`ReplacedGearRule.SuccessorValues`): one new piece replaces exactly one old piece. Per
+  kind (one-handed, two-handed and polearm are one kind, so are bow, crossbow and thrown, and arrows and bolts; shield,
+  banner and each armor slot stand alone) the pieces taken off and those acquired are sorted by value and paired in
+  order; old pieces left over (the dearest) have successor value 0 and are kept (e.g. a shield dropped for a
+  two-hander, or the dearer of two one-handers replaced by one). The equip pass judges this once, over everything it took off and newly put on. The piece
+  goes to the player's inventory (never a lord party's roster, which vanilla sells), no gold is credited to hero or
+  pool share, the planner counts no resale for it (so it makes neither a purchase nor a weapon want affordable), the
+  fault recovery does not sell it either, and one proof line "kept valuable item ..." is written. No new save data.
 
 **Locks** win over preferences: a locked inventory item is never taken, a locked worn item keeps its slot even if it
 violates a want. In the market path a locked worn weapon still blocks all weapon purchases and a locked armor piece blocks

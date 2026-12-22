@@ -961,21 +961,23 @@ namespace CompanionSuite.Integration
                 inFlight.Add(acquired[i]);
             }
 
-            int replacementValue = 0;
-            foreach (EquipmentElement element in acquired)
-            {
-                replacementValue = Math.Max(replacementValue, element.ItemValue);
-            }
-
             // Remembered before a piece leaves its slot, so that the recovery after a fault does not sell it either.
-            foreach (EquipmentIndex index in replacedSlots.Union(targets))
+            List<EquipmentElement> takenOff = replacedSlots.Union(targets)
+                .Select(index => leader.BattleEquipment.GetEquipmentFromSlot(index))
+                .Where(e => !e.IsEmpty)
+                .ToList();
+            int[] successors = ReplacedGearRule.SuccessorValues(
+                takenOff.Select(e => ItemViewMapper.ToView(e)).ToList(), acquired.Select(e => ItemViewMapper.ToView(e)));
+            var keptNow = new List<KeyValuePair<EquipmentElement, int>>();
+            for (int i = 0; i < takenOff.Count; i++)
             {
-                EquipmentElement old = leader.BattleEquipment.GetEquipmentFromSlot(index);
-                if (!old.IsEmpty && ReplacedGearRule.KeepsForValue(purchase.ByPreference, old.ItemValue, replacementValue))
+                if (ReplacedGearRule.KeepsForValue(takenOff[i].ItemValue, successors[i]))
                 {
-                    valuables.Add(new KeyValuePair<EquipmentElement, int>(old, replacementValue));
+                    keptNow.Add(new KeyValuePair<EquipmentElement, int>(takenOff[i], successors[i]));
                 }
             }
+
+            valuables.AddRange(keptNow);
 
             // 2. Free replaced weapon slots that no new item takes over, then equip; displaced items land in the leader's roster.
             var toSell = new List<EquipmentElement>();
@@ -1050,13 +1052,15 @@ namespace CompanionSuite.Integration
             //    A town without the gold keeps nothing of ours: the old item stays in the leader's roster (a
             //    governor has none: it is handed to the player's inventory when the visit ends).
             //    A locked item is never sold; a player-forged one goes to the player's inventory (never sold, D19), as does
-            //    a more valuable one a loadout preference took off (T-0598).
+            //    one worth more than its replacement (T-0598).
             HashSet<string> locked = InventoryLocks.Ids();
             foreach (EquipmentElement old in toSell)
             {
                 int received;
+                // Claimed one per unit: of two identical pieces only the unpaired one is kept.
+                int kept = keptNow.FindIndex(v => v.Key.IsEqualTo(old));
                 ReplacedGearFate fate = ReplacedGearRule.Decide(locked.Contains(old.Item.StringId), old.Item.IsCraftedByPlayer,
-                    valuables.Exists(v => v.Key.IsEqualTo(old)));
+                    kept >= 0);
                 if (fate == ReplacedGearFate.KeepCrafted)
                 {
                     // In flight until it has arrived: if the move throws, the recovery must try again.
@@ -1071,7 +1075,9 @@ namespace CompanionSuite.Integration
                 }
                 else if (fate == ReplacedGearFate.KeepValuable)
                 {
-                    if (MarketGateway.KeepValuable(leader, old, replacementValue))
+                    int successorValue = keptNow[kept].Value;
+                    keptNow.RemoveAt(kept);
+                    if (MarketGateway.KeepValuable(leader, old, successorValue))
                     {
                         inFlight.Remove(old);
                     }

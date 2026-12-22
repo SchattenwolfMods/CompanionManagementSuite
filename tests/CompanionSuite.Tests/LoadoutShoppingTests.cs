@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CompanionSuite.Core;
@@ -84,9 +85,11 @@ namespace CompanionSuite.Tests
         }
 
         [Theory]
-        [InlineData(ArmorWeight.Light, 500, 700)] // worth less than the replacement: sold as before
-        [InlineData(ArmorWeight.Auto, 9000, 0)] // no preference: sold as before, whatever it is worth
-        public void Armor_OtherReplacedPiecesAreStillCredited(ArmorWeight wanted, int wornValue, int shirtValue)
+        [InlineData(ArmorWeight.Light, 500, 700, 300)] // worth less than the replacement: sold
+        [InlineData(ArmorWeight.Auto, 700, 700, 300)] // worth the same: sold
+        [InlineData(ArmorWeight.Light, 9000, 0, 0)] // worth more: kept
+        [InlineData(ArmorWeight.Auto, 9000, 0, 0)] // worth more: kept, also without a preference
+        public void Armor_ReplacedPieceIsCreditedOnlyIfNotWorthMore(ArmorWeight wanted, int wornValue, int shirtValue, int resale)
         {
             var old = new ItemView("old", ItemCategory.BodyArmor, 10f, 1, null, 0, 25f, value: wornValue);
             var shirt = new ItemView("shirt", ItemCategory.BodyArmor, 90f, 1, null, 0, 3f, value: shirtValue);
@@ -95,7 +98,7 @@ namespace CompanionSuite.Tests
 
             ShoppingPlan plan = Plan(preference, new[] { Offer(shirt, 1000) }, worn);
 
-            Assert.Equal(300, plan.Purchases.Single().ResalePrice);
+            Assert.Equal(resale, plan.Purchases.Single().ResalePrice);
         }
 
         [Fact]
@@ -106,6 +109,42 @@ namespace CompanionSuite.Tests
             var worn = new Dictionary<EquipSlot, WornItem> { { EquipSlot.Body, new WornItem(lamellar, 59141) } };
 
             Assert.Empty(Plan(Light, new[] { Offer(shirt, 1154) }, worn, budget: 1000).Purchases);
+        }
+
+        [Theory]
+        [InlineData(9000, 0)] // the old sword is worth more: kept
+        [InlineData(50, 400)] // worth less: sold
+        public void Weapons_PureUpgradeCreditsOnlyACheaperReplacedWeapon(int oldValue, int resale)
+        {
+            var old = new ItemView("old_shield", ItemCategory.Shield, 20f, 1, null, 0, value: oldValue);
+            var shield = new ItemView("shield", ItemCategory.Shield, 90f, 1, null, 0, value: 100);
+            var blade = new ItemView("blade", ItemCategory.OneHandedWeapon, 40f, 1, null, 0, value: 100);
+            var settings = new ShoppingSettings { MaxShareOfBudgetPerItem = 1.0, ImprovementMargin = 0.10 };
+
+            ShoppingPlan plan = new ShoppingPlanner().Plan(new ShoppingRequest(
+                CombatArchetype.Infantry, new FakeHeroStats(), null, new[] { new WornItem(old, 400), new WornItem(blade, 10) },
+                new[] { Offer(shield, 500) }, 100000, settings));
+
+            Purchase purchase = plan.Purchases.Single();
+            Assert.Equal("old_shield", purchase.Replaced.Single().Item.ItemId);
+            Assert.Equal(resale, purchase.ResalePrice);
+        }
+
+        [Fact]
+        public void Weapons_KeptWeaponDoesNotPayForAPureUpgrade()
+        {
+            var old = new ItemView("old_shield", ItemCategory.Shield, 20f, 1, null, 0, value: 9000);
+            var shield = new ItemView("shield", ItemCategory.Shield, 90f, 1, null, 0, value: 100);
+            var blade = new ItemView("blade", ItemCategory.OneHandedWeapon, 40f, 1, null, 0, value: 100);
+            var settings = new ShoppingSettings { MaxShareOfBudgetPerItem = 1.0, ImprovementMargin = 0.10 };
+
+            // The body step runs first and leaves 600 of the 1000: the shield is payable only with the old one's resale.
+            var mail = new ItemView("mail", ItemCategory.BodyArmor, 20f, 1, null, 0);
+            ShoppingPlan plan = new ShoppingPlanner().Plan(new ShoppingRequest(
+                CombatArchetype.Infantry, new FakeHeroStats(), null, new[] { new WornItem(old, 4000), new WornItem(blade, 10) },
+                new[] { Offer(mail, 400), Offer(shield, 900) }, 1000, settings));
+
+            Assert.Equal(ShoppingStep.Body, plan.Purchases.Single().Step);
         }
 
         [Theory]
@@ -127,28 +166,60 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
-        public void AwayPass_ShieldDisplacedByAKitWeaponOfAWishedKit_IsProtected()
+        public void Weapons_AmmoBoughtWithItsBowIsStillComparedWithTheNewAmmo()
         {
-            // Skirmisher, melee=TwoHanded: the new throwing stack is in the all-Auto kit too, yet it takes the shield's slot
-            // only because the wish changed the rest of the kit.
-            var sword = new ItemView("sword", ItemCategory.OneHandedWeapon, 50f, 1, null, 0, value: 1000);
-            var shield = new ItemView("shield", ItemCategory.Shield, 40f, 1, null, 0, value: 50000);
-            var oldThrown = new ItemView("throwing_x", ItemCategory.Thrown, 10f, 1, null, 0, value: 100);
-            var newThrown = new ItemView("throwing_y", ItemCategory.Thrown, 30f, 1, null, 0, value: 200);
-            var maul = new ItemView("maul", ItemCategory.TwoHandedWeapon, 45f, 1, null, 0, value: 2000);
-            var candidates = new List<ItemView> { sword, shield, oldThrown, maul, newThrown };
-            var selector = new WeaponSelector();
-            var hero = new FakeHeroStats();
-            IReadOnlyList<ItemView> kit =
-                selector.SelectKit(CombatArchetype.Skirmisher, candidates, hero, TwoHanded).Weapons;
-            IReadOnlyList<ItemView> plain = selector.SelectWeapons(CombatArchetype.Skirmisher, candidates, hero);
-            var worn = new[] { "sword", "shield", "throwing_x", null };
+            // Arrows 50 -> 20, bought together with a bow worth 1000: the old arrows are kept, only the old bow is sold.
+            var oldBow = new ItemView("old_bow", ItemCategory.Bow, 20f, 1, null, 0, value: 100);
+            var oldArrows = new ItemView("old_arrows", ItemCategory.Arrows, 10f, 1, null, 0, value: 50);
+            var bow = new ItemView("bow", ItemCategory.Bow, 90f, 1, null, 0, value: 1000);
+            var arrows = new ItemView("arrows", ItemCategory.Arrows, 40f, 1, null, 0, value: 20);
+            var settings = new ShoppingSettings { MaxShareOfBudgetPerItem = 1.0, ImprovementMargin = 0.10 };
 
-            ItemView[] slots = WeaponSlotPlanner.Assign(kit, worn, new bool[4]);
+            ShoppingPlan plan = new ShoppingPlanner().Plan(new ShoppingRequest(
+                CombatArchetype.Bow, new FakeHeroStats(), null,
+                new[] { new WornItem(oldBow, 500), new WornItem(oldArrows, 100) },
+                new[] { Offer(bow, 400), Offer(arrows, 200) }, 1000, settings));
 
-            Assert.NotNull(slots[1]); // the shield's slot is taken although slot 3 is free
-            Assert.Contains(plain, w => w.ItemId == slots[1].ItemId);
-            Assert.True(ReplacedGearRule.WeaponKitByPreference(kit, plain));
+            Purchase weapons = plan.Purchases.Single(p => p.Step == ShoppingStep.Weapons);
+            Assert.Equal(2, weapons.Acquired.Count);
+            Assert.Equal(500, weapons.ResalePrice);
+        }
+
+        [Fact]
+        public void Weapons_OneNewWeaponReplacesOnlyOneOldOne()
+        {
+            Func<string, ItemCategory, int, ItemView> weapon = (id, category, value) =>
+                new ItemView(id, category, 10f, 1, null, 0, value: value);
+            var purchase = new Purchase(
+                ShoppingStep.Weapons,
+                new[] { new MarketOffer(weapon("great", ItemCategory.TwoHandedWeapon, 1000), 900, OfferSource.TownMarket) },
+                new[]
+                {
+                    new WornItem(weapon("dear", ItemCategory.OneHandedWeapon, 500), 250),
+                    new WornItem(weapon("cheap", ItemCategory.OneHandedWeapon, 400), 200),
+                });
+
+            Assert.Equal(200, purchase.ResalePrice);
+        }
+
+        [Fact]
+        public void Weapons_AShieldIsComparedWithTheNewShieldNotTheNewSword()
+        {
+            var oldSword = new ItemView("old_sword", ItemCategory.OneHandedWeapon, 20f, 1, null, 0, value: 50);
+            var oldShield = new ItemView("old_shield", ItemCategory.Shield, 10f, 1, null, 0, value: 500);
+            var sword = new ItemView("sword", ItemCategory.OneHandedWeapon, 90f, 1, null, 0, value: 1000);
+            var shield = new ItemView("shield", ItemCategory.Shield, 40f, 1, null, 0, value: 100);
+            var settings = new ShoppingSettings { MaxShareOfBudgetPerItem = 1.0, ImprovementMargin = 0.10 };
+
+            ShoppingPlan plan = new ShoppingPlanner().Plan(new ShoppingRequest(
+                CombatArchetype.Infantry, new FakeHeroStats(), null,
+                new[] { new WornItem(oldSword, 30), new WornItem(oldShield, 300) },
+                new[] { Offer(sword, 500), Offer(shield, 200) }, 100000, settings));
+
+            Purchase weapons = plan.Purchases.Single(p => p.Step == ShoppingStep.Weapons);
+            Assert.Equal(2, weapons.Acquired.Count);
+            Assert.Equal("old_shield", weapons.Replaced.Single().Item.ItemId);
+            Assert.Equal(0, weapons.ResalePrice);
         }
 
         [Fact]
