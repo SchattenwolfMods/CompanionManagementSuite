@@ -47,7 +47,7 @@ namespace CompanionManagementSuite.Scenarios
     {
         private const int ScreenWaitTicks = 60;
         private const int CloseWaitTicks = 20;
-        private const double MapReadySeconds = 120;
+        internal const double MapReadySeconds = 120;
 
         public string Id => "companion.roster-window";
 
@@ -320,16 +320,9 @@ namespace CompanionManagementSuite.Scenarios
                     "third Open() opens a fresh roster (no stale screen)",
                     third == null ? "not open" : (ReferenceEquals(third, first) ? "same stale instance" : "new instance"));
 
-                // Last: a display that cannot be restored ends the run with an error, which must not cut off the
-                // checks above. Open() toggles, so the toggle.* window is closed first.
                 string toggleCloseError = CompanionFixture.CloseRosterWindows();
-                ctx.Check("pool-32x9.toggle-window-closed", toggleCloseError == null, "the window left by toggle.* closes",
+                ctx.Check("toggle.window-closed", toggleCloseError == null, "the window left by toggle.* closes",
                     toggleCloseError ?? "ok");
-                yield return ScenarioStep.Ticks(2);
-                foreach (ScenarioStep step in CheckPoolRowUltrawide(ctx))
-                {
-                    yield return step;
-                }
             }
             finally
             {
@@ -353,30 +346,42 @@ namespace CompanionManagementSuite.Scenarios
                     ctx.Log("CloseRosterWindows failed: " + closeError);
                 }
 
-                foreach (KeyValuePair<PartySupportRole, Hero> previous in previousHolders)
-                {
-                    if (previous.Value != null && !previous.Value.IsDead && previous.Value.PartyBelongedTo == MobileParty.MainParty)
-                    {
-                        PartyRoleGateway.Assign(previous.Key, previous.Value);
-                    }
-                }
-
-                foreach (Hero h in hired)
-                {
-                    MobileParty party = h.PartyBelongedTo;
-                    if (party != null && party != MobileParty.MainParty)
-                    {
-                        DestroyPartyAction.Apply(null, party);
-                    }
-
-                    if (h.Clan == Clan.PlayerClan)
-                    {
-                        RemoveCompanionAction.ApplyByFire(Clan.PlayerClan, h);
-                    }
-                }
+                RemoveHired(hired, previousHolders);
             }
 
             // ---- cleanup, asserted after the finally block's work.
+            CheckCleanup(ctx, behavior, hired);
+        }
+
+        /// <summary>Gives the party roles back to their previous holders, destroys the hired heroes' own parties and removes them.</summary>
+        internal static void RemoveHired(List<Hero> hired, Dictionary<PartySupportRole, Hero> previousHolders)
+        {
+            foreach (KeyValuePair<PartySupportRole, Hero> previous in previousHolders)
+            {
+                if (previous.Value != null && !previous.Value.IsDead && previous.Value.PartyBelongedTo == MobileParty.MainParty)
+                {
+                    PartyRoleGateway.Assign(previous.Key, previous.Value);
+                }
+            }
+
+            foreach (Hero h in hired)
+            {
+                MobileParty party = h.PartyBelongedTo;
+                if (party != null && party != MobileParty.MainParty)
+                {
+                    DestroyPartyAction.Apply(null, party);
+                }
+
+                if (h.Clan == Clan.PlayerClan)
+                {
+                    RemoveCompanionAction.ApplyByFire(Clan.PlayerClan, h);
+                }
+            }
+        }
+
+        /// <summary>cleanup.*: no window on top, the hired heroes gone and none of them leading a party.</summary>
+        internal static void CheckCleanup(IScenarioContext ctx, CompanionSuiteBehavior behavior, List<Hero> hired)
+        {
             bool noWindow = !(ScreenManager.TopScreen is RosterGauntletScreen) && !(ScreenManager.TopScreen is MusterGauntletScreen);
             ctx.Check("cleanup.no-window", noWindow, "no roster or Muster window left on top", noWindow ? "ok" : "still " + ScreenManager.TopScreen);
             if (hired.Count > 0)
@@ -417,7 +422,7 @@ namespace CompanionManagementSuite.Scenarios
         /// tile in the section its live state asks for; each section's grid shows all its rows below its heading (none
         /// collapsed) and the sections do not overlap.
         /// </summary>
-        private static void CheckSections(IScenarioContext ctx, string tag, Opened o)
+        internal static void CheckSections(IScenarioContext ctx, string tag, Opened o)
         {
             List<RosterSectionVM> sections = o.Vm.Sections.ToList();
             bool order = sections.Count > 0 && sections[0].Section == RosterSection.Player && sections[0].Heroes.Count == 1
@@ -776,80 +781,6 @@ namespace CompanionManagementSuite.Scenarios
             return problems.Count == 0 ? null : string.Join("; ", problems);
         }
 
-        /// <summary>
-        /// T-0707 pool row at 32:9 (the player runs 5120x1440; 2560x720 gives the same UI units): the window is opened after the
-        /// switch with a stored 20 %, which opening must keep (slider binding), then the row geometry and texts are checked and
-        /// one screenshot taken. Percent and display are restored also on failure.
-        /// </summary>
-        private static IEnumerable<ScenarioStep> CheckPoolRowUltrawide(IScenarioContext ctx)
-        {
-            AllowanceService service = SuiteServices.AllowanceService;
-            if (service == null || !AllowanceSettings.Current.Enabled)
-            {
-                ctx.Log("pool-32x9 skipped: the allowance is off");
-                yield break;
-            }
-
-            int found = service.EquipPoolPercent;
-            using (DisplaySession display = ctx.Display())
-            {
-                try
-                {
-                    foreach (ScenarioStep step in display.Switch(2560, 720))
-                    {
-                        yield return step;
-                    }
-
-                    service.EquipPoolPercent = 20;
-                    var o = new Opened();
-                    foreach (ScenarioStep step in OpenWindow(o))
-                    {
-                        yield return step;
-                    }
-
-                    ctx.Check("pool-32x9.opened", o.Vm != null, "the roster window opens", o.Vm == null ? "not opened: " + ScreenManager.TopScreen : "ok");
-                    if (o.Vm != null)
-                    {
-                        yield return ScenarioStep.Ticks(8);
-                        SliderWidget slider = o.Root.FindChild("PoolSlider", true) as SliderWidget;
-                        ctx.Check("pool-32x9.percent-kept", service.EquipPoolPercent == 20 && slider != null && slider.ValueInt == 20,
-                            "opening the window keeps the stored 20 % and the slider shows it",
-                            "stored " + service.EquipPoolPercent + ", slider " + (slider == null ? "missing" : slider.ValueInt.ToString()));
-                        CheckSections(ctx, "pool-32x9", o);
-                        foreach (ScenarioStep step in CheckPoolRow(ctx, "pool-32x9", o, false))
-                        {
-                            yield return step;
-                        }
-
-                        string fit = PoolTextProblem(o.Root);
-                        ctx.Check("pool-32x9.text-fits", fit == null, "every pool row text is one line inside its widget", fit ?? "ok");
-                        foreach (ScenarioStep step in ctx.Screenshot("roster-pool-32x9"))
-                        {
-                            yield return step;
-                        }
-
-                        o.Vm.ExecuteClose();
-                        bool closed = false;
-                        foreach (ScenarioStep step in WaitClosed(r => closed = r))
-                        {
-                            yield return step;
-                        }
-
-                        ctx.Check("pool-32x9.closed", closed, "Close pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
-                    }
-
-                    foreach (ScenarioStep step in display.Restore())
-                    {
-                        yield return step;
-                    }
-                }
-                finally
-                {
-                    service.EquipPoolPercent = found;
-                }
-            }
-        }
-
         private static readonly string[] CombatIconSprites =
         {
             @"General\TroopTypeIcons\icon_troop_type_infantry", @"General\TroopTypeIcons\icon_troop_type_bow",
@@ -867,7 +798,7 @@ namespace CompanionManagementSuite.Scenarios
         /// the leader-less ones party roles in the main party (scout, quartermaster and surgeon on one hero, engineer on
         /// another), remembering who held each role before so the finally block can restore it.
         /// </summary>
-        private static bool GiveRoles(IScenarioContext ctx, CompanionSuiteBehavior behavior, List<Hero> hired, Dictionary<PartySupportRole, Hero> previousHolders)
+        internal static bool GiveRoles(IScenarioContext ctx, CompanionSuiteBehavior behavior, List<Hero> hired, Dictionary<PartySupportRole, Hero> previousHolders)
         {
             CombatArchetype[] combat = { CombatArchetype.Infantry, CombatArchetype.Bow, CombatArchetype.Cavalry, CombatArchetype.HorseArcher };
             for (int i = 0; i < combat.Length && i < hired.Count - 1; i++)
