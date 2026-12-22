@@ -9,6 +9,18 @@ namespace CompanionSuite.Muster
     /// </summary>
     public static class MusterPlanCodec
     {
+        /// <summary>Stored <see cref="StoredPlanFields.Mode"/>: per-troop targets.</summary>
+        public const int ModeTroops = 0;
+
+        /// <summary>Stored <see cref="StoredPlanFields.Mode"/>: composition shares.</summary>
+        public const int ModeShares = 1;
+
+        /// <summary>True only for Mode 1; any other stored value (including a future mode) reads as per-troop.</summary>
+        public static bool IsSharesMode(StoredPlanFields fields)
+        {
+            return fields != null && fields.Mode == ModeShares;
+        }
+
         public static string EncodeTargets(MusterPlan plan)
         {
             return plan == null ? string.Empty : MusterPresetFormat.SerializeTargets(plan.Targets);
@@ -54,8 +66,8 @@ namespace CompanionSuite.Muster
 
         /// <summary>
         /// The stored fields after storing <paramref name="plan"/>: version, culture and targets are replaced; the
-        /// reserved composition-share fields (<see cref="StoredPlanFields.Mode"/>, <see cref="StoredPlanFields.Shares"/>)
-        /// of an existing entry are kept. <paramref name="existing"/> is not modified.
+        /// Mode is set to 0 (per-troop) and the
+        /// <see cref="StoredPlanFields.Shares"/> text of an existing entry is kept, so the last shares survive a detour. <paramref name="existing"/> is not modified.
         /// </summary>
         public static StoredPlanFields WithPlan(StoredPlanFields existing, MusterPlan plan, int version)
         {
@@ -64,8 +76,26 @@ namespace CompanionSuite.Muster
                 Version = version,
                 CultureId = plan == null ? string.Empty : plan.CultureId,
                 Targets = EncodeTargets(plan),
-                Mode = existing == null ? 0 : existing.Mode,
+                Mode = ModeTroops,
                 Shares = existing == null ? string.Empty : existing.Shares ?? string.Empty
+            };
+        }
+
+        /// <summary>
+        /// The stored fields after storing a shares plan: version, culture and shares text are replaced, Mode is 1,
+        /// and Targets is the <paramref name="snapshot"/> (what the shares resolved to; never read in Mode 1, it only
+        /// keeps a working per-troop plan for builds without shares). <paramref name="existing"/> is not modified.
+        /// </summary>
+        public static StoredPlanFields WithShares(StoredPlanFields existing, string cultureId, string sharesText,
+            MusterPlan snapshot, int version)
+        {
+            return new StoredPlanFields
+            {
+                Version = version,
+                CultureId = cultureId ?? string.Empty,
+                Targets = EncodeTargets(snapshot),
+                Mode = ModeShares,
+                Shares = sharesText ?? string.Empty
             };
         }
     }

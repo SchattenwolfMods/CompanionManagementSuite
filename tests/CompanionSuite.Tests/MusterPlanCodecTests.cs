@@ -98,7 +98,7 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
-        public void WithPlan_KeepsModeAndSharesOfTheExistingEntry()
+        public void WithPlan_SetsPerTroopModeAndKeepsSharesOfTheExistingEntry()
         {
             var existing = new StoredPlanFields { Version = 1, CultureId = "old", Targets = "x=1", Mode = 1, Shares = "Infantry=50;Ranged=50" };
 
@@ -107,7 +107,7 @@ namespace CompanionSuite.Tests
             Assert.Equal(3, result.Version);
             Assert.Equal("empire", result.CultureId);
             Assert.Equal("a=2", result.Targets);
-            Assert.Equal(1, result.Mode);
+            Assert.Equal(0, result.Mode);
             Assert.Equal("Infantry=50;Ranged=50", result.Shares);
         }
 

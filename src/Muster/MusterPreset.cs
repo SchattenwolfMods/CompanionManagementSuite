@@ -19,9 +19,23 @@ namespace CompanionSuite.Muster
             Plan = plan ?? new MusterPlan(string.Empty, null);
         }
 
+        /// <summary>
+        /// A composition-shares preset: size independent weights plus a culture. <see cref="Plan"/> carries the
+        /// culture id and no targets. Same name rule as the per-troop constructor.
+        /// </summary>
+        public MusterPreset(string name, string cultureId, ClassShares shares)
+            : this(name, new MusterPlan(cultureId, null))
+        {
+            Shares = shares ?? ClassShares.Empty;
+        }
+
         public string Name { get; }
 
+        /// <summary>Culture id and, for a per-troop preset, the targets.</summary>
         public MusterPlan Plan { get; }
+
+        /// <summary>The class weights of a shares preset; null for a per-troop preset.</summary>
+        public ClassShares Shares { get; }
 
         private static string Normalize(string name)
         {

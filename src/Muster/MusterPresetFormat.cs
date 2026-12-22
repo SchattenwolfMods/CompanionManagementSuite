@@ -14,9 +14,11 @@ namespace CompanionSuite.Muster
     /// (otherwise the line would read as a comment). Troop entries whose id is empty, has leading or trailing
     /// whitespace or contains ';', '=', '|' or a line break are skipped (precondition: such ids do not
     /// exist in the game; they cannot be represented). The troop part may be empty (empty plan).
-    /// Planned v2 (composition shares mode): a 4th field <c>|shares:Infantry=50;Ranged=30;...</c>. This
-    /// parser rejects any line that does not have exactly 3 fields, so a v2 line is counted as rejected
-    /// instead of being mis-parsed; a v2 reader must key off the version header.
+    /// A composition-shares preset is a 4-field line with an empty third field:
+    /// <c>name|cultureId||shares:Infantry=50;Ranged=30</c> (size independent weights, see
+    /// <see cref="ClassSharesCodec"/>). Any other 4-field combination, or an undecodable or empty weight
+    /// text, is rejected as a whole. A reader without shares support rejects the 4-field line (counted) and
+    /// keeps it untouched when it rewrites other presets. The header stays v1.
     /// Parsing: lines split on CR and LF, a leading BOM is stripped, name/culture/ids/counts are trimmed.
     /// A line with wrong field count, empty name or culture, any entry that is not <c>id=positive-int</c>,
     /// or for which the known-troop predicate throws is rejected as a whole (counted, no exception).
@@ -27,6 +29,9 @@ namespace CompanionSuite.Muster
     {
         /// <summary>First line written by <see cref="Serialize"/>; a comment, so the v1 parser ignores it.</summary>
         public const string HeaderLine = "# CompanionSuite muster presets v1";
+
+        /// <summary>Start of the fourth field of a shares preset line.</summary>
+        public const string SharesPrefix = "shares:";
 
         public static string Serialize(IEnumerable<MusterPreset> presets)
         {
@@ -88,7 +93,14 @@ namespace CompanionSuite.Muster
             var name = Sanitize(preset.Name);
             if (name.Length == 0) name = MusterPreset.DefaultName;
             sb.Append(EscapeLeadingHash(name)).Append('|').Append(Sanitize(preset.Plan.CultureId)).Append('|');
-            sb.Append(SerializeTargets(preset.Plan.Targets));
+            if (preset.Shares != null)
+            {
+                sb.Append('|').Append(SharesPrefix).Append(ClassSharesCodec.Encode(preset.Shares));
+            }
+            else
+            {
+                sb.Append(SerializeTargets(preset.Plan.Targets));
+            }
             sb.Append('\n');
         }
 
@@ -136,8 +148,9 @@ namespace CompanionSuite.Muster
         private static MusterPreset ParseLine(string line, Func<string, bool> isKnownTroop)
         {
             var fields = line.Split('|');
-            if (fields.Length != 3) return null;
+            if (fields.Length != 3 && fields.Length != 4) return null;
             if (string.IsNullOrWhiteSpace(fields[0]) || string.IsNullOrWhiteSpace(fields[1])) return null;
+            if (fields.Length == 4) return ParseSharesLine(fields);
 
             List<KeyValuePair<string, int>> targets;
             try
@@ -150,6 +163,17 @@ namespace CompanionSuite.Muster
             }
             if (targets == null) return null;
             return new MusterPreset(fields[0].Trim(), new MusterPlan(fields[1].Trim(), targets));
+        }
+
+        /// <summary>A 4-field shares line: empty third field, fourth field <c>shares:</c> plus a decodable, non-empty weight text.</summary>
+        private static MusterPreset ParseSharesLine(string[] fields)
+        {
+            if (fields[2].Trim().Length != 0) return null;
+            string value = fields[3].Trim();
+            if (!value.StartsWith(SharesPrefix, StringComparison.Ordinal)) return null;
+            ClassShares shares = ClassSharesCodec.Decode(value.Substring(SharesPrefix.Length));
+            if (shares.IsEmpty) return null;
+            return new MusterPreset(fields[0].Trim(), fields[1].Trim(), shares);
         }
 
         /// <summary>The kept entries, or null when any entry is malformed. Empty text gives an empty list.</summary>
