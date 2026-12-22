@@ -209,7 +209,7 @@
                                 the reason and note rows of a hero away from the party scroll. The width is fixed with the scrollbar's place
                                 reserved (400 + 20), so nothing moves sideways when it appears; the skills panel is exactly as wide
                                 as its rows (440) and flush right to make that room. RosterGauntletScreen scrolls back to the top when the hero changes. New rows go at the end of DetailControls.-->
-                            <Widget Id="DetailControlsArea" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="420" HorizontalAlignment="Left" MarginLeft="240" MarginTop="-32" MarginBottom="-14">
+                            <Widget Id="DetailControlsArea" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="420" HorizontalAlignment="Left" MarginLeft="240" MarginTop="-28" MarginBottom="-14">
                               <Children>
                             <ScrollablePanel Id="DetailControlsScroll" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="400" HorizontalAlignment="Left" AutoHideScrollBars="true" ClipRect="DetailControlsClip" InnerPanel="DetailControlsClip\DetailControls" VerticalScrollbar="..\DetailControlsScrollbarArea\DetailControlsScrollbar">
                               <Children>
