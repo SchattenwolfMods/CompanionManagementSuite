@@ -47,8 +47,6 @@ namespace CompanionSuite.UI.Gauntlet
         private bool _equipNowEnabled;
         private bool _shoppingEligible;
         private bool _isShoppingOn;
-        private bool _shoppingMinusEnabled;
-        private bool _shoppingPlusEnabled;
         private string _shoppingText = string.Empty;
         private string _allowanceText = string.Empty;
         private string _shoppingNote = string.Empty;
@@ -119,7 +117,6 @@ namespace CompanionSuite.UI.Gauntlet
         // Help sentences as hover tooltips (vanilla HintWidget overlay on the button). The text is set in Rebuild where it varies.
         [DataSourceProperty] public HintViewModel EquipHint { get; } = new HintViewModel();
         [DataSourceProperty] public HintViewModel ShoppingHint { get; } = new HintViewModel();
-        [DataSourceProperty] public HintViewModel AllowanceStepHint { get; } = new HintViewModel();
         [DataSourceProperty] public HintViewModel CycleHint { get; }
         [DataSourceProperty] public HintViewModel PartyAutoHint { get; }
 
@@ -193,15 +190,13 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public string EquipNote { get { return _equipNote; } private set { SetText(ref _equipNote, value, "EquipNote"); } }
         [DataSourceProperty] public bool HasEquipNote { get { return _equipNote.Length > 0; } }
 
-        // D19 shopping row (main-party companions only): toggle, weekly amount with minus/plus, note. Hidden while the development is armed.
+        // D19 shopping row (pool-funded heroes: main-party companions, governors, idle heroes): toggle, weekly pool share with the saved balance, note. Hidden while the development is armed.
         [DataSourceProperty] public string ShoppingText { get { return _shoppingText; } private set { SetText(ref _shoppingText, value, "ShoppingText"); } }
         [DataSourceProperty] public string AllowanceText { get { return _allowanceText; } private set { SetText(ref _allowanceText, value, "AllowanceText"); } }
         [DataSourceProperty] public string ShoppingNoteText { get { return _shoppingNote; } private set { SetText(ref _shoppingNote, value, "ShoppingNoteText"); } }
         [DataSourceProperty] public bool ShowShoppingRow { get { return _shoppingEligible && !_isDevelopArmed; } }
         [DataSourceProperty] public bool ShowShoppingNote { get { return _shoppingEligible && !_isDevelopArmed && _shoppingNote.Length > 0; } }
         [DataSourceProperty] public bool IsShoppingOn { get { return _isShoppingOn; } private set { SetFlag(ref _isShoppingOn, value, "IsShoppingOn"); } }
-        [DataSourceProperty] public bool ShoppingMinusEnabled { get { return _shoppingMinusEnabled; } private set { SetFlag(ref _shoppingMinusEnabled, value, "ShoppingMinusEnabled"); } }
-        [DataSourceProperty] public bool ShoppingPlusEnabled { get { return _shoppingPlusEnabled; } private set { SetFlag(ref _shoppingPlusEnabled, value, "ShoppingPlusEnabled"); } }
 
         // G3 loadout preferences: three cycle buttons (axis over value) under the equipment buttons, highlighted when not Auto.
         [DataSourceProperty] public string LoadoutMeleeAxisText { get; } = new TextObject("{=CMS_Loadout_AxisMelee}Melee").ToString();
@@ -493,14 +488,14 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>
-        /// The shopping row (D19): shown for a main-party companion while the allowance master switch is on. Reads the account only,
-        /// never creates one; the note says what currently stops the hero from buying.
+        /// The shopping row (D19, T-0707): shown for a pool-funded hero (main-party companion, governor, idle hero) while the
+        /// allowance master switch is on; a party leader has his percent slider in the Clan panel instead. Reads the account
+        /// only, never creates one; the note says what currently stops the hero from buying.
         /// </summary>
         private void RebuildShopping(CompanionProfile profile)
         {
             AllowanceService service = SuiteServices.AllowanceService;
-            bool eligible = service != null && AllowanceSettings.Current.Enabled && HeroEligibility.IsMainPartyCompanion(_hero);
-            if (!eligible)
+            if (!ShowsPoolRow())
             {
                 ClearShopping();
                 return;
@@ -508,34 +503,33 @@ namespace CompanionSuite.UI.Gauntlet
 
             AllowanceAccount account;
             bool hasAccount = service.TryGetAccount(_hero, out account);
+            bool shops = HeroShoppingRules.PoolShopsOn(hasAccount, hasAccount && account.ShopsOnOwn);
+            int saved = hasAccount ? account.Balance : 0;
             int reserve = PlayerReserve.Current();
-            int weekly = hasAccount ? account.Percent : 0;
-            bool unlimited = hasAccount && account.Unlimited;
+            bool recipient;
+            EquipPoolPreview pool = service.PreviewEquipPool(_hero, out recipient);
+            int share = recipient ? pool.Share : 0;
             SetShoppingEligible(true);
-            IsShoppingOn = hasAccount && account.ShopsOnOwn;
+            IsShoppingOn = shops;
             ShoppingText = IsShoppingOn
                 ? new TextObject("{=CMS_Detail_ShopOn}Shops in towns: On").ToString()
                 : new TextObject("{=CMS_Detail_ShopOff}Shops in towns: Off").ToString();
-            AllowanceText = !hasAccount
-                ? new TextObject("{=CMS_Detail_ShopNoAllowance}No allowance yet").ToString()
-                : unlimited
-                    ? new TextObject("{=CMS_Detail_ShopUnlimited}Allowance: unlimited").ToString()
-                    : new TextObject("{=CMS_Detail_ShopPercent}{PERCENT} % of income, {SAVED} reserved")
-                        .SetTextVariable("PERCENT", weekly).SetTextVariable("SAVED", account.Balance).ToString();
-            ShoppingMinusEnabled = HeroShoppingRules.MinusEnabled(hasAccount, unlimited, weekly);
-            ShoppingPlusEnabled = HeroShoppingRules.PlusEnabled(hasAccount, unlimited, weekly, AllowanceAccount.MaxPercent);
-            ShoppingHint.HintText = (unlimited
-                    ? new TextObject("{=CMS_Detail_ShopHintUnlimited}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse; the allowance is unlimited. Nothing is bought while your gold is at or below the reserve of {RESERVE}.")
-                    : new TextObject("{=CMS_Detail_ShopHint}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse, up to the saved allowance. Nothing is bought while your gold is at or below the reserve of {RESERVE}."))
+            AllowanceText = pool.Percent <= 0
+                ? new TextObject("{=CMS_Detail_PoolShareOff}Pool off. Saved: {SAVED} gold (not spent)").SetTextVariable("SAVED", saved).ToString()
+                : new TextObject("{=CMS_Detail_PoolShare}Weekly pool share: {SHARE} gold. Saved: {SAVED} gold")
+                    .SetTextVariable("SHARE", share).SetTextVariable("SAVED", saved).ToString();
+            ShoppingHint.HintText = new TextObject("{=CMS_Detail_ShopHint}When you enter a town, this hero first takes better gear from your inventory, then buys at the market. The purchases are paid from your purse, up to the saved allowance. Nothing is bought while your gold is at or below the reserve of {RESERVE}.")
                 .SetTextVariable("RESERVE", reserve);
-            AllowanceStepHint.HintText = new TextObject("{=CMS_Detail_ShopStepHintPct}Changes the allowance in steps of {STEP} % of the clan's weekly net income; that share is reserved on every allowance day. Minus on an unlimited allowance turns unlimited off.")
-                .SetTextVariable("STEP", HeroShoppingRules.Step);
 
+            bool unlimited = HeroShoppingRules.UnlimitedCounts(hasAccount && account.Unlimited, true);
             MainPartyShoppingSkip skip = MainPartyShoppingRules.SkipFor(
-                true, profile.EquipAutomation == AutomationLevel.Auto, hasAccount, hasAccount && account.ShopsOnOwn,
-                unlimited, hasAccount ? account.Balance : 0, Hero.MainHero != null ? Hero.MainHero.Gold : 0, reserve);
-            switch (HeroShoppingRules.NoteFor(skip, weekly))
+                true, profile.EquipAutomation == AutomationLevel.Auto, true, shops,
+                unlimited, saved, Hero.MainHero != null ? Hero.MainHero.Gold : 0, reserve);
+            switch (HeroShoppingRules.PoolNoteFor(skip, pool.Percent, share))
             {
+                case ShoppingNote.PoolOff:
+                    ShoppingNoteText = new TextObject("{=CMS_Detail_ShopNotePoolOff}The equipment pool is off: nothing is bought. Set it above the hero tiles.").ToString();
+                    break;
                 case ShoppingNote.AutoEquipOff:
                     ShoppingNoteText = new TextObject("{=CMS_Detail_ShopNoteAutoEquip}Auto-equip is off, so this hero does not shop.").ToString();
                     break;
@@ -545,7 +539,7 @@ namespace CompanionSuite.UI.Gauntlet
                     break;
                 case ShoppingNote.BalanceEmpty:
                     ShoppingNoteText = new TextObject("{=CMS_Detail_ShopNoteEmpty}Nothing saved yet: the next allowance day adds {AMOUNT} gold.")
-                        .SetTextVariable("AMOUNT", weekly).ToString();
+                        .SetTextVariable("AMOUNT", share).ToString();
                     break;
                 case ShoppingNote.WeeklyZero:
                     ShoppingNoteText = new TextObject("{=CMS_Detail_ShopNoteZero}Nothing saved yet: the weekly amount is 0, so nothing is added.").ToString();
@@ -554,6 +548,16 @@ namespace CompanionSuite.UI.Gauntlet
                     ShoppingNoteText = string.Empty;
                     break;
             }
+
+            SuiteLog.Line("hero detail pool row " + HeroName + ": P " + pool.Percent + " %, heroes " + pool.Recipients + ", share " + share
+                + " (recipient " + recipient + "), saved " + saved + ", shops " + shops);
+        }
+
+        private bool ShowsPoolRow()
+        {
+            AllowanceService service = SuiteServices.AllowanceService;
+            return service != null && AllowanceSettings.Current.Enabled && _hero != null
+                && HeroShoppingRules.ShowsPoolRow(service.IsEligible(_hero), HeroEligibility.IsOwnPartyLeader(_hero));
         }
 
         private void ClearShopping()
@@ -563,8 +567,6 @@ namespace CompanionSuite.UI.Gauntlet
             AllowanceText = string.Empty;
             ShoppingNoteText = string.Empty;
             IsShoppingOn = false;
-            ShoppingMinusEnabled = false;
-            ShoppingPlusEnabled = false;
         }
 
         private void SetShoppingEligible(bool value)
@@ -851,8 +853,8 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>
-        /// Start of a shopping-row click: logs it, then re-checks that the hero still qualifies (master switch, main party) and that
-        /// the service exists, as the Muster hand-off does; if not the row is rebuilt (hides) and the click is refused.
+        /// Start of a shopping-row click: logs it, then re-checks that the hero still qualifies (master switch, pool-funded)
+        /// and that the service exists, as the Muster hand-off does; if not the row is rebuilt (hides) and the click is refused.
         /// </summary>
         private bool BeginShopping(string button)
         {
@@ -861,23 +863,18 @@ namespace CompanionSuite.UI.Gauntlet
                 return false;
             }
 
-            if (SuiteServices.AllowanceService == null || !AllowanceSettings.Current.Enabled || !HeroEligibility.IsMainPartyCompanion(_hero))
+            if (!ShowsPoolRow())
             {
                 Rebuild();
                 ResultText = new TextObject("{=CMS_Detail_ShopNotAvailable}This hero cannot shop on their own any more.").ToString();
-                Result(button, "refused: hero is not a main-party companion or the allowance is off");
+                Result(button, "refused: hero is not paid from the pool or the allowance is off");
                 return false;
             }
 
             return true;
         }
 
-        private static string AmountLabel(AllowanceAccount account)
-        {
-            return account.Unlimited ? "unlimited" : account.Percent.ToString();
-        }
-
-        /// <summary>Bound to "Shops in towns": On/Off. Without an account, On opens one with the default amount; Off keeps the account.</summary>
+        /// <summary>Bound to "Shops in towns": On/Off. A hero without an entry counts as On; the click opens the entry and switches it.</summary>
         public void ExecuteToggleShopping()
         {
             if (!BeginShopping("shopping"))
@@ -888,13 +885,14 @@ namespace CompanionSuite.UI.Gauntlet
             AllowanceService service = SuiteServices.AllowanceService;
             AllowanceAccount account;
             bool hasAccount = service.TryGetAccount(_hero, out account);
-            string before = !hasAccount ? "no account" : account.ShopsOnOwn ? "On" : "Off";
+            string before = HeroShoppingRules.PoolShopsOn(hasAccount, hasAccount && account.ShopsOnOwn) ? "On" : "Off";
             bool after = HeroShoppingRules.ShopsAfterToggle(hasAccount, hasAccount && account.ShopsOnOwn);
             if (!hasAccount)
             {
-                account = service.OpenDefaultAccount(_hero, "player switched shopping on in the hero detail");
+                account = service.OpenDefaultAccount(_hero, "player switched shopping in the hero detail");
             }
-            else
+
+            if (account != null)
             {
                 account.SetShopsOnOwn(after);
                 service.Save(_hero, account);
@@ -902,56 +900,7 @@ namespace CompanionSuite.UI.Gauntlet
 
             string result = after ? "On" : "Off";
             SuiteLog.Line("player set shopping on own for " + HeroName + " to " + result);
-            Result("shopping", before + " -> " + result + (account != null && !hasAccount ? " (opened with " + account.Percent + " %)" : string.Empty));
-            Rebuild();
-            ResultText = string.Empty;
-        }
-
-        /// <summary>Bound to the minus button: one step less per week; on an unlimited account it turns unlimited off (the weekly amount stays).</summary>
-        public void ExecuteAllowanceMinus()
-        {
-            ChangeAllowance("allowance minus", -1);
-        }
-
-        /// <summary>Bound to the plus button: one step more per week (not available while unlimited).</summary>
-        public void ExecuteAllowancePlus()
-        {
-            ChangeAllowance("allowance plus", 1);
-        }
-
-        private void ChangeAllowance(string button, int direction)
-        {
-            if (!BeginShopping(button))
-            {
-                return;
-            }
-
-            AllowanceService service = SuiteServices.AllowanceService;
-            AllowanceAccount account;
-            bool hasAccount = service.TryGetAccount(_hero, out account);
-            bool enabled = direction > 0
-                ? HeroShoppingRules.PlusEnabled(hasAccount, hasAccount && account.Unlimited, hasAccount ? account.Percent : 0, AllowanceAccount.MaxPercent)
-                : HeroShoppingRules.MinusEnabled(hasAccount, hasAccount && account.Unlimited, hasAccount ? account.Percent : 0);
-            if (!enabled)
-            {
-                Result(button, hasAccount ? "not available: nothing to change" : "not available: no allowance account");
-                Rebuild();
-                return;
-            }
-
-            string before = AmountLabel(account);
-            if (direction < 0 && account.Unlimited)
-            {
-                account.SetUnlimited(false);
-            }
-            else
-            {
-                account.SetPercent(HeroShoppingRules.NextAmount(account.Percent, direction, AllowanceAccount.MaxPercent));
-            }
-
-            service.Save(_hero, account);
-            SuiteLog.Line("player set the income percentage for " + HeroName + " to " + AmountLabel(account));
-            Result(button, before + " -> " + AmountLabel(account));
+            Result("shopping", before + " -> " + result + (hasAccount ? string.Empty : " (entry opened)"));
             Rebuild();
             ResultText = string.Empty;
         }

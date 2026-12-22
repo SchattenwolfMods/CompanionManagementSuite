@@ -1,4 +1,3 @@
-using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Shopping;
 using Xunit;
@@ -7,55 +6,43 @@ namespace CompanionSuite.Tests
 {
     public class HeroShoppingRulesTests
     {
-        private const int Max = AllowanceAccount.MaxPercent;
-
-        [Theory]
-        [InlineData(0, 1, 1)]
-        [InlineData(10, 1, 11)]
-        [InlineData(10, -1, 9)]
-        [InlineData(1, -1, 0)]
-        [InlineData(0, -1, 0)]
-        [InlineData(Max, 1, Max)]
-        [InlineData(Max - 1, 1, Max)]
-        [InlineData(Max + 7, -1, Max - 1)]
-        [InlineData(-3, 1, 1)]
-        public void NextAmount_steps_snaps_and_clamps(int current, int direction, int expected)
-        {
-            Assert.Equal(expected, HeroShoppingRules.NextAmount(current, direction, Max));
-        }
-
         [Fact]
-        public void NextAmount_with_an_off_grid_maximum_stays_on_the_grid()
+        public void Toggle_flips_the_pool_state_and_a_hero_without_an_entry_counts_as_on()
         {
-            Assert.Equal(12, HeroShoppingRules.NextAmount(12, 1, 12));
-        }
-
-        [Fact]
-        public void Plus_needs_an_account_that_is_not_unlimited_and_below_the_maximum()
-        {
-            Assert.False(HeroShoppingRules.PlusEnabled(false, false, 0, Max));
-            Assert.False(HeroShoppingRules.PlusEnabled(true, true, 1000, Max));
-            Assert.False(HeroShoppingRules.PlusEnabled(true, false, Max, Max));
-            Assert.True(HeroShoppingRules.PlusEnabled(true, false, 0, Max));
-            Assert.True(HeroShoppingRules.PlusEnabled(true, false, Max - 1, Max));
-        }
-
-        [Fact]
-        public void Minus_needs_an_account_with_an_amount_or_unlimited()
-        {
-            Assert.False(HeroShoppingRules.MinusEnabled(false, false, 1000));
-            Assert.False(HeroShoppingRules.MinusEnabled(true, false, 0));
-            Assert.True(HeroShoppingRules.MinusEnabled(true, false, 500));
-            Assert.True(HeroShoppingRules.MinusEnabled(true, true, 0));
-        }
-
-        [Fact]
-        public void Toggle_turns_on_without_an_account_and_flips_with_one()
-        {
-            Assert.True(HeroShoppingRules.ShopsAfterToggle(false, false));
-            Assert.True(HeroShoppingRules.ShopsAfterToggle(false, true));
+            Assert.True(HeroShoppingRules.PoolShopsOn(false, false));
+            Assert.True(HeroShoppingRules.PoolShopsOn(true, true));
+            Assert.False(HeroShoppingRules.PoolShopsOn(true, false));
+            Assert.False(HeroShoppingRules.ShopsAfterToggle(false, false));
             Assert.False(HeroShoppingRules.ShopsAfterToggle(true, true));
             Assert.True(HeroShoppingRules.ShopsAfterToggle(true, false));
+        }
+
+        [Fact]
+        public void The_pool_row_is_for_eligible_non_leaders_only()
+        {
+            Assert.True(HeroShoppingRules.ShowsPoolRow(true, false));
+            Assert.False(HeroShoppingRules.ShowsPoolRow(true, true));
+            Assert.False(HeroShoppingRules.ShowsPoolRow(false, false));
+            Assert.False(HeroShoppingRules.ShowsPoolRow(false, true));
+        }
+
+        [Fact]
+        public void Unlimited_never_counts_for_a_pool_funded_hero()
+        {
+            Assert.False(HeroShoppingRules.UnlimitedCounts(true, true));
+            Assert.False(HeroShoppingRules.UnlimitedCounts(false, true));
+            Assert.True(HeroShoppingRules.UnlimitedCounts(true, false));
+            Assert.False(HeroShoppingRules.UnlimitedCounts(false, false));
+        }
+
+        [Fact]
+        public void Pool_note_is_pool_off_at_zero_percent_whatever_else_applies()
+        {
+            Assert.Equal(ShoppingNote.PoolOff, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.None, 0, 500));
+            Assert.Equal(ShoppingNote.PoolOff, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 0, 0));
+            Assert.Equal(ShoppingNote.BalanceEmpty, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 5, 500));
+            Assert.Equal(ShoppingNote.WeeklyZero, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.BalanceEmpty, 5, 0));
+            Assert.Equal(ShoppingNote.None, HeroShoppingRules.PoolNoteFor(MainPartyShoppingSkip.None, 5, 500));
         }
 
         [Fact]

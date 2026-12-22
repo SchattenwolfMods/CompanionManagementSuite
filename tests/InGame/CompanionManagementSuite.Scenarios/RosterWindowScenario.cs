@@ -528,6 +528,11 @@ namespace CompanionManagementSuite.Scenarios
                 yield return step;
             }
 
+            foreach (ScenarioStep step in CheckPoolRow(ctx, tag, o, stateKey == 6))
+            {
+                yield return step;
+            }
+
             o.Vm.ExecuteClose();
             bool closed = false;
             foreach (ScenarioStep step in WaitClosed(r => closed = r))
@@ -536,6 +541,87 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             ctx.Check(tag + ".closed", closed, "VM close command pops the roster screen", closed ? "popped" : "still " + ScreenManager.TopScreen);
+        }
+
+        /// <summary>
+        /// T-0707 pool row above the grid: fixed row height and box widths, title / slider / value / live line side by side without
+        /// overlap, the row ends above the grid. With <paramref name="moveSlider"/> the real slider widget is moved to 10 and back to 0:
+        /// the stored percent and the live line follow at once (one screenshot with the pool on). The percent found is restored.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckPoolRow(IScenarioContext ctx, string tag, Opened o, bool moveSlider)
+        {
+            AllowanceService service = SuiteServices.AllowanceService;
+            bool expected = service != null && AllowanceSettings.Current.Enabled;
+            Widget row = o.Root.FindChild("PoolRow", true);
+            bool shown = row != null && row.IsRecursivelyVisible();
+            ctx.Check(tag + ".pool.visibility", shown == expected, "the pool row is visible exactly with the allowance on (" + expected + ")", "visible " + shown);
+            if (!expected || !shown)
+            {
+                yield break;
+            }
+
+            float scale = o.Root.Context.Scale;
+            Widget title = o.Root.FindChild("PoolTitleBox", true);
+            Widget sliderBox = o.Root.FindChild("PoolSliderBox", true);
+            Widget value = o.Root.FindChild("PoolValue", true);
+            TextWidget live = o.Root.FindChild("PoolLive", true) as TextWidget;
+            Widget label = o.Root.FindChild("PoolPercentLabel", true);
+            SliderWidget slider = o.Root.FindChild("PoolSlider", true) as SliderWidget;
+            Widget clip = o.Root.FindChild("ClipRect", true);
+            if (title == null || sliderBox == null || value == null || live == null || label == null || slider == null || clip == null)
+            {
+                ctx.Check(tag + ".pool.widgets", false, "all pool row widgets and ClipRect exist", "a widget is missing");
+                yield break;
+            }
+
+            ctx.Check(tag + ".pool.fixed-sizes", Math.Abs(Height(row) - 66 * scale) <= 1.5f && Math.Abs(Width(title) - 190 * scale) <= 1.5f
+                && Math.Abs(Width(sliderBox) - 400 * scale) <= 1.5f && Math.Abs(Width(value) - 70 * scale) <= 1.5f && Math.Abs(Width(live) - 420 * scale) <= 1.5f,
+                "row height 66 and widths 190 / 400 / 70 / 420 units whatever the texts are",
+                "row " + Height(row) + ", title " + Width(title) + ", slider " + Width(sliderBox) + ", value " + Width(value) + ", live " + Width(live) + " px at scale " + scale);
+            ctx.Check(tag + ".pool.no-overlap", title.GlobalPosition.X + title.Size.X <= sliderBox.GlobalPosition.X + 0.5f
+                && sliderBox.GlobalPosition.X + sliderBox.Size.X <= value.GlobalPosition.X + 0.5f
+                && value.GlobalPosition.X + value.Size.X <= live.GlobalPosition.X + 0.5f
+                && IsInside(slider, sliderBox),
+                "title, slider, value and live line are side by side and the slider stays inside its box",
+                "title x " + title.GlobalPosition.X + ", slider x " + sliderBox.GlobalPosition.X + ", value x " + value.GlobalPosition.X + ", live x " + live.GlobalPosition.X);
+            ctx.Check(tag + ".pool.above-grid", IsInside(row, o.Root) && label.GlobalPosition.Y + label.Size.Y <= row.GlobalPosition.Y + row.Size.Y + 0.5f
+                && row.GlobalPosition.Y + row.Size.Y <= clip.GlobalPosition.Y + 0.5f,
+                "the row is inside the window and ends above the grid",
+                "row bottom " + (row.GlobalPosition.Y + row.Size.Y) + ", grid top " + clip.GlobalPosition.Y);
+
+            if (!moveSlider)
+            {
+                yield break;
+            }
+
+            int found = service.EquipPoolPercent;
+            try
+            {
+                slider.ValueInt = 10;
+                yield return ScenarioStep.Ticks(3);
+                bool recipient;
+                EquipPoolPreview pool = service.PreviewEquipPool(Hero.MainHero, out recipient);
+                string expectedLine = new TextObject("{=CMS_Pool_Line}{N} heroes x {M} gold per week")
+                    .SetTextVariable("N", pool.Recipients).SetTextVariable("M", pool.Share).ToString();
+                ctx.Check(tag + ".pool.slider-on", service.EquipPoolPercent == 10 && pool.Recipients > 0 && live.Text == expectedLine,
+                    "moving the slider to 10 stores 10 % and the live line shows '" + expectedLine + "'",
+                    "stored " + service.EquipPoolPercent + ", recipients " + pool.Recipients + ", line '" + live.Text + "'");
+                foreach (ScenarioStep step in ctx.Screenshot("roster-pool-on"))
+                {
+                    yield return step;
+                }
+
+                slider.ValueInt = 0;
+                yield return ScenarioStep.Ticks(3);
+                string off = new TextObject("{=CMS_Pool_LineOff}off").ToString();
+                ctx.Check(tag + ".pool.slider-off", service.EquipPoolPercent == 0 && live.Text == off,
+                    "moving the slider to 0 stores 0 and the live line shows '" + off + "'",
+                    "stored " + service.EquipPoolPercent + ", line '" + live.Text + "'");
+            }
+            finally
+            {
+                service.EquipPoolPercent = found;
+            }
         }
 
         private static readonly string[] CombatIconSprites =
@@ -1318,39 +1404,40 @@ namespace CompanionManagementSuite.Scenarios
         }
 
         /// <summary>
-        /// D19 shopping row. Party leader: row hidden. Main-party companion: row visible; the toggle is clicked twice (from "no account"
-        /// it opens one with the MCM default and the second click keeps it with shopping off), plus and minus change the weekly amount by
-        /// one step, an unlimited account disables plus and minus turns unlimited off, and an empty balance shows a note. The account is
-        /// restored by the caller's finally.
+        /// D19 shopping row (T-0707). Party leader: row hidden. Pool-funded hero: row visible without a percent stepper; the toggle is
+        /// clicked twice (no account counts as On, so the first click opens a 0 % account with shopping off and the second turns it on),
+        /// the text names the pool share and the saved gold, an unlimited flag is ignored, an empty balance shows a note and a pool at
+        /// 0 % says that nothing is spent. Account and pool percent are restored.
         /// </summary>
         private static IEnumerable<ScenarioStep> CheckShoppingRow(DetailRun r, CompanionSuiteBehavior behavior, bool isLeader)
         {
             IScenarioContext ctx = r.Ctx;
             AllowanceService service = SuiteServices.AllowanceService;
-            bool expected = !isLeader && service != null && AllowanceSettings.Current.Enabled && HeroEligibility.IsMainPartyCompanion(r.Hero);
+            bool expected = !isLeader && service != null && AllowanceSettings.Current.Enabled && service.IsEligible(r.Hero);
             Widget row = r.Find("DetailAllowanceRow");
             Widget toggle = r.Find("DetailShoppingButton");
             bool shown = row != null && row.IsRecursivelyVisible() && toggle != null && toggle.IsRecursivelyVisible();
             ctx.Check(r.Id("shopping.visibility"), shown == expected && r.Vm.ShowShoppingRow == expected,
-                "the shopping row is visible exactly for a main-party companion with the allowance on (" + expected + "; the party leader never)",
+                "the shopping row is visible exactly for a pool-funded hero with the allowance on (" + expected + "; a party leader never)",
                 "widget visible " + shown + ", VM " + r.Vm.ShowShoppingRow);
-            if (!expected || service == null)
+            if (!expected)
             {
                 yield break;
             }
 
+            ctx.Check(r.Id("shopping.no-stepper"), r.Find("DetailAllowanceMinusButton") == null && r.Find("DetailAllowancePlusButton") == null,
+                "the row has no percent stepper", "a stepper button exists");
+
             // Toggle twice from whatever was found.
             bool had = r.AccountHad;
-            bool on = r.AccountHad && r.AccountShops;
-            int keptWeekly = r.AccountHad ? r.AccountWeekly : AllowanceSettings.Current.AutonomousDefaultPercent;
+            bool on = HeroShoppingRules.PoolShopsOn(r.AccountHad, r.AccountShops);
+            int keptWeekly = r.AccountHad ? r.AccountWeekly : 0;
             bool keptUnlimited = r.AccountHad && r.AccountUnlimited;
             int keptBalance = r.AccountHad ? r.AccountBalance : 0;
             for (int click = 1; click <= 2; click++)
             {
-                string before = !had ? "no account" : on ? "On" : "Off";
+                string before = on ? "On" : "Off";
                 bool after = HeroShoppingRules.ShopsAfterToggle(had, on);
-                bool openedNow = !had;
-                bool wasOpen = had;
                 foreach (ScenarioStep step in ClickInDetail(r, "shopping.toggle" + click, r.Find("DetailShoppingButton"),
                     () =>
                     {
@@ -1360,14 +1447,9 @@ namespace CompanionManagementSuite.Scenarios
                             return "account " + AccountState(r.Hero) + ", expected shops " + after;
                         }
 
-                        if (openedNow && (a.Percent != AllowanceSettings.Current.AutonomousDefaultPercent || a.Balance != 0 || a.Unlimited))
+                        if (a.Percent != keptWeekly || a.Unlimited != keptUnlimited || a.Balance != keptBalance)
                         {
-                            return "opened account is not the default (weekly " + AllowanceSettings.Current.AutonomousDefaultPercent + ", balance 0): " + AccountState(r.Hero);
-                        }
-
-                        if (wasOpen && (a.Percent != keptWeekly || a.Unlimited != keptUnlimited || a.Balance != keptBalance))
-                        {
-                            return "the toggle changed more than ShopsOnOwn: " + AccountState(r.Hero);
+                            return "expected weekly " + keptWeekly + ", unlimited " + keptUnlimited + ", balance " + keptBalance + ": " + AccountState(r.Hero);
                         }
 
                         return r.Vm.IsShoppingOn == after ? null : "VM IsShoppingOn " + r.Vm.IsShoppingOn;
@@ -1386,50 +1468,6 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check(r.Id("shopping.toggle.account-kept"), ReadAccount(r.Hero) != null,
                 "switching shopping off keeps the account (it is the already-considered marker)", AccountState(r.Hero));
 
-            // Plus / minus on a known account.
-            foreach (ScenarioStep step in ArrangeAccount(r, 10, false, 400, true))
-            {
-                yield return step;
-            }
-
-            ctx.Check(r.Id("shopping.amount-text"), r.Vm.AllowanceText.StartsWith("10 % ") && r.Vm.AllowanceText.Contains("400"),
-                "the amount text starts with the income percentage and names the reserved balance", "'" + r.Vm.AllowanceText + "'");
-            foreach (ScenarioStep step in ClickInDetail(r, "shopping.plus", r.Find("DetailAllowancePlusButton"),
-                () => ReadAccount(r.Hero) != null && ReadAccount(r.Hero).Percent == 11 && ReadAccount(r.Hero).Balance == 400 ? null : "account " + AccountState(r.Hero),
-                () => r.Vm.AllowanceText.StartsWith("11 % ") ? null : "text '" + r.Vm.AllowanceText + "'",
-                "UI click: hero detail allowance plus " + r.Name,
-                "UI result: hero detail allowance plus " + r.Name + ": 10 -> 11"))
-            {
-                yield return step;
-            }
-
-            foreach (ScenarioStep step in ClickInDetail(r, "shopping.minus", r.Find("DetailAllowanceMinusButton"),
-                () => ReadAccount(r.Hero) != null && ReadAccount(r.Hero).Percent == 10 ? null : "account " + AccountState(r.Hero),
-                () => r.Vm.AllowanceText.StartsWith("10 % ") ? null : "text '" + r.Vm.AllowanceText + "'",
-                "UI click: hero detail allowance minus " + r.Name,
-                "UI result: hero detail allowance minus " + r.Name + ": 11 -> 10"))
-            {
-                yield return step;
-            }
-
-            // Unlimited: plus is disabled, minus turns unlimited off and keeps the weekly amount.
-            foreach (ScenarioStep step in ArrangeAccount(r, 10, true, 400, true))
-            {
-                yield return step;
-            }
-
-            Widget plus = r.Find("DetailAllowancePlusButton");
-            ctx.Check(r.Id("shopping.unlimited-plus-disabled"), plus != null && !plus.IsEnabled && !r.Vm.ShoppingPlusEnabled,
-                "with an unlimited account plus is disabled", plus == null ? "button missing" : "enabled " + plus.IsEnabled);
-            foreach (ScenarioStep step in ClickInDetail(r, "shopping.unlimited-minus", r.Find("DetailAllowanceMinusButton"),
-                () => ReadAccount(r.Hero) != null && !ReadAccount(r.Hero).Unlimited && ReadAccount(r.Hero).Percent == 10 ? null : "account " + AccountState(r.Hero),
-                null,
-                "UI click: hero detail allowance minus " + r.Name,
-                "UI result: hero detail allowance minus " + r.Name + ": unlimited -> 10"))
-            {
-                yield return step;
-            }
-
             // The note depends on Equip level, balance and the player's gold against the reserve, so all three are arranged (put back in the
             // finally of CheckDetailForHero): Equip Auto, gold well above the reserve.
             CompanionProfile arranged = behavior.GetProfile(r.Hero);
@@ -1444,37 +1482,70 @@ namespace CompanionManagementSuite.Scenarios
             r.GoldChanged = true;
             SetPlayerGold(PlayerReserve.Current() + 20000);
 
-            // Negative case: something saved, gold above the reserve, Equip Auto -> nothing blocks buying, no note.
-            foreach (ScenarioStep step in ArrangeAccount(r, 1000, false, 400, true))
+            int percentFound = service.EquipPoolPercent;
+            try
             {
-                yield return step;
-            }
+                service.EquipPoolPercent = 10;
+                bool recipient;
+                EquipPoolPreview pool = service.PreviewEquipPool(r.Hero, out recipient);
+                int share = recipient ? pool.Share : 0;
 
-            Widget quietNote = r.Find("DetailShoppingNote");
-            Widget quietRow = r.Find("DetailAllowanceRow");
-            ctx.Check(r.Id("shopping.no-note"), quietRow != null && quietRow.IsRecursivelyVisible() && !r.Vm.ShowShoppingNote && r.Vm.ShoppingNoteText.Length == 0 && (quietNote == null || !quietNote.IsRecursivelyVisible()),
-                "with the row visible, a balance above 0, gold above the reserve and Equip Auto no note shows",
-                "'" + r.Vm.ShoppingNoteText + "', show " + r.Vm.ShowShoppingNote);
-
-            // Empty balance: the one thing that blocks buying is the balance, so exactly that note shows; the geometry check then covers row plus note.
-            foreach (ScenarioStep step in ArrangeAccount(r, 1000, false, 0, true))
-            {
-                yield return step;
-            }
-
-            string expectedNote = new TextObject("{=CMS_Detail_ShopNoteEmpty}Nothing saved yet: the next allowance day adds {AMOUNT} gold.")
-                .SetTextVariable("AMOUNT", 1000).ToString();
-            Widget note = r.Find("DetailShoppingNote");
-            ctx.Check(r.Id("shopping.note"), r.Vm.ShowShoppingNote && note != null && note.IsRecursivelyVisible() && r.Vm.ShoppingNoteText == expectedNote,
-                "an empty balance (1000 weekly, gold above the reserve, Equip Auto) shows exactly the 'nothing saved yet' note '" + expectedNote + "'",
-                "'" + r.Vm.ShoppingNoteText + "', visible " + (note != null && note.IsRecursivelyVisible()));
-            CheckDetailGeometry(ctx, r.Id("geometry.detail-shopping-note"), r.O.Root, "shopping row with note");
-            if (r.Tag == "first")
-            {
-                foreach (ScenarioStep step in ctx.Screenshot("roster-detail-shopping"))
+                // Negative case: something saved, gold above the reserve, Equip Auto -> nothing blocks buying, no note. The stored
+                // unlimited flag is ignored for a pool-funded hero.
+                foreach (ScenarioStep step in ArrangeAccount(r, 0, true, 400, true))
                 {
                     yield return step;
                 }
+
+                string expectedText = new TextObject("{=CMS_Detail_PoolShare}Weekly pool share: {SHARE} gold. Saved: {SAVED} gold")
+                    .SetTextVariable("SHARE", share).SetTextVariable("SAVED", 400).ToString();
+                ctx.Check(r.Id("shopping.amount-text"), r.Vm.AllowanceText == expectedText,
+                    "the text names the pool share and the saved gold, unlimited ignored: '" + expectedText + "'", "'" + r.Vm.AllowanceText + "'");
+
+                Widget quietNote = r.Find("DetailShoppingNote");
+                Widget quietRow = r.Find("DetailAllowanceRow");
+                ctx.Check(r.Id("shopping.no-note"), quietRow != null && quietRow.IsRecursivelyVisible() && !r.Vm.ShowShoppingNote && r.Vm.ShoppingNoteText.Length == 0 && (quietNote == null || !quietNote.IsRecursivelyVisible()),
+                    "with the row visible, a balance above 0, gold above the reserve and Equip Auto no note shows",
+                    "'" + r.Vm.ShoppingNoteText + "', show " + r.Vm.ShowShoppingNote);
+
+                // Empty balance: the one thing that blocks buying is the balance, so exactly that note shows; the geometry check then covers row plus note.
+                foreach (ScenarioStep step in ArrangeAccount(r, 0, false, 0, true))
+                {
+                    yield return step;
+                }
+
+                string expectedNote = share > 0
+                    ? new TextObject("{=CMS_Detail_ShopNoteEmpty}Nothing saved yet: the next allowance day adds {AMOUNT} gold.")
+                        .SetTextVariable("AMOUNT", share).ToString()
+                    : new TextObject("{=CMS_Detail_ShopNoteZero}Nothing saved yet: the weekly amount is 0, so nothing is added.").ToString();
+                Widget note = r.Find("DetailShoppingNote");
+                ctx.Check(r.Id("shopping.note"), r.Vm.ShowShoppingNote && note != null && note.IsRecursivelyVisible() && r.Vm.ShoppingNoteText == expectedNote,
+                    "an empty balance (pool 10 %, gold above the reserve, Equip Auto) shows exactly the note '" + expectedNote + "'",
+                    "'" + r.Vm.ShoppingNoteText + "', visible " + (note != null && note.IsRecursivelyVisible()));
+                CheckDetailGeometry(ctx, r.Id("geometry.detail-shopping-note"), r.O.Root, "shopping row with note");
+                if (r.Tag == "first")
+                {
+                    foreach (ScenarioStep step in ctx.Screenshot("roster-detail-shopping"))
+                    {
+                        yield return step;
+                    }
+                }
+
+                // Pool off: saved gold is shown as not spent and the note says so.
+                service.EquipPoolPercent = 0;
+                foreach (ScenarioStep step in ArrangeAccount(r, 0, false, 400, true))
+                {
+                    yield return step;
+                }
+
+                string offText = new TextObject("{=CMS_Detail_PoolShareOff}Pool off. Saved: {SAVED} gold (not spent)").SetTextVariable("SAVED", 400).ToString();
+                string offNote = new TextObject("{=CMS_Detail_ShopNotePoolOff}The equipment pool is off: nothing is bought. Set it above the hero tiles.").ToString();
+                ctx.Check(r.Id("shopping.pool-off"), r.Vm.AllowanceText == offText && r.Vm.ShoppingNoteText == offNote,
+                    "with the pool at 0 % the row says the saved gold is not spent", "'" + r.Vm.AllowanceText + "' / '" + r.Vm.ShoppingNoteText + "'");
+            }
+            finally
+            {
+                service.EquipPoolPercent = percentFound;
             }
 
             // Put the arranged state back here (the finally of CheckDetailForHero stays as the safety net).

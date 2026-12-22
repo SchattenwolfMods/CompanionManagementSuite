@@ -177,8 +177,6 @@
     <string id="CMS_Allowance_HintWithPurse" text="{TEXT} {PURSE}" />
     <string id="CMS_Allowance_HintPercent" text="Anteil am wöchentlichen Netto-Einkommen des Clans (Schnitt der letzten 21 Tage), der jede Woche für diesen Anführer reserviert wird. Ohne Überschuss wird nichts reserviert. Der Anführer gibt nie etwas unter deiner Reserve aus (siehe Mod-Optionen). 0 schaltet das Einkaufen aus. Alle Budgets zusammen: {TOTAL} % des Einkommens." />
     <string id="CMS_Allowance_McmAutonomousDefaultPctHint" text="Anteil am wöchentlichen Netto-Einkommen des Clans (in %), den der Schalter Autonom setzt und mit dem ein Gefährte in deiner Gruppe startet, der noch kein Budget hat. Wer schon eines hat, behält es." />
-    <string id="CMS_Detail_ShopPercent" text="{PERCENT} % des Einkommens, {SAVED} reserviert" />
-    <string id="CMS_Detail_ShopStepHintPct" text="Ändert das Budget in Schritten von {STEP} % des wöchentlichen Netto-Einkommens des Clans; dieser Anteil wird an jedem Budgettag reserviert. Minus bei unbegrenztem Budget schaltet unbegrenzt aus." />
     <!-- Diagnostics (MCM) -->
     <string id="CMS_Diag_McmProofLog" text="Nachweis-Protokoll" />
     <string id="CMS_Diag_McmProofLogHint" text="Schreibt ins Sitzungsprotokoll, was belegt, dass ein Feature funktioniert: Entscheidungen, Ergebnisse (vorher -> nachher), Klicks, Gründe fürs Überspringen. Eine Zeile pro echtem Ereignis. Aus: nur Kopfzeile, Warnungen, Fehler und die Tageszusammenfassungen." />
@@ -363,15 +361,21 @@
     <string id="CMS_Detail_MusterNotAvailable" text="Dieser Held kann den Musterplan nicht mehr nutzen." />
     <string id="CMS_Detail_ShopOn" text="Städte-Einkauf: An" />
     <string id="CMS_Detail_ShopOff" text="Städte-Einkauf: Aus" />
-    <string id="CMS_Detail_ShopNoAllowance" text="Noch kein Budget" />
-    <string id="CMS_Detail_ShopUnlimited" text="Budget: unbegrenzt" />
     <string id="CMS_Detail_ShopHint" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Der Einkauf wird aus deiner Börse bezahlt, höchstens bis zum zurückgelegten Budget. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
-    <string id="CMS_Detail_ShopHintUnlimited" text="Beim Betreten einer Stadt nimmt dieser Held zuerst bessere Ausrüstung aus deinem Inventar und kauft dann auf dem Markt ein. Der Einkauf wird aus deiner Börse bezahlt; das Budget ist unbegrenzt. Solange dein Gold bei oder unter der Reserve von {RESERVE} liegt, wird nichts gekauft." />
     <string id="CMS_Detail_ShopNoteAutoEquip" text="Auto-Ausrüstung ist aus, deshalb kauft dieser Held nicht ein." />
     <string id="CMS_Detail_ShopNoteReserve" text="Es wird nichts gekauft, solange dein Gold bei oder unter der Reserve von {RESERVE} liegt." />
     <string id="CMS_Detail_ShopNoteEmpty" text="Noch nichts zurückgelegt: am nächsten Budgettag kommen {AMOUNT} Gold dazu." />
     <string id="CMS_Detail_ShopNoteZero" text="Noch nichts zurückgelegt: das Wochenbudget ist 0, es kommt nichts dazu." />
     <string id="CMS_Detail_ShopNotAvailable" text="Dieser Held kann nicht mehr selbst einkaufen." />
+    <string id="CMS_Detail_PoolShare" text="Wöchentlicher Pool-Anteil: {SHARE} Gold. Gespart: {SAVED} Gold" />
+    <string id="CMS_Detail_PoolShareOff" text="Pool aus. Gespart: {SAVED} Gold (wird nicht ausgegeben)" />
+    <string id="CMS_Detail_ShopNotePoolOff" text="Der Ausrüstungs-Pool ist aus: Es wird nichts gekauft. Einstellen über den Heldenkacheln." />
+    <string id="CMS_Pool_Title" text="Ausrüstungs-Pool" />
+    <string id="CMS_Pool_Percent" text="% des durchschnittlichen wöchentlichen Nettoeinkommens (letzte 3 Wochen)" />
+    <string id="CMS_Pool_Line" text="{N} Helden x {M} Gold pro Woche" />
+    <string id="CMS_Pool_LineNone" text="0 Helden" />
+    <string id="CMS_Pool_LineOff" text="aus" />
+    <string id="CMS_Pool_Hint" text="Wird jede Woche gleich auf die Helden verteilt, die ihre Ausrüstung selbst kaufen: Gefährten in deinem Trupp, Statthalter in einer Stadt und untätige Helden in einer Stadt. Helden in anderen Clan-Trupps sind noch nicht dabei. Helden in Burgen sind nicht dabei. Änderungen gelten ab dem nächsten Budgettag. Bei 0 ist der Pool aus und das gesparte Gold dieser Helden wird nicht ausgegeben." />
     <string id="CMS_Detail_ResEquipped" text="{COUNT} Ausrüstungsplatz/-plätze aktualisiert." />
     <string id="CMS_Detail_ResEquipNothing" text="Im Gruppeninventar wurde nichts Besseres gefunden." />
     <string id="CMS_Detail_ResDeveloped" text="{COUNT} Entwicklungsänderung(en) angewendet." />

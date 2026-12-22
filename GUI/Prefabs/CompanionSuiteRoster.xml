@@ -276,8 +276,8 @@
                                     </ButtonWidget>
                                   </Children>
                                 </ListPanel>
-                                <!--Shopping row (D19, main-party companions only): toggle, weekly amount with minus/plus, and a note line when something blocks buying.
-                                    Fitted to the 405 px controls column: the toggle on its own line, then minus / amount / plus (38 + 4 + 308 + 4 + 38 = 392 incl. margins, text 308).-->
+                                <!--Shopping row (D19, pool-funded heroes: main-party companions, governors, idle heroes): the toggle on its own
+                                    line, then the read-only weekly pool share with the saved balance (wraps within the 400 px).-->
                                 <ListPanel Id="DetailAllowanceRow" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" MarginTop="4" IsVisible="@ShowShoppingRow" StackLayout.LayoutMethod="VerticalTopToBottom">
                                   <Children>
                                     <ButtonWidget Id="DetailShoppingButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="38" Brush="ButtonBrush2" IsSelected="@IsShoppingOn" Command.Click="ExecuteToggleShopping" UpdateChildrenStates="true">
@@ -286,23 +286,7 @@
                                         <HintWidget DataSource="{ShoppingHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                       </Children>
                                     </ButtonWidget>
-                                    <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="4" StackLayout.LayoutMethod="HorizontalLeftToRight">
-                                      <Children>
-                                        <ButtonWidget Id="DetailAllowanceMinusButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="38" SuggestedHeight="38" Brush="ButtonBrush1" IsEnabled="@ShoppingMinusEnabled" Command.Click="ExecuteAllowanceMinus" UpdateChildrenStates="true">
-                                          <Children>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="-" />
-                                            <HintWidget DataSource="{AllowanceStepHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
-                                          </Children>
-                                        </ButtonWidget>
-                                        <TextWidget Id="DetailAllowanceText" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="308" SuggestedHeight="38" MarginLeft="4" MarginRight="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Text="@AllowanceText" />
-                                        <ButtonWidget Id="DetailAllowancePlusButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="38" SuggestedHeight="38" Brush="ButtonBrush1" IsEnabled="@ShoppingPlusEnabled" Command.Click="ExecuteAllowancePlus" UpdateChildrenStates="true">
-                                          <Children>
-                                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Text="+" />
-                                            <HintWidget DataSource="{AllowanceStepHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
-                                          </Children>
-                                        </ButtonWidget>
-                                      </Children>
-                                    </ListPanel>
+                                    <TextWidget Id="DetailAllowanceText" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" Text="@AllowanceText" />
                                   </Children>
                                 </ListPanel>
                                 <TextWidget Id="DetailShoppingNote" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@ShowShoppingNote" Text="@ShoppingNoteText" />
@@ -456,7 +440,44 @@
                     <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@ShowRows">
                       <Children>
 
-                        <Widget Id="GridArea" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginBottom="34">
+                        <!--Equipment pool row (T-0707): fixed heights and fixed label widths, so the slider never moves with a text.
+                            Line 1: title (hint: who is included) / slider 0..50 / percent / live line. Line 2: what the percent is of.-->
+                        <Widget Id="PoolRow" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="66" VerticalAlignment="Top" IsVisible="@ShowPool">
+                          <Children>
+                            <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" SuggestedHeight="42" HorizontalAlignment="Center" VerticalAlignment="Top" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                              <Children>
+                                <Widget Id="PoolTitleBox" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="190" SuggestedHeight="42">
+                                  <Children>
+                                    <TextWidget Id="PoolTitle" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Clan.Tuple.Name.Text" Brush.FontSize="18" Brush.TextVerticalAlignment="Center" Text="@PoolTitleText" />
+                                    <HintWidget DataSource="{PoolHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                  </Children>
+                                </Widget>
+                                <!--Same widget structure as the vanilla wage cap slider (also used by the Clan panel allowance slider)-->
+                                <Widget Id="PoolSliderBox" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42">
+                                  <Children>
+                                    <SliderWidget Id="PoolSlider" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" VerticalAlignment="Center" Filler="Filler" Handle="SliderHandle" MaxValueInt="@PoolMaxPercent" MinValueInt="0" ValueInt="@PoolPercent" IsDiscrete="true" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" DoNotUpdateHandleSize="true">
+                                      <Children>
+                                        <ImageWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="362" SuggestedHeight="38" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="SPClan.Slider.Canvas" />
+                                        <ImageWidget Id="Filler" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="345" SuggestedHeight="35" VerticalAlignment="Center" Brush="SPClan.Slider.Fill" ClipContents="true" UpdateChildrenStates="true">
+                                          <Children>
+                                            <ImageWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="345" SuggestedHeight="35" HorizontalAlignment="Left" VerticalAlignment="Center" Brush="SPClan.Slider.Fill" />
+                                          </Children>
+                                        </ImageWidget>
+                                        <ImageWidget WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="400" SuggestedHeight="42" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="SPClan.Slider.Frame" />
+                                        <ImageWidget Id="SliderHandle" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="14" SuggestedHeight="38" HorizontalAlignment="Left" VerticalAlignment="Center" Brush="SPClan.Slider.Handle" DoNotAcceptEvents="true" />
+                                      </Children>
+                                    </SliderWidget>
+                                  </Children>
+                                </Widget>
+                                <TextWidget Id="PoolValue" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="70" SuggestedHeight="42" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="@PoolValueText" />
+                                <TextWidget Id="PoolLive" DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="420" SuggestedHeight="42" Brush="Popup.Description.Text" Brush.FontSize="18" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@PoolLineText" />
+                              </Children>
+                            </ListPanel>
+                            <TextWidget Id="PoolPercentLabel" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginTop="42" Brush="Popup.Description.Text" Brush.FontSize="14" Brush.TextHorizontalAlignment="Center" Text="@PoolPercentLabelText" />
+                          </Children>
+                        </Widget>
+
+                        <Widget Id="GridArea" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginTop="@GridTop" MarginBottom="34">
                           <Children>
                             <ScrollablePanel Id="HeroScroll" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\HeroList" VerticalScrollbar="..\HeroScrollbar\Scrollbar">
                               <Children>

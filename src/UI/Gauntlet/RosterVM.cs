@@ -1,4 +1,5 @@
 using System;
+using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
 using CompanionSuite.Equip;
@@ -6,6 +7,7 @@ using CompanionSuite.Integration;
 using CompanionSuite.Persistence;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
+using TaleWorlds.Core.ViewModelCollection.Information;
 using TaleWorlds.Library;
 using TaleWorlds.Localization;
 
@@ -599,6 +601,93 @@ namespace CompanionSuite.UI.Gauntlet
             SuiteLog.UiResult(surface, "release all", before + " -> " + DescribeLocks(behavior.PlayerArmor));
         }
 
+        #region Equipment pool row (T-0707)
+
+        private string _poolLineText = string.Empty;
+        private string _poolValueText = string.Empty;
+        private int _poolPercent;
+        private bool _showPool;
+
+        [DataSourceProperty] public string PoolTitleText { get; } = new TextObject("{=CMS_Pool_Title}Equipment pool").ToString();
+
+        [DataSourceProperty] public string PoolPercentLabelText { get; } = new TextObject("{=CMS_Pool_Percent}% of average weekly net income (last 3 weeks)").ToString();
+
+        [DataSourceProperty] public HintViewModel PoolHint { get; } = new HintViewModel(new TextObject("{=CMS_Pool_Hint}Split equally each week among the heroes who buy their own gear: companions in your party, governors in a town and idle heroes in a town. Heroes in other clan parties are not included yet. Heroes in castles are not included. Changes apply at the next allowance day. At 0 the pool is off and saved gold of these heroes is not spent."));
+
+        [DataSourceProperty] public int PoolMaxPercent { get { return EquipPool.MaxPercent; } }
+
+        [DataSourceProperty] public bool ShowPool { get { return _showPool; } }
+
+        /// <summary>Top margin of the tile grid: the height of the pool row while it shows.</summary>
+        [DataSourceProperty] public int GridTop { get { return _showPool ? 70 : 0; } }
+
+        [DataSourceProperty] public string PoolLineText { get { return _poolLineText; } }
+
+        [DataSourceProperty] public string PoolValueText { get { return _poolValueText; } }
+
+        /// <summary>Bound to the slider. A change is stored at once (it applies at the next payday) and the live line follows.</summary>
+        [DataSourceProperty]
+        public int PoolPercent
+        {
+            get { return _poolPercent; }
+            set
+            {
+                AllowanceService service = SuiteServices.AllowanceService;
+                int percent = EquipPool.ClampPercent(value);
+                if (service == null || !_showPool || percent == _poolPercent)
+                {
+                    return;
+                }
+
+                int before = _poolPercent;
+                service.EquipPoolPercent = percent;
+                RefreshPool();
+                SuiteLog.UiResult("roster", "equipment pool", before + " % -> " + percent + " %, '" + _poolLineText + "'");
+            }
+        }
+
+        /// <summary>Re-reads the setting and recounts the recipients; hidden while the allowance master switch is off.</summary>
+        private void RefreshPool()
+        {
+            AllowanceService service = SuiteServices.AllowanceService;
+            _showPool = service != null && AllowanceSettings.Current.Enabled && Campaign.Current != null;
+            _poolPercent = 0;
+            _poolLineText = string.Empty;
+            _poolValueText = string.Empty;
+            if (_showPool)
+            {
+                bool unused;
+                EquipPoolPreview preview = service.PreviewEquipPool(null, out unused);
+                _poolPercent = preview.Percent;
+                _poolValueText = preview.Percent + " %";
+                _poolLineText = PoolLine(preview);
+                SuiteLog.Line("roster pool line: P " + preview.Percent + " %, pool " + preview.Pool + ", heroes " + preview.Recipients
+                    + ", share " + preview.Share);
+            }
+
+            OnPropertyChanged("ShowPool");
+            OnPropertyChanged("GridTop");
+            OnPropertyChangedWithValue(_poolPercent, "PoolPercent");
+            OnPropertyChangedWithValue(_poolValueText, "PoolValueText");
+            OnPropertyChangedWithValue(_poolLineText, "PoolLineText");
+        }
+
+        private static string PoolLine(EquipPoolPreview preview)
+        {
+            switch (preview.Kind)
+            {
+                case PoolLineKind.Off:
+                    return new TextObject("{=CMS_Pool_LineOff}off").ToString();
+                case PoolLineKind.NoHeroes:
+                    return new TextObject("{=CMS_Pool_LineNone}0 heroes").ToString();
+                default:
+                    return new TextObject("{=CMS_Pool_Line}{N} heroes x {M} gold per week")
+                        .SetTextVariable("N", preview.Recipients).SetTextVariable("M", preview.Share).ToString();
+            }
+        }
+
+        #endregion
+
         /// <summary>Rebuild the tiles from the current campaign state: the player first, then every companion.</summary>
         public void Refresh()
         {
@@ -615,6 +704,7 @@ namespace CompanionSuite.UI.Gauntlet
             _playerName = hasPlayer ? (player.Name?.ToString() ?? string.Empty) : string.Empty;
             PlayerStatusText = BuildPlayerStatusText();
             RefreshPlayerArmor();
+            RefreshPool();
             PlayerDetailTitle = new TextObject("{=CMS_Roster_PlayerDetailTitle}Your character: {NAME}").SetTextVariable("NAME", _playerName).ToString();
             if (hasPlayer)
             {

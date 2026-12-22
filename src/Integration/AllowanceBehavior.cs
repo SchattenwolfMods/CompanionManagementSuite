@@ -742,6 +742,31 @@ namespace CompanionSuite.Integration
             }
         }
 
+        /// <summary>
+        /// The pool numbers right now for the live line and the hero detail: the setting, the current income basis and the head
+        /// count of the recipients, counted with the same facts and rule as the payday. <paramref name="hero"/> (may be null)
+        /// is reported back as recipient or not.
+        /// </summary>
+        public EquipPoolPreview PreviewEquipPool(Hero hero, out bool heroIsRecipient)
+        {
+            heroIsRecipient = false;
+            EnsureReady();
+            int recipients = 0;
+            if (Profiles != null && Clan.PlayerClan != null)
+            {
+                foreach (Hero managed in Profiles.ManagedHeroes())
+                {
+                    if (EquipPool.IsRecipient(PoolFactsOf(managed)))
+                    {
+                        recipients++;
+                        heroIsRecipient |= managed == hero;
+                    }
+                }
+            }
+
+            return new EquipPoolPreview(_equipPoolPercent, _basis.Weekly, recipients);
+        }
+
         /// <summary>The pool-relevant facts of one hero, read once from the game state (see <see cref="EquipPool.IsRecipient"/>).</summary>
         private PoolHeroFacts PoolFactsOf(Hero hero)
         {

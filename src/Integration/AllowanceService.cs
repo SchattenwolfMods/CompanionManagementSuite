@@ -98,8 +98,18 @@ namespace CompanionSuite.Integration
             _behavior.SetLastPurchaseDay(hero, CampaignTime.Now.ToDays);
         }
 
-        /// <summary>The equipment pool setting in percent (0 = off; non-leaders may not spend then).</summary>
-        public int EquipPoolPercent => _behavior.EquipPoolPercent;
+        /// <summary>The equipment pool setting in percent (0 = off; non-leaders may not spend then). Writing clamps to 0..<see cref="EquipPool.MaxPercent"/>.</summary>
+        public int EquipPoolPercent
+        {
+            get { return _behavior.EquipPoolPercent; }
+            set { _behavior.EquipPoolPercent = value; }
+        }
+
+        /// <summary>Pool, share and head count right now (see <see cref="AllowanceBehavior.PreviewEquipPool"/>).</summary>
+        public EquipPoolPreview PreviewEquipPool(Hero hero, out bool heroIsRecipient)
+        {
+            return _behavior.PreviewEquipPool(hero, out heroIsRecipient);
+        }
 
         /// <summary>The clan's weekly net income the percentages apply to (rolling average; 0 or less = no surplus).</summary>
         public int WeeklyIncomeBasis => _behavior.WeeklyIncomeBasis;

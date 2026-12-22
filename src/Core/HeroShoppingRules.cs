@@ -1,4 +1,3 @@
-using System;
 using CompanionSuite.Shopping;
 
 namespace CompanionSuite.Core
@@ -19,60 +18,53 @@ namespace CompanionSuite.Core
 
         /// <summary>The balance is empty and the weekly amount is 0: nothing will ever be saved.</summary>
         WeeklyZero = 4,
+
+        /// <summary>The equipment pool is off: nothing is bought and saved gold is not spent (T-0707 OPEN-2).</summary>
+        PoolOff = 5,
     }
 
     /// <summary>
-    /// Engine-free decisions of the shopping row in the hero detail (D19 view C): the next weekly amount, which buttons are
-    /// enabled, the state after the toggle and the note. The view model only maps the results to texts and writes the account.
+    /// Engine-free decisions of the shopping row in the hero detail (D19 view C): the pool row, the state after the toggle and the note. The view model only maps the results to texts and writes the account.
     /// </summary>
     public static class HeroShoppingRules
     {
-        /// <summary>Income percent per click of minus/plus (the Clan panel slider uses the same step).</summary>
-        public const int Step = 1;
+        /// <summary>
+        /// The detail row of a pool-funded hero (main-party companion, governor, idle hero): only for an eligible hero who is not
+        /// an own-party leader. A leader keeps his percent stepper in the Clan panel and sees no pool row here.
+        /// </summary>
+        public static bool ShowsPoolRow(bool isEligible, bool isOwnPartyLeader)
+        {
+            return isEligible && !isOwnPartyLeader;
+        }
 
         /// <summary>
-        /// The income percentage after one click: <paramref name="direction"/> above 0 is plus, below 0 is minus. A value off
-        /// the step grid first snaps to the grid in the clicked direction; the result stays within 0..<paramref name="maxAmount"/>,
-        /// itself snapped down to the grid.
+        /// Whether Unlimited counts for the hero. The pool budget ignores it for every pool-funded (non-leader) hero, so the
+        /// row never treats such a hero as unlimited, whatever a leftover flag says.
         /// </summary>
-        public static int NextAmount(int current, int direction, int maxAmount)
+        public static bool UnlimitedCounts(bool unlimited, bool poolFunded)
         {
-            int max = Math.Max(0, maxAmount) / Step * Step;
-            int value = Math.Max(0, Math.Min(max, current));
-            int floor = value / Step * Step;
-            int next;
-            if (direction > 0)
-            {
-                next = floor + Step;
-            }
-            else if (direction < 0)
-            {
-                next = value == floor ? floor - Step : floor;
-            }
-            else
-            {
-                next = value;
-            }
-
-            return Math.Max(0, Math.Min(max, next));
+            return unlimited && !poolFunded;
         }
 
-        /// <summary>Plus works with an account that is not unlimited and below the maximum.</summary>
-        public static bool PlusEnabled(bool hasAccount, bool unlimited, int weekly, int maxAmount)
+        /// <summary>The pool pays a hero who has no entry yet (the entry opens with shopping on) or whose entry shops on its own.</summary>
+        public static bool PoolShopsOn(bool hasAccount, bool shopsOnOwn)
         {
-            return hasAccount && !unlimited && NextAmount(weekly, 1, maxAmount) != Math.Max(0, Math.Min(maxAmount, weekly));
+            return !hasAccount || shopsOnOwn;
         }
 
-        /// <summary>Minus works with an account that is unlimited (turns it off) or has a weekly amount above 0.</summary>
-        public static bool MinusEnabled(bool hasAccount, bool unlimited, int weekly)
-        {
-            return hasAccount && (unlimited || weekly > 0);
-        }
-
-        /// <summary>The "shops on own" state after the toggle: no account counts as Off, so the click turns it on.</summary>
+        /// <summary>The "shops on own" state after the toggle: the opposite of <see cref="PoolShopsOn"/>.</summary>
         public static bool ShopsAfterToggle(bool hasAccount, bool shopsOnOwn)
         {
-            return !(hasAccount && shopsOnOwn);
+            return !PoolShopsOn(hasAccount, shopsOnOwn);
+        }
+
+        /// <summary>
+        /// The note of a pool-funded hero: with the pool off that is the one thing that matters (nothing is spent at P = 0),
+        /// otherwise <see cref="NoteFor"/> with the share the next payday adds.
+        /// </summary>
+        public static ShoppingNote PoolNoteFor(MainPartyShoppingSkip skip, int poolPercent, int share)
+        {
+            return poolPercent <= 0 ? ShoppingNote.PoolOff : NoteFor(skip, share);
         }
 
         /// <summary>
