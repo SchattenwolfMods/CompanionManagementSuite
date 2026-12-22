@@ -46,11 +46,27 @@ namespace CompanionSuite.Shopping
             int resale = 0;
             for (int i = 0; i < Replaced.Count; i++)
             {
-                resale += Replaced[i].ResalePrice;
+                // A piece that is kept for its value is never sold, so nothing is credited for it.
+                if (!ReplacedGearRule.KeepsForValue(byPreference, Replaced[i].Item.Value, ReplacementValue(Acquired)))
+                {
+                    resale += Replaced[i].ResalePrice;
+                }
             }
 
             BuyPrice = buy;
             ResalePrice = Math.Min(resale, Math.Max(0, townGold));
+        }
+
+        /// <summary>The value a replaced piece is compared with: that of the most valuable piece the step acquires.</summary>
+        public static int ReplacementValue(IReadOnlyList<MarketOffer> acquired)
+        {
+            int value = 0;
+            for (int i = 0; i < acquired.Count; i++)
+            {
+                value = Math.Max(value, acquired[i].Item.Value);
+            }
+
+            return value;
         }
 
         public ShoppingStep Step { get; }

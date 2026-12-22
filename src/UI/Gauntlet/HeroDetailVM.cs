@@ -215,11 +215,11 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public bool IsLoadoutArmorSet { get { return _isLoadoutArmorSet; } private set { SetFlag(ref _isLoadoutArmorSet, value, "IsLoadoutArmorSet"); } }
 
         [DataSourceProperty] public HintViewModel LoadoutMeleeHint { get; } = new HintViewModel(new TextObject(
-            "{=CMS_Loadout_HintMelee}Close combat: one-handed with a shield, or two-handed. Applies at the next equip or town visit and may sell the replaced piece. Ignored while no matching weapon is usable."));
+            "{=CMS_Loadout_HintMelee}Close combat: one-handed with a shield, or two-handed. Applies at the next equip or town visit and may sell the replaced piece, but never one worth more than its replacement. Ignored while no matching weapon is usable."));
         [DataSourceProperty] public HintViewModel LoadoutPolearmHint { get; } = new HintViewModel(new TextObject(
-            "{=CMS_Loadout_HintPolearm}Whether this hero carries a polearm. Applies at the next equip or town visit and may sell the replaced piece."));
+            "{=CMS_Loadout_HintPolearm}Whether this hero carries a polearm. Applies at the next equip or town visit and may sell the replaced piece, but never one worth more than its replacement."));
         [DataSourceProperty] public HintViewModel LoadoutArmorHint { get; } = new HintViewModel(new TextObject(
-            "{=CMS_Loadout_HintArmor}Armor weight. The closest available weight wins. Applies at the next equip or town visit and may sell the replaced piece."));
+            "{=CMS_Loadout_HintArmor}Armor weight. The closest available weight wins. Applies at the next equip or town visit and may sell the replaced piece, but never one worth more than its replacement."));
 
         [DataSourceProperty] public string DevelopHint { get { return _developHint; } private set { SetText(ref _developHint, value, "DevelopHint"); } }
         [DataSourceProperty] public string CycleText { get { return _cycleText; } private set { SetText(ref _cycleText, value, "CycleText"); } }

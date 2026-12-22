@@ -338,9 +338,9 @@
     <string id="CMS_Loadout_Light" text="Leicht" />
     <string id="CMS_Loadout_Medium" text="Mittel" />
     <string id="CMS_Loadout_Heavy" text="Schwer" />
-    <string id="CMS_Loadout_HintMelee" text="Nahkampf: Einhänder mit Schild oder Zweihänder. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen. Ohne nutzbare passende Waffe bleibt es wirkungslos." />
-    <string id="CMS_Loadout_HintPolearm" text="Ob dieser Held eine Stangenwaffe trägt. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen." />
-    <string id="CMS_Loadout_HintArmor" text="Rüstungsgewicht. Das nächstliegende verfügbare Gewicht gewinnt. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen." />
+    <string id="CMS_Loadout_HintMelee" text="Nahkampf: Einhänder mit Schild oder Zweihänder. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen, aber nie eines, das mehr wert ist als der Ersatz. Ohne nutzbare passende Waffe bleibt es wirkungslos." />
+    <string id="CMS_Loadout_HintPolearm" text="Ob dieser Held eine Stangenwaffe trägt. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen, aber nie eines, das mehr wert ist als der Ersatz." />
+    <string id="CMS_Loadout_HintArmor" text="Rüstungsgewicht. Das nächstliegende verfügbare Gewicht gewinnt. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen, aber nie eines, das mehr wert ist als der Ersatz." />
     <string id="CMS_Detail_EquipNow" text="Jetzt ausrüsten" />
     <string id="CMS_Detail_EquipReady" text="Füllt die Kampfausrüstung aus dem Gruppeninventar. Die Auto-Ausrüstung wiederholt das, sobald du das Inventar öffnest." />
     <string id="CMS_Detail_EquipNotInParty" text="Reist nicht mit deiner Gruppe: das Gruppeninventar erreicht diesen Helden nicht." />

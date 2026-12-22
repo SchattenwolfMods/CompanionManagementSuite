@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CompanionSuite.Allowance;
 using CompanionSuite.Core;
 using CompanionSuite.Diagnostics;
@@ -289,6 +290,9 @@ namespace CompanionSuite.Integration
 
                 // Slots this visit emptied (slot + old item), so a fault before the new item is worn can put the old one back.
                 var emptiedSlots = new List<KeyValuePair<EquipmentIndex, EquipmentElement>>();
+
+                // Replaced pieces that must never be sold (T-0598), with the value of what replaced them.
+                var valuables = new List<KeyValuePair<EquipmentElement, int>>();
                 failed = false;
                 reserveStop = false;
                 int offerCount = 0;
@@ -335,7 +339,7 @@ namespace CompanionSuite.Integration
                         var receipt = new StepReceipt();
                         string decidedBy = purchase.ByPreference ? preference.Describe() : null;
                         StopKind stop = ExecuteStep(
-                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots, receipt,
+                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots, valuables, receipt,
                             decidedBy != null ? ", preference " + decidedBy : string.Empty, out detail);
                         // Only a step that ended with a bought item in a slot is a purchase; a rolled-back step (the spread loss is on
                         // the rollback warning) writes no line. The price is what the share really paid, so price - resale = balance change.
@@ -366,7 +370,7 @@ namespace CompanionSuite.Integration
 
                 if (failed)
                 {
-                    Recover(leader, settlement, inFlight, emptiedSlots);
+                    Recover(leader, settlement, inFlight, emptiedSlots, valuables);
                 }
                 else if (lastPlan != null)
                 {
@@ -542,7 +546,8 @@ namespace CompanionSuite.Integration
             Hero leader,
             Settlement settlement,
             List<EquipmentElement> inFlight,
-            List<KeyValuePair<EquipmentIndex, EquipmentElement>> emptiedSlots)
+            List<KeyValuePair<EquipmentIndex, EquipmentElement>> emptiedSlots,
+            List<KeyValuePair<EquipmentElement, int>> valuables)
         {
             // First put emptied slots back: an old item that is still in transit and whose slot is still empty
             // was never replaced, so it is worn again instead of sold.
@@ -578,6 +583,14 @@ namespace CompanionSuite.Integration
                         if (!MarketGateway.KeepCrafted(leader, element))
                         {
                             SuiteLog.Warn("recovery: " + MarketGateway.Describe(element) + " is player-forged but not in the roster - nothing moved");
+                        }
+                    }
+                    else if (valuables.Exists(v => v.Key.IsEqualTo(element)))
+                    {
+                        // Never sold, also after a fault (T-0598).
+                        if (!MarketGateway.KeepValuable(leader, element, valuables.Find(v => v.Key.IsEqualTo(element)).Value))
+                        {
+                            SuiteLog.Warn("recovery: " + MarketGateway.Describe(element) + " is not in the roster - nothing moved");
                         }
                     }
                     else if (_gateway.TrySellUnit(settlement, leader, element, out received))
@@ -844,6 +857,7 @@ namespace CompanionSuite.Integration
             ShoppingResult result,
             List<EquipmentElement> inFlight,
             List<KeyValuePair<EquipmentIndex, EquipmentElement>> emptiedSlots,
+            List<KeyValuePair<EquipmentElement, int>> valuables,
             StepReceipt receipt,
             string preferenceNote,
             out string detail)
@@ -947,6 +961,22 @@ namespace CompanionSuite.Integration
                 inFlight.Add(acquired[i]);
             }
 
+            int replacementValue = 0;
+            foreach (EquipmentElement element in acquired)
+            {
+                replacementValue = Math.Max(replacementValue, element.ItemValue);
+            }
+
+            // Remembered before a piece leaves its slot, so that the recovery after a fault does not sell it either.
+            foreach (EquipmentIndex index in replacedSlots.Union(targets))
+            {
+                EquipmentElement old = leader.BattleEquipment.GetEquipmentFromSlot(index);
+                if (!old.IsEmpty && ReplacedGearRule.KeepsForValue(purchase.ByPreference, old.ItemValue, replacementValue))
+                {
+                    valuables.Add(new KeyValuePair<EquipmentElement, int>(old, replacementValue));
+                }
+            }
+
             // 2. Free replaced weapon slots that no new item takes over, then equip; displaced items land in the leader's roster.
             var toSell = new List<EquipmentElement>();
             foreach (EquipmentIndex index in replacedSlots)
@@ -1019,12 +1049,14 @@ namespace CompanionSuite.Integration
             // 3. Sell what the leader no longer wears straight back to the town; proceeds go to the player.
             //    A town without the gold keeps nothing of ours: the old item stays in the leader's roster (a
             //    governor has none: it is handed to the player's inventory when the visit ends).
-            //    A locked item is never sold; a player-forged one goes to the player's inventory (never sold, D19).
+            //    A locked item is never sold; a player-forged one goes to the player's inventory (never sold, D19), as does
+            //    a more valuable one a loadout preference took off (T-0598).
             HashSet<string> locked = InventoryLocks.Ids();
             foreach (EquipmentElement old in toSell)
             {
                 int received;
-                ReplacedGearFate fate = ReplacedGearRule.Decide(locked.Contains(old.Item.StringId), old.Item.IsCraftedByPlayer);
+                ReplacedGearFate fate = ReplacedGearRule.Decide(locked.Contains(old.Item.StringId), old.Item.IsCraftedByPlayer,
+                    valuables.Exists(v => v.Key.IsEqualTo(old)));
                 if (fate == ReplacedGearFate.KeepCrafted)
                 {
                     // In flight until it has arrived: if the move throws, the recovery must try again.
@@ -1035,6 +1067,17 @@ namespace CompanionSuite.Integration
                     else
                     {
                         SuiteLog.Warn("    " + MarketGateway.Describe(old) + " is player-forged but not in the roster - nothing moved");
+                    }
+                }
+                else if (fate == ReplacedGearFate.KeepValuable)
+                {
+                    if (MarketGateway.KeepValuable(leader, old, replacementValue))
+                    {
+                        inFlight.Remove(old);
+                    }
+                    else
+                    {
+                        SuiteLog.Warn("    " + MarketGateway.Describe(old) + " is not in the roster - nothing moved");
                     }
                 }
                 else if (fate == ReplacedGearFate.KeepLocked)

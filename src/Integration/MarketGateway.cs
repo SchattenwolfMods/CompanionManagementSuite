@@ -213,11 +213,35 @@ namespace CompanionSuite.Integration
         /// </summary>
         public static bool KeepCrafted(Hero hero, EquipmentElement element)
         {
-            if (element.Item == null || !element.Item.IsCraftedByPlayer)
+            if (element.Item == null || !element.Item.IsCraftedByPlayer || !MoveToPlayer(hero, element))
             {
                 return false;
             }
 
+            LogKeptCrafted(hero, element);
+            return true;
+        }
+
+        /// <summary>
+        /// Moves a piece a loadout preference replaced, worth more than its replacement, from the hero's roster to the
+        /// player's inventory (T-0598): vanilla sells a lord party's roster on town entry. False if the source does not
+        /// hold it.
+        /// </summary>
+        public static bool KeepValuable(Hero hero, EquipmentElement element, int replacementValue)
+        {
+            if (element.Item == null || !MoveToPlayer(hero, element))
+            {
+                return false;
+            }
+
+            SuiteLog.Notice("kept valuable item " + Describe(element) + ": worth " + element.ItemValue + ", replaced by "
+                + hero.Name + "'s loadout preference with a piece worth " + replacementValue
+                + ", not sold, moved to the player's inventory");
+            return true;
+        }
+
+        private static bool MoveToPlayer(Hero hero, EquipmentElement element)
+        {
             ItemRoster source = RosterOf(hero);
             if (!InStock(source, element))
             {
@@ -226,7 +250,6 @@ namespace CompanionSuite.Integration
 
             MobileParty.MainParty.ItemRoster.AddToCounts(element, 1);
             source.AddToCounts(element, -1);
-            LogKeptCrafted(hero, element);
             return true;
         }
 

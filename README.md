@@ -21,7 +21,8 @@ on demand.
 
 **Loadout preferences.** In a companion's detail view you can set melee style (one-handed with shield or
 two-handed), polearm (yes or no) and armor weight (light, medium or heavy); each stays on Auto until you change it,
-acts at the next equip or town visit, and may sell the piece it replaces.
+acts at the next equip or town visit, and may sell the piece it replaces. A replaced piece worth more than its
+replacement is never sold: it goes to (or stays in) your inventory, and selling it is your call.
 
 **Party roles.** Assigns scout, quartermaster, engineer and surgeon to whoever is actually best at
 them, respecting the game's per-hero role cap - including the War Sails first mate and navigator,

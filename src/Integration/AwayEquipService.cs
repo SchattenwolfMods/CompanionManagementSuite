@@ -196,30 +196,76 @@ namespace CompanionSuite.Integration
                 + " pass from the roster of " + party.Name);
 
             List<EquipmentElement> craftedBefore = WornCrafted(hero);
+            List<EquipmentElement> wornBefore = Worn(hero);
+            var valuables = new List<KeyValuePair<EquipmentElement, int>>();
             try
             {
-                return _applier.EquipHero(hero, archetype, profile.Loadout, profile.EquipAutomation, tag, party.ItemRoster, locked);
+                return _applier.EquipHero(hero, archetype, profile.Loadout, profile.EquipAutomation, tag, party.ItemRoster, locked,
+                    valuables: valuables);
             }
             finally
             {
                 KeepReplacedCrafted(hero, craftedBefore);
+                KeepReplacedValuables(hero, wornBefore, valuables);
             }
         }
 
         /// <summary>The player-forged pieces the hero wears in the battle equipment, one entry per slot.</summary>
         private static List<EquipmentElement> WornCrafted(Hero hero)
         {
+            return Worn(hero).FindAll(e => e.Item.IsCraftedByPlayer);
+        }
+
+        /// <summary>The pieces the hero wears in the battle equipment, one entry per slot.</summary>
+        private static List<EquipmentElement> Worn(Hero hero)
+        {
             var worn = new List<EquipmentElement>();
             for (EquipmentIndex index = EquipmentIndex.WeaponItemBeginSlot; index < EquipmentIndex.NumEquipmentSetSlots; index++)
             {
                 EquipmentElement element = hero.BattleEquipment.GetEquipmentFromSlot(index);
-                if (element.Item != null && element.Item.IsCraftedByPlayer)
+                if (element.Item != null)
                 {
                     worn.Add(element);
                 }
             }
 
             return worn;
+        }
+
+        /// <summary>
+        /// Like <see cref="KeepReplacedCrafted"/>, for the more valuable pieces a loadout preference took off (T-0598).
+        /// Forged pieces are already handled there.
+        /// </summary>
+        private static void KeepReplacedValuables(
+            Hero hero, List<EquipmentElement> wornBefore, List<KeyValuePair<EquipmentElement, int>> valuables)
+        {
+            if (valuables.Count == 0)
+            {
+                return;
+            }
+
+            foreach (EquipmentElement element in ReplacedGearRule.NoLongerWorn(wornBefore, Worn(hero), (x, y) => x.IsEqualTo(y)))
+            {
+                int index = valuables.FindIndex(v => v.Key.IsEqualTo(element));
+                if (index < 0 || element.Item.IsCraftedByPlayer)
+                {
+                    continue;
+                }
+
+                // Guarded per piece, like the forged ones.
+                try
+                {
+                    if (!MarketGateway.KeepValuable(hero, element, valuables[index].Value))
+                    {
+                        SuiteLog.Warn("    " + MarketGateway.Describe(element) + " is not in the party roster - nothing moved");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SuiteLog.Error("keep valuable " + MarketGateway.Describe(element) + " of " + hero.Name, ex);
+                    SuiteLog.Count("equip", ProofOutcome.Failed);
+                }
+            }
         }
 
         /// <summary>

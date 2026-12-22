@@ -662,7 +662,15 @@ goes back to the source roster. This runs only if the kit really contains the wa
   and worn pieces cannot meet is not applied: that axis behaves as Auto, as on the equip path (AC5). Once it becomes
   affordable, meeting it needs no margin, and afterwards the violating weapon is blocked, so nothing is bought back.
 - Replaced pieces are sold and credited as today, forged pieces are kept (T-0687). A preference change can therefore sell
-  worn gear at the next town.
+  worn gear at the next town, with one exception:
+- **A preference never sells a piece worth more than its replacement** (T-0598, `ReplacedGearRule.KeepsForValue`).
+  Measure: the item value including the modifier (`EquipmentElement.ItemValue`), the same for both and independent of any
+  town; compared with the most valuable piece the step acquires (nothing = 0). The swap counts as preference-driven when
+  the armor piece is in a closer band or the weapon set meets more wants; in the away pass, when the pick differs from the
+  all-Auto pick, or a weapon wish makes the kit differ from the all-Auto kit (then every displaced weapon piece counts),
+  or a violating weapon is taken off. With a weapon wish, the resale of a more valuable piece does not make a want affordable. The piece goes to the player's inventory (never a lord party's roster,
+  which vanilla sells), no gold is credited to hero or pool share, the planner counts no resale for it, the fault recovery
+  does not sell it either, and one proof line "kept valuable item ..." is written. No new save data.
 
 **Locks** win over preferences: a locked inventory item is never taken, a locked worn item keeps its slot even if it
 violates a want. In the market path a locked worn weapon still blocks all weapon purchases and a locked armor piece blocks
@@ -678,7 +686,7 @@ stored preference.
 #### UI (hero detail, view C, `HeroDetailVM` and `CompanionSuiteRoster.xml`)
 One row of three cycle buttons directly under the equipment buttons, in the 405 px column (about 129 x 44, 4 px gaps,
 vanilla `ButtonBrush2`), two text lines each (axis, value), `IsSelected` when not Auto, each with a tooltip (what it does,
-applies at the next equip or town visit, may sell the replaced piece). A click cycles the values in table order. Hidden for
+applies at the next equip or town visit, may sell the replaced piece but never one worth more than its replacement). A click cycles the values in table order. Hidden for
 the player and while Develop is armed. No new window or menu entry; the window stays 1200x860 without new stretch or Cover
 sprites. Strings `CMS_Loadout_*`, English plus German.
 

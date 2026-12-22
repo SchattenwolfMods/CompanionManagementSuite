@@ -7,6 +7,15 @@ namespace CompanionSuite.Tests
 {
     public class ReplacedGearRuleTests
     {
+        [Theory]
+        [InlineData(false, false, true, ReplacedGearFate.KeepValuable)]
+        [InlineData(true, false, true, ReplacedGearFate.KeepLocked)]
+        [InlineData(false, true, true, ReplacedGearFate.KeepCrafted)]
+        public void APieceKeptForItsValueIsNeverSold(bool locked, bool crafted, bool valuable, ReplacedGearFate expected)
+        {
+            Assert.Equal(expected, ReplacedGearRule.Decide(locked, crafted, valuable));
+        }
+
         [Fact]
         public void NormalPieceIsSold()
         {

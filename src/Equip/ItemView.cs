@@ -13,7 +13,8 @@ namespace CompanionSuite.Equip
             int tier,
             string requiredSkillId,
             int difficulty,
-            float weight = 0f)
+            float weight = 0f,
+            int value = 0)
         {
             ItemId = itemId;
             Category = category;
@@ -22,6 +23,7 @@ namespace CompanionSuite.Equip
             RequiredSkillId = requiredSkillId;
             Difficulty = difficulty;
             Weight = weight;
+            Value = value;
         }
 
         /// <summary>Stable identifier of the underlying item (vanilla ItemObject.StringId).</summary>
@@ -45,5 +47,11 @@ namespace CompanionSuite.Equip
 
         /// <summary>Vanilla ItemObject.Weight; only the armor weight preference reads it.</summary>
         public float Weight { get; }
+
+        /// <summary>
+        /// Vanilla item value in gold (modifier included), independent of any town. The measure for "worth more" between a
+        /// replaced piece and its replacement; only market shopping reads it.
+        /// </summary>
+        public int Value { get; }
     }
 }
