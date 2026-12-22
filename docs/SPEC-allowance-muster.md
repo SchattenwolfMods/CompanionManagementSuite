@@ -737,6 +737,10 @@ clipped text, column bottom inside the 860 px window with the shopping row visib
   argument of `EquipHero`; unequip step; logs), `AutoEquipService.cs`, `AwayEquipService.cs`, `LeaderShoppingService.cs`.
 - **G3c UI and proof:** `HeroDetailVM.cs`, `CompanionSuiteRoster.xml`, DE strings, rig scenario, README, status here.
 
+Status: G3a, G3b and G3c are implemented; unit tests and probe builds pass. The rig checks (extensions of the roster-window,
+German detail, equip-now, away-equip and main-party shopping scenarios) have not run yet, so no acceptance box is ticked.
+The leader's market purchase and save/reload have no rig check.
+
 ## Ansatz + Architektur
 
 Same Logic + Connector split as the rest of the suite. All decisions above are engine-free and

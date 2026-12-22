@@ -739,6 +739,10 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("detail-c.subtitle-hidden", subtitle != null && !subtitle.IsRecursivelyVisible() && !o.Vm.ShowSubtitle,
                 "the subtitle is hidden in view C", subtitle == null ? "subtitle widget not found" : "recursively visible " + subtitle.IsRecursivelyVisible());
 
+            Widget loadout = detail == null ? null : detail.FindChild("DetailLoadoutRow", true);
+            ctx.Check("detail-c.loadout-row", loadout != null && loadout.IsRecursivelyVisible(), "the loadout row is visible in the screenshot",
+                loadout == null ? "missing" : "visible " + loadout.IsRecursivelyVisible());
+
             foreach (ScenarioStep step in ctx.Screenshot("roster-detail-c"))
             {
                 yield return step;
@@ -940,6 +944,12 @@ namespace CompanionManagementSuite.Scenarios
                     {
                         yield return step;
                     }
+                }
+
+                // ---- Loadout preferences (G3): visible on every hero; clicked through every value on the first one.
+                foreach (ScenarioStep step in CheckLoadoutRow(r, behavior))
+                {
+                    yield return step;
                 }
 
                 // ---- Auto-equip: flips, then is restored.
@@ -1479,6 +1489,93 @@ namespace CompanionManagementSuite.Scenarios
 
             r.Vm.Load(r.Hero);
             yield return ScenarioStep.Ticks(2);
+        }
+
+        /// <summary>
+        /// G3: the row under the equipment buttons. On the first companion every axis is clicked through all its values back to
+        /// Auto (label, stored value, log line, highlight); the row geometry is checked while all three axes are set.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckLoadoutRow(DetailRun r, CompanionSuiteBehavior behavior)
+        {
+            Widget row = r.Find("DetailLoadoutRow");
+            r.Ctx.Check(r.Id("loadout.visible"), row != null && row.IsRecursivelyVisible(), "the loadout row is visible",
+                row == null ? "missing" : "visible " + row.IsRecursivelyVisible());
+            if (r.Tag != "first")
+            {
+                yield break;
+            }
+
+            var axes = new[]
+            {
+                new LoadoutAxis("melee", "DetailLoadoutMeleeButton", p => p.Melee.ToString(), vm => vm.LoadoutMeleeText,
+                    new[] { "OneHandedShield", "TwoHanded", "Auto" }, new[] { "1H + shield", "Two-handed", "Auto" }),
+                new LoadoutAxis("polearm", "DetailLoadoutPolearmButton", p => p.Polearm.ToString(), vm => vm.LoadoutPolearmText,
+                    new[] { "Yes", "No", "Auto" }, new[] { "Yes", "No", "Auto" }),
+                new LoadoutAxis("armor", "DetailLoadoutArmorButton", p => p.Armor.ToString(), vm => vm.LoadoutArmorText,
+                    new[] { "Light", "Medium", "Heavy", "Auto" }, new[] { "Light", "Medium", "Heavy", "Auto" }),
+            };
+
+            // First pass sets every axis to its first value, the second pass walks the rest back to Auto.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                foreach (LoadoutAxis axis in axes)
+                {
+                    int from = pass == 0 ? 0 : 1;
+                    int to = pass == 0 ? 1 : axis.Values.Length;
+                    for (int i = from; i < to; i++)
+                    {
+                        string before = axis.Stored(behavior.GetProfile(r.Hero).Loadout);
+                        string value = axis.Values[i];
+                        string label = axis.Labels[i];
+                        foreach (ScenarioStep step in ClickInDetail(r, "loadout." + axis.Name + "." + value.ToLowerInvariant(), r.Find(axis.ButtonId),
+                            () =>
+                            {
+                                string stored = axis.Stored(behavior.GetProfile(r.Hero).Loadout);
+                                return stored == value && axis.Label(r.Vm) == label ? null : "stored " + stored + ", label '" + axis.Label(r.Vm) + "'";
+                            },
+                            () =>
+                            {
+                                var button = r.Find(axis.ButtonId) as ButtonWidget;
+                                bool selected = button != null && button.IsSelected;
+                                return selected == (value != "Auto") ? null : "IsSelected " + selected + " for " + value;
+                            },
+                            "UI click: hero detail loadout " + axis.Name + " " + r.Name,
+                            "loadout " + r.Name + ": " + axis.Name + " " + before + " -> " + value))
+                        {
+                            yield return step;
+                        }
+                    }
+                }
+
+                if (pass == 0)
+                {
+                    CheckDetailGeometry(r.Ctx, r.Id("geometry.detail-loadout-set"), r.O.Root, "all loadout axes set");
+                }
+            }
+
+            LoadoutPreference end = behavior.GetProfile(r.Hero).Loadout;
+            r.Ctx.Check(r.Id("loadout.reset"), end.IsDefault, "all three axes are Auto again", end.Describe());
+        }
+
+        private sealed class LoadoutAxis
+        {
+            public LoadoutAxis(string name, string buttonId, Func<LoadoutPreference, string> stored, Func<HeroDetailVM, string> label,
+                string[] values, string[] labels)
+            {
+                Name = name;
+                ButtonId = buttonId;
+                Stored = stored;
+                Label = label;
+                Values = values;
+                Labels = labels;
+            }
+
+            public string Name { get; }
+            public string ButtonId { get; }
+            public Func<LoadoutPreference, string> Stored { get; }
+            public Func<HeroDetailVM, string> Label { get; }
+            public string[] Values { get; }
+            public string[] Labels { get; }
         }
 
         /// <summary>Opens view C by a real click on the hero's tile (in a fresh window or the open one), checking the hit, the effect and the log.</summary>

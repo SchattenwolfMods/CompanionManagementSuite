@@ -72,6 +72,12 @@ namespace CompanionSuite.UI.Gauntlet
         private string _levelText = string.Empty;
         private string _roleStateText = string.Empty;
         private bool _partyReasonBlocks;
+        private string _loadoutMeleeText = string.Empty;
+        private string _loadoutPolearmText = string.Empty;
+        private string _loadoutArmorText = string.Empty;
+        private bool _isLoadoutMeleeSet;
+        private bool _isLoadoutPolearmSet;
+        private bool _isLoadoutArmorSet;
 
         public HeroDetailVM(Func<Hero, bool> onOpenMuster, Action onBack)
         {
@@ -196,6 +202,24 @@ namespace CompanionSuite.UI.Gauntlet
         [DataSourceProperty] public bool IsShoppingOn { get { return _isShoppingOn; } private set { SetFlag(ref _isShoppingOn, value, "IsShoppingOn"); } }
         [DataSourceProperty] public bool ShoppingMinusEnabled { get { return _shoppingMinusEnabled; } private set { SetFlag(ref _shoppingMinusEnabled, value, "ShoppingMinusEnabled"); } }
         [DataSourceProperty] public bool ShoppingPlusEnabled { get { return _shoppingPlusEnabled; } private set { SetFlag(ref _shoppingPlusEnabled, value, "ShoppingPlusEnabled"); } }
+
+        // G3 loadout preferences: three cycle buttons (axis over value) under the equipment buttons, highlighted when not Auto.
+        [DataSourceProperty] public string LoadoutMeleeAxisText { get; } = new TextObject("{=CMS_Loadout_AxisMelee}Melee").ToString();
+        [DataSourceProperty] public string LoadoutPolearmAxisText { get; } = new TextObject("{=CMS_Loadout_AxisPolearm}Polearm").ToString();
+        [DataSourceProperty] public string LoadoutArmorAxisText { get; } = new TextObject("{=CMS_Loadout_AxisArmor}Armor").ToString();
+        [DataSourceProperty] public string LoadoutMeleeText { get { return _loadoutMeleeText; } private set { SetText(ref _loadoutMeleeText, value, "LoadoutMeleeText"); } }
+        [DataSourceProperty] public string LoadoutPolearmText { get { return _loadoutPolearmText; } private set { SetText(ref _loadoutPolearmText, value, "LoadoutPolearmText"); } }
+        [DataSourceProperty] public string LoadoutArmorText { get { return _loadoutArmorText; } private set { SetText(ref _loadoutArmorText, value, "LoadoutArmorText"); } }
+        [DataSourceProperty] public bool IsLoadoutMeleeSet { get { return _isLoadoutMeleeSet; } private set { SetFlag(ref _isLoadoutMeleeSet, value, "IsLoadoutMeleeSet"); } }
+        [DataSourceProperty] public bool IsLoadoutPolearmSet { get { return _isLoadoutPolearmSet; } private set { SetFlag(ref _isLoadoutPolearmSet, value, "IsLoadoutPolearmSet"); } }
+        [DataSourceProperty] public bool IsLoadoutArmorSet { get { return _isLoadoutArmorSet; } private set { SetFlag(ref _isLoadoutArmorSet, value, "IsLoadoutArmorSet"); } }
+
+        [DataSourceProperty] public HintViewModel LoadoutMeleeHint { get; } = new HintViewModel(new TextObject(
+            "{=CMS_Loadout_HintMelee}Close combat: one-handed with a shield, or two-handed. Applies at the next equip or town visit and may sell the replaced piece. Ignored while no matching weapon is usable."));
+        [DataSourceProperty] public HintViewModel LoadoutPolearmHint { get; } = new HintViewModel(new TextObject(
+            "{=CMS_Loadout_HintPolearm}Whether this hero carries a polearm. Applies at the next equip or town visit and may sell the replaced piece."));
+        [DataSourceProperty] public HintViewModel LoadoutArmorHint { get; } = new HintViewModel(new TextObject(
+            "{=CMS_Loadout_HintArmor}Armor weight. The closest available weight wins. Applies at the next equip or town visit and may sell the replaced piece."));
 
         [DataSourceProperty] public string DevelopHint { get { return _developHint; } private set { SetText(ref _developHint, value, "DevelopHint"); } }
         [DataSourceProperty] public string CycleText { get { return _cycleText; } private set { SetText(ref _cycleText, value, "CycleText"); } }
@@ -411,6 +435,7 @@ namespace CompanionSuite.UI.Gauntlet
                 ? new TextObject("{=CMS_Detail_AutoEquipOn}Auto-equip: On").ToString()
                 : new TextObject("{=CMS_Detail_AutoEquipOff}Auto-equip: Off").ToString();
 
+            RebuildLoadout(profile.Loadout);
             RebuildShopping(profile);
 
             // Development.
@@ -759,6 +784,70 @@ namespace CompanionSuite.UI.Gauntlet
             Result("auto-equip", before + " -> " + profile.EquipAutomation);
             Rebuild();
             ResultText = string.Empty;
+        }
+
+        /// <summary>Bound to the melee-style button (G3).</summary>
+        public void ExecuteCycleLoadoutMelee()
+        {
+            CycleLoadout("melee", p => p.Melee, p => new LoadoutPreference(Next(p.Melee), p.Polearm, p.Armor));
+        }
+
+        /// <summary>Bound to the polearm button (G3).</summary>
+        public void ExecuteCycleLoadoutPolearm()
+        {
+            CycleLoadout("polearm", p => p.Polearm, p => new LoadoutPreference(p.Melee, Next(p.Polearm), p.Armor));
+        }
+
+        /// <summary>Bound to the armor button (G3).</summary>
+        public void ExecuteCycleLoadoutArmor()
+        {
+            CycleLoadout("armor", p => p.Armor, p => new LoadoutPreference(p.Melee, p.Polearm, Next(p.Armor)));
+        }
+
+        /// <summary>Stores the next value of one axis. Moves no item: it acts at the next equip pass or town visit.</summary>
+        private void CycleLoadout<T>(string axis, Func<LoadoutPreference, T> read, Func<LoadoutPreference, LoadoutPreference> next)
+        {
+            if (!Begin("loadout " + axis))
+            {
+                return;
+            }
+
+            CompanionSuiteBehavior behavior = RosterContext.Behavior();
+            CompanionProfile profile = behavior.GetProfile(_hero);
+            T before = read(profile.Loadout);
+            profile.Loadout = next(profile.Loadout);
+            behavior.SetProfile(_hero, profile);
+            string change = before + " -> " + read(profile.Loadout);
+            SuiteLog.Line("loadout " + HeroName + ": " + axis + " " + change);
+            Result("loadout " + axis, change);
+            Rebuild();
+            ResultText = string.Empty;
+        }
+
+        /// <summary>The next value in declaration order, wrapping to the first (Auto).</summary>
+        private static T Next<T>(T value) where T : struct
+        {
+            var values = (T[])Enum.GetValues(typeof(T));
+            return values[(Array.IndexOf(values, value) + 1) % values.Length];
+        }
+
+        private void RebuildLoadout(LoadoutPreference loadout)
+        {
+            string auto = new TextObject("{=CMS_Loadout_Auto}Auto").ToString();
+            LoadoutMeleeText = loadout.Melee == MeleeStyle.OneHandedShield
+                ? new TextObject("{=CMS_Loadout_OneHandShield}1H + shield").ToString()
+                : loadout.Melee == MeleeStyle.TwoHanded ? new TextObject("{=CMS_Loadout_TwoHanded}Two-handed").ToString() : auto;
+            LoadoutPolearmText = loadout.Polearm == PolearmPreference.Yes
+                ? new TextObject("{=CMS_Loadout_Yes}Yes").ToString()
+                : loadout.Polearm == PolearmPreference.No ? new TextObject("{=CMS_Loadout_No}No").ToString() : auto;
+            LoadoutArmorText = loadout.Armor == ArmorWeight.Light
+                ? new TextObject("{=CMS_Loadout_Light}Light").ToString()
+                : loadout.Armor == ArmorWeight.Medium
+                    ? new TextObject("{=CMS_Loadout_Medium}Medium").ToString()
+                    : loadout.Armor == ArmorWeight.Heavy ? new TextObject("{=CMS_Loadout_Heavy}Heavy").ToString() : auto;
+            IsLoadoutMeleeSet = loadout.Melee != MeleeStyle.Auto;
+            IsLoadoutPolearmSet = loadout.Polearm != PolearmPreference.Auto;
+            IsLoadoutArmorSet = loadout.Armor != ArmorWeight.Auto;
         }
 
         /// <summary>

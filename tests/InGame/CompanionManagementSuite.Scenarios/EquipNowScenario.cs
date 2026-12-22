@@ -108,6 +108,93 @@ namespace CompanionManagementSuite.Scenarios
             ctx.Check("inventory.others-unchanged", otherChanges.Count == 0,
                 "no other row changes",
                 otherChanges.Count == 0 ? "none" : string.Join(", ", otherChanges));
+
+            CheckLoadout(ctx, behavior, hero, roster);
+        }
+
+        /// <summary>
+        /// G3: with "Two-handed" and "Light" armor, Equip now wears the two-hander and the light body piece, hands the shield
+        /// back, keeps every item (including a modified one) and changes nothing when repeated. The preference is reset.
+        /// </summary>
+        private static void CheckLoadout(IScenarioContext ctx, CompanionSuiteBehavior behavior, Hero hero, ItemRoster roster)
+        {
+            ItemObject sword = MBObjectManager.Instance.GetObject<ItemObject>("empire_sword_1_t2");
+            ItemObject shield = MBObjectManager.Instance.GetObject<ItemObject>("leather_round_shield");
+            ItemObject axe = MBObjectManager.Instance.GetObject<ItemObject>("battania_2haxe_1_t2");
+            ItemModifier modifier = sword?.ItemComponent?.ItemModifierGroup?.ItemModifiers.FirstOrDefault();
+            bool ready = sword != null && shield != null && axe != null && modifier != null;
+            ctx.Check("loadout.items", ready, "sword, shield, two-handed axe and a sword modifier exist", ready ? "ok" : "missing");
+            if (!ready)
+            {
+                return;
+            }
+
+            CompanionFixture.SetSkill(hero, DefaultSkills.OneHanded, 150);
+            CompanionFixture.SetSkill(hero, DefaultSkills.TwoHanded, 150);
+            hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Weapon0, new EquipmentElement(sword, modifier));
+            hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Weapon1, new EquipmentElement(shield));
+            roster.AddToCounts(axe, 1);
+            CompanionProfile profile = behavior.GetProfile(hero);
+            profile.Loadout = new LoadoutPreference(MeleeStyle.TwoHanded, PolearmPreference.Auto, ArmorWeight.Light);
+            behavior.SetProfile(hero, profile);
+            try
+            {
+                Dictionary<string, int> total = Owned(hero, roster);
+                long logStart = CompanionFixture.LogLength();
+                int changed = SuiteServices.EquipService.EquipNow(hero);
+                List<string> worn = WornIds(hero);
+                ctx.Check("loadout.two-hander", changed > 0 && worn.Contains(axe.StringId), axe.StringId + " worn", string.Join(", ", worn));
+                ctx.Check("loadout.no-shield", !worn.Contains(shield.StringId) && Get(Snapshot(roster), Key(new EquipmentElement(shield))) == 1,
+                    "the shield is back in the inventory", string.Join(", ", worn));
+                ctx.Check("loadout.light-body", worn.Contains(WornItemId), "the light " + WornItemId + " replaces the heavy body piece",
+                    string.Join(", ", worn));
+                Dictionary<string, int> after = Owned(hero, roster);
+                bool conserved = total.Count == after.Count && total.All(row => Get(after, row.Key) == row.Value);
+                ctx.Check("loadout.conserved", conserved, "worn plus inventory counts unchanged, modifier included",
+                    string.Join(", ", after.Select(row => row.Key + "x" + row.Value)));
+                int again = SuiteServices.EquipService.EquipNow(hero);
+                ctx.Check("loadout.stable", again == 0, "a second Equip now changes nothing", again.ToString());
+                string log = CompanionFixture.ReadLogSince(logStart) ?? string.Empty;
+                ctx.Check("loadout.logged", log.Contains("loadout " + hero.Name + ": melee=TwoHanded"), "the proof log names the preference",
+                    log.Length == 0 ? "log empty or unreadable" : "line missing");
+            }
+            finally
+            {
+                CompanionProfile reset = behavior.GetProfile(hero);
+                reset.Loadout = LoadoutPreference.Default;
+                behavior.SetProfile(hero, reset);
+            }
+        }
+
+        private static List<string> WornIds(Hero hero)
+        {
+            var ids = new List<string>();
+            for (EquipmentIndex slot = EquipmentIndex.WeaponItemBeginSlot; slot < EquipmentIndex.NumEquipmentSetSlots; slot++)
+            {
+                ItemObject item = hero.BattleEquipment.GetEquipmentFromSlot(slot).Item;
+                if (item != null)
+                {
+                    ids.Add(item.StringId);
+                }
+            }
+
+            return ids;
+        }
+
+        /// <summary>Inventory rows plus worn pieces, by item and modifier.</summary>
+        private static Dictionary<string, int> Owned(Hero hero, ItemRoster roster)
+        {
+            Dictionary<string, int> rows = Snapshot(roster);
+            for (EquipmentIndex slot = EquipmentIndex.WeaponItemBeginSlot; slot < EquipmentIndex.NumEquipmentSetSlots; slot++)
+            {
+                EquipmentElement element = hero.BattleEquipment.GetEquipmentFromSlot(slot);
+                if (element.Item != null)
+                {
+                    rows[Key(element)] = Get(rows, Key(element)) + 1;
+                }
+            }
+
+            return rows;
         }
 
         private static string Key(EquipmentElement element)

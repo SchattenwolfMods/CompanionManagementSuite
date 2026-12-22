@@ -298,6 +298,20 @@
     <string id="CMS_Detail_SuggestedMounted" text="Vorschlag: {ROLE} - beste Fertigkeit {SKILL} {VALUE}, guter Reiter" />
     <string id="CMS_Detail_SuggestedKept" text="Vorschlag: {ROLE} - beibehalten, weil keine andere Rolle klar besser ist" />
     <string id="CMS_Detail_SuggestedNone" text="Vorschlag: noch keiner - keine Waffenfertigkeiten" />
+    <string id="CMS_Loadout_AxisMelee" text="Nahkampf" />
+    <string id="CMS_Loadout_AxisPolearm" text="Stangenwaffe" />
+    <string id="CMS_Loadout_AxisArmor" text="Rüstung" />
+    <string id="CMS_Loadout_Auto" text="Auto" />
+    <string id="CMS_Loadout_OneHandShield" text="1H + Schild" />
+    <string id="CMS_Loadout_TwoHanded" text="Zweihänder" />
+    <string id="CMS_Loadout_Yes" text="Ja" />
+    <string id="CMS_Loadout_No" text="Nein" />
+    <string id="CMS_Loadout_Light" text="Leicht" />
+    <string id="CMS_Loadout_Medium" text="Mittel" />
+    <string id="CMS_Loadout_Heavy" text="Schwer" />
+    <string id="CMS_Loadout_HintMelee" text="Nahkampf: Einhänder mit Schild oder Zweihänder. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen. Ohne nutzbare passende Waffe bleibt es wirkungslos." />
+    <string id="CMS_Loadout_HintPolearm" text="Ob dieser Held eine Stangenwaffe trägt. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen." />
+    <string id="CMS_Loadout_HintArmor" text="Rüstungsgewicht. Das nächstliegende verfügbare Gewicht gewinnt. Wirkt beim nächsten Ausrüsten oder Stadtbesuch und kann das ersetzte Stück verkaufen." />
     <string id="CMS_Detail_EquipNow" text="Jetzt ausrüsten" />
     <string id="CMS_Detail_EquipReady" text="Füllt die Kampfausrüstung aus dem Gruppeninventar. Die Auto-Ausrüstung wiederholt das, sobald du das Inventar öffnest." />
     <string id="CMS_Detail_EquipNotInParty" text="Reist nicht mit deiner Gruppe: das Gruppeninventar erreicht diesen Helden nicht." />

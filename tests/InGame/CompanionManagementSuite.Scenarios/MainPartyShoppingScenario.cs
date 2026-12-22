@@ -461,6 +461,41 @@ namespace CompanionManagementSuite.Scenarios
                     "one 'town-visit' decision line saying 'nothing changed', no chat line shown",
                     secondLog == null ? "no mod log file" : secondLines.Count + " line(s); " + (secondLines.Count > 0 ? secondLines[0] : SkipDiagnosis(secondLog)));
 
+                // ---- loadout.* (G3): A wears a heavy body piece and wants light armor; the town offers the lighter, weaker shirt.
+                CompanionSuiteBehavior behavior = Campaign.Current.GetCampaignBehavior<CompanionSuiteBehavior>();
+                CompanionProfile wish = behavior.GetProfile(a);
+                wish.Loadout = new LoadoutPreference(MeleeStyle.Auto, PolearmPreference.Auto, ArmorWeight.Light);
+                behavior.SetProfile(a, wish);
+                EquipmentElement bodyFound = a.BattleEquipment.GetEquipmentFromSlot(EquipmentIndex.Body);
+                List<KeyValuePair<EquipmentElement, int>> parkedForLoadout = CompanionFixture.ParkGear(main);
+                try
+                {
+                    ParkTownGear(townRoster);
+                    townRoster.AddToCounts(shirt, 1);
+                    a.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Body, new EquipmentElement(lamellar));
+                    SetTownGold(town, TownGold);
+                    SetPlayerGold(ReserveMin + GoldAboveReserve);
+                    SetAccount(service, a, Balance, true);
+                    SetAccount(service, b, Balance, false);
+                    visits.RunTownVisit(town);
+                    ctx.Check("loadout.visit.bought-light", ItemAt(a, EquipmentIndex.Body) == WornBodyId,
+                        "A wears the bought " + WornBodyId, ItemAt(a, EquipmentIndex.Body));
+                    int goldAfterFirst = Hero.MainHero.Gold;
+                    visits.RunTownVisit(town);
+                    ctx.Check("loadout.visit.second-buys-nothing", Hero.MainHero.Gold == goldAfterFirst && ItemAt(a, EquipmentIndex.Body) == WornBodyId,
+                        "a second visit moves no gold and keeps the light piece",
+                        "gold " + goldAfterFirst + " -> " + Hero.MainHero.Gold + ", body " + ItemAt(a, EquipmentIndex.Body));
+                }
+                finally
+                {
+                    CompanionProfile reset = behavior.GetProfile(a);
+                    reset.Loadout = LoadoutPreference.Default;
+                    behavior.SetProfile(a, reset);
+                    a.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Body, bodyFound);
+                    CompanionFixture.ParkGear(main);
+                    CompanionFixture.UnparkGear(main, parkedForLoadout);
+                }
+
                 // ---- crafted.*: A wears a player-forged head piece that the planned purchase replaces (flag set and reset in one tick, no yield).
                 ParkTownGear(townRoster);
                 townRoster.AddToCounts(seedHead, 1);

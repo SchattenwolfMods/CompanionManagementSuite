@@ -19,6 +19,10 @@ following their role. Respects item locks and skill requirements, returns whatev
 only swaps when the inventory genuinely holds something better. Runs when you open the inventory, or
 on demand.
 
+**Loadout preferences.** In a companion's detail view you can set melee style (one-handed with shield or
+two-handed), polearm (yes or no) and armor weight (light, medium or heavy); each stays on Auto until you change it,
+acts at the next equip or town visit, and may sell the piece it replaces.
+
 **Party roles.** Assigns scout, quartermaster, engineer and surgeon to whoever is actually best at
 them, respecting the game's per-hero role cap - including the War Sails first mate and navigator,
 which share that cap.

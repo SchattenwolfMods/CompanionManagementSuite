@@ -254,6 +254,48 @@ namespace CompanionManagementSuite.Scenarios
                 memberProfile.EquipAutomation = AutomationLevel.Off;
                 behavior.SetProfile(member, memberProfile);
 
+                // ---- loadout.away (G3): "Two-handed" makes the away pass take the shield off the leader into the party roster.
+                ItemObject oneHander = MBObjectManager.Instance.GetObject<ItemObject>("empire_sword_1_t2");
+                ItemObject roundShield = MBObjectManager.Instance.GetObject<ItemObject>("leather_round_shield");
+                ItemObject twoHander = MBObjectManager.Instance.GetObject<ItemObject>("battania_2haxe_1_t2");
+                bool loadoutItems = oneHander != null && roundShield != null && twoHander != null;
+                ctx.Check("loadout.away.items", loadoutItems, "sword, shield and two-handed axe exist", loadoutItems ? "ok" : "missing");
+                if (loadoutItems)
+                {
+                    CompanionProfile before = behavior.GetProfile(leader);
+                    CompanionProfile wish = behavior.GetProfile(leader);
+                    wish.SetManualArchetype(CombatArchetype.Infantry);
+                    wish.Loadout = new LoadoutPreference(MeleeStyle.TwoHanded, PolearmPreference.Auto, ArmorWeight.Auto);
+                    behavior.SetProfile(leader, wish);
+                    try
+                    {
+                        CompanionFixture.SetSkill(leader, DefaultSkills.TwoHanded, 150);
+                        CompanionFixture.ClearBattleEquipment(leader);
+                        leader.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Weapon0, new EquipmentElement(oneHander));
+                        leader.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.Weapon1, new EquipmentElement(roundShield));
+                        ParkGear(partyRoster);
+                        partyRoster.AddToCounts(twoHander, 1);
+                        dailyHandler.Invoke(behavior, null);
+                        bool shieldOn = false;
+                        bool axeOn = false;
+                        for (EquipmentIndex slot = EquipmentIndex.Weapon0; slot <= EquipmentIndex.Weapon3; slot++)
+                        {
+                            ItemObject held = leader.BattleEquipment.GetEquipmentFromSlot(slot).Item;
+                            shieldOn |= held == roundShield;
+                            axeOn |= held == twoHander;
+                        }
+
+                        ctx.Check("loadout.away.unequip", axeOn && !shieldOn && CountOf(partyRoster, roundShield) == 1,
+                            "the leader wears the two-hander, the shield is in the party roster",
+                            "axe " + axeOn + ", shield worn " + shieldOn + ", shields in roster " + CountOf(partyRoster, roundShield));
+                    }
+                    finally
+                    {
+                        behavior.SetProfile(leader, before);
+                        CompanionFixture.ClearBattleEquipment(leader);
+                    }
+                }
+
                 // ---- crafted.away: the leader wears the player-forged body piece, the party roster holds one better piece.
                 // The flag is set and reset in the same tick as the pass (no yield), the reset is also in the finally.
                 CompanionFixture.ClearBattleEquipment(leader);

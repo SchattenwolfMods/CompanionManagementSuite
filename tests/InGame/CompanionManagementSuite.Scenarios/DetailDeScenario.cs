@@ -225,6 +225,28 @@ namespace CompanionManagementSuite.Scenarios
 
                 RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-normal", o.Root, "normal state");
 
+                // ---- G3: German loadout row with the widest values set, then back to Auto.
+                ctx.Check("de.loadout.axes", vm.LoadoutMeleeAxisText == "Nahkampf" && vm.LoadoutPolearmAxisText == "Stangenwaffe"
+                    && vm.LoadoutArmorAxisText == "R\u00fcstung", "the three axis captions are German",
+                    vm.LoadoutMeleeAxisText + " / " + vm.LoadoutPolearmAxisText + " / " + vm.LoadoutArmorAxisText);
+                vm.ExecuteCycleLoadoutMelee();
+                vm.ExecuteCycleLoadoutPolearm();
+                vm.ExecuteCycleLoadoutArmor();
+                yield return ScenarioStep.Ticks(3);
+                ctx.Check("de.loadout.values", vm.LoadoutMeleeText == "1H + Schild" && vm.LoadoutPolearmText == "Ja" && vm.LoadoutArmorText == "Leicht",
+                    "the values are German", vm.LoadoutMeleeText + " / " + vm.LoadoutPolearmText + " / " + vm.LoadoutArmorText);
+                RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-loadout", o.Root, "loadout set");
+                vm.ExecuteCycleLoadoutMelee();
+                vm.ExecuteCycleLoadoutMelee();
+                vm.ExecuteCycleLoadoutPolearm();
+                vm.ExecuteCycleLoadoutPolearm();
+                vm.ExecuteCycleLoadoutArmor();
+                vm.ExecuteCycleLoadoutArmor();
+                vm.ExecuteCycleLoadoutArmor();
+                yield return ScenarioStep.Ticks(3);
+                ctx.Check("de.loadout.reset", vm.LoadoutMeleeText == "Auto" && vm.LoadoutPolearmText == "Auto" && vm.LoadoutArmorText == "Auto",
+                    "all three axes are Auto again", vm.LoadoutMeleeText + " / " + vm.LoadoutPolearmText + " / " + vm.LoadoutArmorText);
+
                 // ==== BEGIN T-0670 R2 (de.sheet.*): skills overview and three-column layout in German ====
                 RosterWindowScenario.CheckSkillSheet(ctx, "de.sheet", o.Root, vm);
                 // ==== END T-0670 R2 ====

@@ -204,8 +204,8 @@
                               </Children>
                             </Widget>
 
-                            <!--Middle column: combat role, equipment, development, party job-->
-                            <ListPanel Id="DetailControls" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="405" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="240" StackLayout.LayoutMethod="VerticalTopToBottom">
+                            <!--Middle column: combat role, equipment, development, party job. Starts 28 px into the (here hidden) subtitle line to make room for the loadout row.-->
+                            <ListPanel Id="DetailControls" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="405" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="240" MarginTop="-28" StackLayout.LayoutMethod="VerticalTopToBottom">
                               <Children>
 
                                 <!--Combat role: seven roles and Automatic, two columns of four; 16 px text keeps the longest German names on one line.
@@ -216,7 +216,7 @@
                                     <HintWidget DataSource="{RoleMountHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
                                   </Children>
                                 </Widget>
-                                <GridWidget Id="DetailRoleGrid" DataSource="{RoleOptions}" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" DefaultCellWidth="200" DefaultCellHeight="42" ColumnCount="2">
+                                <GridWidget Id="DetailRoleGrid" DataSource="{RoleOptions}" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" DefaultCellWidth="200" DefaultCellHeight="40" ColumnCount="2">
                                   <ItemTemplate>
                                     <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="196" SuggestedHeight="38" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="ButtonBrush2" IsSelected="@IsSelected" Command.Click="ExecutePick" UpdateChildrenStates="true">
                                       <Children>
@@ -225,7 +225,7 @@
                                     </ButtonWidget>
                                   </ItemTemplate>
                                 </GridWidget>
-                                <Widget Id="DetailRoleState" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="44" MarginTop="4">
+                                <Widget Id="DetailRoleState" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="40" MarginTop="4">
                                   <Children>
                                     <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Top" Text="@RoleStateText" />
                                     <HintWidget DataSource="{RoleStateHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
@@ -250,6 +250,32 @@
                                   </Children>
                                 </ListPanel>
                                 <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" IsVisible="@HasEquipNote" Text="@EquipNote" />
+                                <!--Loadout preferences (G3): three cycle buttons (129 + 4 + 129 + 4 + 129 = 395 px), axis over value.-->
+                                <ListPanel Id="DetailLoadoutRow" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="4" IsVisible="@IsDevelopNotArmed" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                  <Children>
+                                    <ButtonWidget Id="DetailLoadoutMeleeButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="129" SuggestedHeight="44" Brush="ButtonBrush2" IsSelected="@IsLoadoutMeleeSet" Command.Click="ExecuteCycleLoadoutMelee" UpdateChildrenStates="true">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="19" VerticalAlignment="Top" MarginTop="3" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="14" Text="@LoadoutMeleeAxisText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="21" VerticalAlignment="Bottom" MarginBottom="3" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="17" Text="@LoadoutMeleeText" />
+                                        <HintWidget DataSource="{LoadoutMeleeHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                      </Children>
+                                    </ButtonWidget>
+                                    <ButtonWidget Id="DetailLoadoutPolearmButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="129" SuggestedHeight="44" MarginLeft="4" Brush="ButtonBrush2" IsSelected="@IsLoadoutPolearmSet" Command.Click="ExecuteCycleLoadoutPolearm" UpdateChildrenStates="true">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="19" VerticalAlignment="Top" MarginTop="3" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="14" Text="@LoadoutPolearmAxisText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="21" VerticalAlignment="Bottom" MarginBottom="3" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="17" Text="@LoadoutPolearmText" />
+                                        <HintWidget DataSource="{LoadoutPolearmHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                      </Children>
+                                    </ButtonWidget>
+                                    <ButtonWidget Id="DetailLoadoutArmorButton" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="129" SuggestedHeight="44" MarginLeft="4" Brush="ButtonBrush2" IsSelected="@IsLoadoutArmorSet" Command.Click="ExecuteCycleLoadoutArmor" UpdateChildrenStates="true">
+                                      <Children>
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="19" VerticalAlignment="Top" MarginTop="3" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="14" Text="@LoadoutArmorAxisText" />
+                                        <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="21" VerticalAlignment="Bottom" MarginBottom="3" MarginLeft="4" MarginRight="4" Brush="Popup.Button.Text" Brush.FontSize="17" Text="@LoadoutArmorText" />
+                                        <HintWidget DataSource="{LoadoutArmorHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" IsEnabled="false" />
+                                      </Children>
+                                    </ButtonWidget>
+                                  </Children>
+                                </ListPanel>
                                 <!--Shopping row (D19, main-party companions only): toggle, weekly amount with minus/plus, and a note line when something blocks buying.
                                     Fitted to the 405 px controls column: the toggle on its own line, then minus / amount / plus (38 + 4 + 308 + 4 + 38 = 392 incl. margins, text 308).-->
                                 <ListPanel Id="DetailAllowanceRow" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="400" HorizontalAlignment="Left" MarginTop="4" IsVisible="@ShowShoppingRow" StackLayout.LayoutMethod="VerticalTopToBottom">
