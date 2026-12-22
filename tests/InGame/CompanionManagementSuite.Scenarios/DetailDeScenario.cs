@@ -277,10 +277,18 @@ namespace CompanionManagementSuite.Scenarios
                         "the banner line names the worn banner on one line", (bannerText == null ? "widget missing" : "'" + bannerText.Text + "'") + " " + (bannerFit ?? "fits"));
                     string expectedEffect = effectTemplate.Replace("{PERCENT}", BannerTexts.PercentOf(testView.Bonus, CultureInfo.CurrentCulture));
                     string hint = vm.BannerHint.HintText.ToString();
-                    ctx.Check("de.banner.hint", hint.Contains(expectedEffect), "the banner tooltip holds '" + expectedEffect + "'", "'" + hint + "'");
+                    string frame = Lookup(german, "CMS_Detail_Banner_Hint");
+                    string hintStart = frame == null ? null : frame.Replace("{EFFECT}", string.Empty);
+                    ctx.Check("de.banner.hint", hintStart != null && hint.StartsWith(hintStart, StringComparison.Ordinal) && hint.Contains(expectedEffect),
+                        "the banner tooltip is the German frame holding '" + expectedEffect + "'", "'" + hint + "'");
                 }
 
                 RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-normal", o.Root, "normal state");
+                hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.ExtraWeaponSlot, default(EquipmentElement));
+                vm.Load(hero);
+                yield return ScenarioStep.Ticks(3);
+                string noBanner = Lookup(german, "CMS_Detail_Banner_None");
+                ctx.Check("de.banner.none", noBanner != null && vm.BannerText == noBanner, "without a banner the line reads '" + noBanner + "'", "'" + vm.BannerText + "'");
                 hero.BattleEquipment.AddEquipmentToSlotWithoutAgent(EquipmentIndex.ExtraWeaponSlot, wornBanner);
                 vm.Load(hero);
                 yield return ScenarioStep.Ticks(3);

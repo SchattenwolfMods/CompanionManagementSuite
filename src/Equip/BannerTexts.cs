@@ -21,15 +21,15 @@ namespace CompanionSuite.Equip
                 case BannerEffectKind.IncreasedRangedDamage:
                     return "{=CMS_Banner_Effect_IncreasedRangedDamage}Ranged damage dealt: +{PERCENT}%.";
                 case BannerEffectKind.DecreasedRangedAccuracyPenalty:
-                    return "{=CMS_Banner_Effect_DecreasedRangedAccuracyPenalty}Accuracy penalty when shooting: -{PERCENT}%.";
+                    return "{=CMS_Banner_Effect_DecreasedRangedAccuracyPenalty}Spread of ranged and thrown weapons: -{PERCENT}%.";
                 case BannerEffectKind.IncreasedChargeDamage:
                     return "{=CMS_Banner_Effect_IncreasedChargeDamage}Damage from riding into the enemy: +{PERCENT}%.";
                 case BannerEffectKind.DecreasedChargeDamage:
                     return "{=CMS_Banner_Effect_DecreasedChargeDamage}Damage taken from charging horses: -{PERCENT}%.";
                 case BannerEffectKind.DecreasedMoraleShock:
-                    return "{=CMS_Banner_Effect_DecreasedMoraleShock}Morale lost when comrades fall: -{PERCENT}%.";
+                    return "{=CMS_Banner_Effect_DecreasedMoraleShock}Morale shock caused by this troop's own losses (fallen or fleeing): -{PERCENT}%.";
                 case BannerEffectKind.IncreasedMoraleShockByMeleeTroops:
-                    return "{=CMS_Banner_Effect_IncreasedMoraleShockByMeleeTroops}Enemy morale loss from this troop's melee kills: +{PERCENT}%.";
+                    return "{=CMS_Banner_Effect_IncreasedMoraleShockByMeleeTroops}Morale gained by your side from melee kills of this troop's infantry: +{PERCENT}%.";
                 case BannerEffectKind.DecreasedMeleeAttackDamage:
                     return "{=CMS_Banner_Effect_DecreasedMeleeAttackDamage}Melee damage taken: -{PERCENT}%.";
                 case BannerEffectKind.DecreasedRangedAttackDamage:

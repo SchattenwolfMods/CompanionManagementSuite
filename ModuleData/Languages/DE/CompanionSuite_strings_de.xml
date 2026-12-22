@@ -292,11 +292,11 @@
     <string id="CMS_Banner_Effect_IncreasedMeleeDamage" text="Verursachter Nahkampfschaden: +{PERCENT}%." />
     <string id="CMS_Banner_Effect_IncreasedMeleeDamageAgainstMountedTroops" text="Nahkampfschaden gegen Reiter: +{PERCENT}%." />
     <string id="CMS_Banner_Effect_IncreasedRangedDamage" text="Verursachter Fernkampfschaden: +{PERCENT}%." />
-    <string id="CMS_Banner_Effect_DecreasedRangedAccuracyPenalty" text="Genauigkeitsabzug beim Schießen: -{PERCENT}%." />
+    <string id="CMS_Banner_Effect_DecreasedRangedAccuracyPenalty" text="Streuung von Fernwaffen und Wurfwaffen: -{PERCENT}%." />
     <string id="CMS_Banner_Effect_IncreasedChargeDamage" text="Schaden beim Niederreiten: +{PERCENT}%." />
     <string id="CMS_Banner_Effect_DecreasedChargeDamage" text="Erlittener Schaden durch anstürmende Pferde: -{PERCENT}%." />
-    <string id="CMS_Banner_Effect_DecreasedMoraleShock" text="Moralverlust, wenn Kameraden fallen: -{PERCENT}%." />
-    <string id="CMS_Banner_Effect_IncreasedMoraleShockByMeleeTroops" text="Moralverlust des Gegners durch Nahkampfabschüsse dieses Trupps: +{PERCENT}%." />
+    <string id="CMS_Banner_Effect_DecreasedMoraleShock" text="Moralschock durch eigene Verluste dieses Trupps (gefallen oder geflohen): -{PERCENT}%." />
+    <string id="CMS_Banner_Effect_IncreasedMoraleShockByMeleeTroops" text="Moralgewinn der eigenen Seite durch Nahkampfabschüsse der Fußsoldaten dieses Trupps: +{PERCENT}%." />
     <string id="CMS_Banner_Effect_DecreasedMeleeAttackDamage" text="Erlittener Nahkampfschaden: -{PERCENT}%." />
     <string id="CMS_Banner_Effect_DecreasedRangedAttackDamage" text="Erlittener Fernkampfschaden: -{PERCENT}%." />
     <string id="CMS_Banner_Effect_DecreasedShieldDamage" text="Schaden an den Schilden: -{PERCENT}%." />
@@ -304,7 +304,7 @@
     <string id="CMS_Banner_Effect_IncreasedMountMovementSpeed" text="Reittempo: +{PERCENT}%." />
     <string id="CMS_Detail_Banner_Line" text="Banner: {NAME}" />
     <string id="CMS_Detail_Banner_None" text="Kein Banner" />
-    <string id="CMS_Detail_Banner_Hint" text="Das Banner stärkt den ganzen Trupp, den dieser Gefährte im Kampf anführt, nicht Truppen in der Nähe. Ein Soldat des Trupps trägt es und kämpft dafür mit einer einfachen Ersatzwaffe. {EFFECT}" />
+    <string id="CMS_Detail_Banner_Hint" text="Das Banner stärkt den ganzen Trupp, den dieser Gefährte im Kampf anführt. Ein Soldat des Trupps trägt es und kämpft dafür mit einer einfachen Ersatzwaffe. Die Wirkung endet, wenn der Träger fällt und niemand das Banner aufhebt. {EFFECT}" />
     <string id="CMS_Detail_SectionEquip" text="Ausrüstung" />
     <string id="CMS_Detail_SectionDev" text="Entwicklung" />
     <string id="CMS_Detail_SectionParty" text="Gruppenaufgabe" />

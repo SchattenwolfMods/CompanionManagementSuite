@@ -612,7 +612,6 @@ namespace CompanionSuite.UI.Gauntlet
             }
         }
 
-        /// <summary>Re-read the skills overview (values, focus and the highlight follow the current and the suggested role).</summary>
         /// <summary>T-0706: the worn banner and, in the tooltip, what a banner does plus the own text for its effect.</summary>
         private void RebuildBanner()
         {
@@ -626,10 +625,11 @@ namespace CompanionSuite.UI.Gauntlet
             TextObject effect = template == null
                 ? TextObject.GetEmpty()
                 : new TextObject(template).SetTextVariable("PERCENT", BannerTexts.PercentOf(banner.Bonus, CultureInfo.CurrentCulture));
-            BannerHint.HintText = new TextObject("{=CMS_Detail_Banner_Hint}A banner strengthens the whole troop this companion leads in battle, not troops nearby. One soldier of the troop carries it and fights with a simple replacement weapon. {EFFECT}")
+            BannerHint.HintText = new TextObject("{=CMS_Detail_Banner_Hint}A banner strengthens the whole troop this companion leads in battle. One soldier of the troop carries it and fights with a simple replacement weapon. The effect ends when the bearer falls and nobody picks the banner up. {EFFECT}")
                 .SetTextVariable("EFFECT", effect);
         }
 
+        /// <summary>Re-read the skills overview (values, focus and the highlight follow the current and the suggested role).</summary>
         private void RebuildSkills(ArchetypeSuggestion suggestion, CombatArchetype current)
         {
             FinalizeSkillRows();
