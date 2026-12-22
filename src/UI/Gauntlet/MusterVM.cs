@@ -44,17 +44,10 @@ namespace CompanionSuite.UI.Gauntlet
         // targets of troops the current tree does not know, so a mod that is not loaded now loses nothing.
         private MusterPlan _storedPlan;
 
-        // Set by any real edit (stepper, weight, preset load). Done without an edit is Cancel (see HasChanges).
-        private bool _edited;
-
-        // Which side changed since shares and per-troop counts were last converted into each other. Only a changed
-        // side overwrites the other, so switching there and back without an edit changes nothing.
-        private bool _troopsChanged;
-        private bool _sharesChanged;
+        // Decides what switching mode converts and whether Done has anything to store.
+        private readonly MusterEditState _editState = new MusterEditState();
 
         private bool _isSharesMode = true;
-        private bool _openedInSharesMode = true;
-        private string _openedCultureId = string.Empty;
 
         private IReadOnlyList<MusterPreset> _presets = new List<MusterPreset>();
         private int _cultureIndex;
@@ -642,7 +635,7 @@ namespace CompanionSuite.UI.Gauntlet
             if (shares)
             {
                 Shares.SetWeights(preset.Shares);
-                _sharesChanged = true;
+                _editState.LoadShares();
             }
             else
             {
@@ -652,11 +645,10 @@ namespace CompanionSuite.UI.Gauntlet
                     _targets[target.Key] = target.Value;
                 }
 
-                _troopsChanged = true;
+                _editState.LoadTroops();
             }
 
             _cultureIndex = index;
-            _edited = true;
             SetMode(shares);
             RebuildRows();
             SuiteLog.UiResult(Surface(), "load preset " + preset.Name, shares
@@ -714,7 +706,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         /// <summary>
         /// Stores the plan of the active mode (an empty one removes the stored plan) and closes the window. Without an
-        /// edit, or without a troop tree to edit, nothing is written (same as Cancel). Targets of the stored per-troop
+        /// edit (switching mode is none, see MusterEditState), or without a troop tree to edit, nothing is written (same as Cancel). Targets of the stored per-troop
         /// plan for troops this session's tree does not know are kept when the plan is for the same culture. If the
         /// leader can no longer take a plan the player is told; the window closes either way.
         /// </summary>
@@ -1088,13 +1080,11 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             MusterPlan stored;
-            if (_service.TryGetStoredPlan(_leader, out stored))
+            bool hasStored = _service.TryGetStoredPlan(_leader, out stored);
+            if (hasStored)
             {
                 _storedPlan = stored;
                 _isSharesMode = mode == MusterPlanCodec.ModeShares;
-                _openedInSharesMode = _isSharesMode;
-                _sharesChanged = _isSharesMode;
-                _troopsChanged = !_isSharesMode;
 
                 // A culture that is not available (removed mod) shows the default culture, not the foreign targets.
                 int index = IndexOfCulture(stored.CultureId);
@@ -1111,26 +1101,13 @@ namespace CompanionSuite.UI.Gauntlet
                 }
             }
 
-            _openedCultureId = CurrentCultureId;
+            _editState.Open(CurrentCultureId, hasStored, _isSharesMode);
         }
 
         /// <summary>True when Done has something to store.</summary>
         private bool HasChanges()
         {
-            if (_edited)
-            {
-                return true;
-            }
-
-            bool hasContent = _isSharesMode ? !Shares.Weights.IsEmpty : !BuildTroopPlan().IsEmpty;
-            if (!hasContent)
-            {
-                return false;
-            }
-
-            // Shares are stored with their culture, so another culture is a change there; browsing per troop is not.
-            return _isSharesMode != _openedInSharesMode
-                || (_isSharesMode && !string.Equals(CurrentCultureId, _openedCultureId, StringComparison.Ordinal));
+            return _editState.HasChanges(_isSharesMode, CurrentCultureId, !Shares.Weights.IsEmpty);
         }
 
         private static HintViewModel ModeHint(string mode, string switching)
@@ -1157,7 +1134,7 @@ namespace CompanionSuite.UI.Gauntlet
         /// <summary>Per-troop counts into weights, when the counts changed since the last conversion.</summary>
         private string DeriveShares()
         {
-            if (!_troopsChanged)
+            if (!_editState.ShouldDeriveShares)
             {
                 return "kept shares " + ClassSharesCodec.Encode(Shares.Weights);
             }
@@ -1169,16 +1146,15 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             Shares.SetWeights(derived);
-            _troopsChanged = false;
-            _sharesChanged = false;
+            _editState.Synced(CurrentCultureId);
             return "derived shares " + ClassSharesCodec.Encode(derived);
         }
 
-        /// <summary>Resolved targets of the weights into per-troop counts, when the shares changed since the last conversion.</summary>
+        /// <summary>Resolved targets of the weights into per-troop counts, when the weights or the culture differ from the last conversion.</summary>
         private string CopyTroops()
         {
             MusterPlan resolved = Shares.Resolution == null ? null : Shares.Resolution.Plan;
-            if (!_sharesChanged || resolved == null || resolved.IsEmpty)
+            if (!_editState.ShouldCopyTroops(CurrentCultureId) || resolved == null || resolved.IsEmpty)
             {
                 return "kept per-troop counts";
             }
@@ -1191,8 +1167,7 @@ namespace CompanionSuite.UI.Gauntlet
                 troops += target.Value;
             }
 
-            _troopsChanged = false;
-            _sharesChanged = false;
+            _editState.Synced(CurrentCultureId);
             return "copied " + troops + " troops";
         }
 
@@ -1212,8 +1187,7 @@ namespace CompanionSuite.UI.Gauntlet
 
         private void OnSharesEdited()
         {
-            _sharesChanged = true;
-            _edited = true;
+            _editState.EditShares();
             OnPlanChanged();
         }
 
@@ -1240,12 +1214,6 @@ namespace CompanionSuite.UI.Gauntlet
             }
 
             _cultureIndex = ((_cultureIndex + delta) % count + count) % count;
-            // Per troop, browsing cultures alone is no edit (see HasChanges for shares).
-            if (_isSharesMode)
-            {
-                _sharesChanged = true;
-            }
-
             RebuildRows();
         }
 
@@ -1442,8 +1410,7 @@ namespace CompanionSuite.UI.Gauntlet
         private void OnRowChanged(MusterTroopRowVM row)
         {
             _targets[row.TroopId] = row.Target;
-            _troopsChanged = true;
-            _edited = true;
+            _editState.EditTroops();
             OnPlanChanged();
         }
 

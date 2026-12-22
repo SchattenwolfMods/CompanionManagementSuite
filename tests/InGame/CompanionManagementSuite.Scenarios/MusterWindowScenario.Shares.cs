@@ -143,14 +143,20 @@ namespace CompanionManagementSuite.Scenarios
             MobileParty party = leader.PartyBelongedTo;
             int sizeBefore = PlanSizeOf(leader);
             AddHeroToPartyAction.Apply(companion, party, false);
-            int sizeAfter = PlanSizeOf(leader);
-            MusterPlan changed;
-            bool haveChanged = service.TryGetPlan(leader, out changed);
-            int changedTotal = haveChanged ? changed.Targets.Values.Sum() : -1;
-            ctx.Check("shares.limit-change", sizeAfter != sizeBefore && changedTotal == sizeAfter,
-                "after a hero joins, TryGetPlan returns targets for the new plan size",
-                "size " + sizeBefore + " -> " + sizeAfter + ", targets " + changedTotal);
-            AddHeroToPartyAction.Apply(companion, MobileParty.MainParty, false);
+            try
+            {
+                int sizeAfter = PlanSizeOf(leader);
+                MusterPlan changed;
+                bool haveChanged = service.TryGetPlan(leader, out changed);
+                int changedTotal = haveChanged ? changed.Targets.Values.Sum() : -1;
+                ctx.Check("shares.limit-change", sizeAfter != sizeBefore && changedTotal == sizeAfter,
+                    "after a hero joins, TryGetPlan returns targets for the new plan size",
+                    "size " + sizeBefore + " -> " + sizeAfter + ", targets " + changedTotal);
+            }
+            finally
+            {
+                AddHeroToPartyAction.Apply(companion, MobileParty.MainParty, false);
+            }
 
             // A culture without horse archers.
             win = new Opened();
@@ -215,6 +221,11 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             foreach (ScenarioStep step in CheckSharesPresets(ctx, service, behavior, leader, presetsPath))
+            {
+                yield return step;
+            }
+
+            foreach (ScenarioStep step in CheckSharesNoEdit(ctx, service, behavior, leader))
             {
                 yield return step;
             }
@@ -289,6 +300,69 @@ namespace CompanionManagementSuite.Scenarios
             {
                 yield return step;
             }
+        }
+
+        /// <summary>
+        /// Browsing cultures in Shares and switching mode are no edits: the per-troop counts on screen survive a culture
+        /// browse, and Done leaves a stored plan of either mode as it was.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> CheckSharesNoEdit(IScenarioContext ctx, MusterService service,
+            AllowanceBehavior behavior, Hero leader)
+        {
+            string culture = service.DefaultCultureId(leader);
+            TroopNode troop = TroopLines.Collect(service.Tree, culture)[0];
+            var troopPlan = new MusterPlan(culture, new[] { new KeyValuePair<string, int>(troop.Id, 4) });
+
+            foreach (bool storedShares in new[] { false, true })
+            {
+                behavior.RemovePlan(leader);
+                bool stored = storedShares
+                    ? service.SetSharesPlan(leader, culture,
+                        new ClassShares(new[] { new KeyValuePair<TroopClass, int>(TroopClass.Infantry, 1) }), troopPlan)
+                    : service.SetPlan(leader, troopPlan);
+                string before = RawPlan(behavior, leader);
+                var win = new Opened();
+                foreach (ScenarioStep step in OpenWindow(leader, win))
+                {
+                    yield return step;
+                }
+
+                if (win.Vm == null)
+                {
+                    ctx.Check("shares.switch-done", false, "window opens", "not up");
+                    yield break;
+                }
+
+                if (storedShares)
+                {
+                    win.Vm.IsAdvancedMode = true;
+                }
+                else
+                {
+                    win.Vm.IsSharesMode = true;
+                    win.Vm.ExecuteNextCulture();
+                    win.Vm.ExecutePreviousCulture();
+                    win.Vm.IsAdvancedMode = true;
+                    MusterPlan shown = win.Vm.BuildPlan();
+                    ctx.Check("shares.culture-browse", SamePlan(troopPlan, shown),
+                        "browsing cultures in Shares and back keeps the per-troop counts", Describe(shown));
+                    win.Vm.IsSharesMode = true;
+                }
+
+                win.Vm.ExecuteDone();
+                bool closed = false;
+                foreach (ScenarioStep step in WaitClosed(r => closed = r))
+                {
+                    yield return step;
+                }
+
+                string after = RawPlan(behavior, leader);
+                ctx.Check(storedShares ? "shares.switch-done-shares" : "shares.switch-done", stored && closed && after == before,
+                    "switching mode and Done without an edit leaves the stored plan unchanged",
+                    (before ?? "no data") + " -> " + (after ?? "no data"));
+            }
+
+            behavior.RemovePlan(leader);
         }
 
         /// <summary>One geometry pass of the shares panel in German, without a screenshot (D-G2-11).</summary>
@@ -418,6 +492,11 @@ namespace CompanionManagementSuite.Scenarios
             if (noteProblem != null)
             {
                 problems.Add("MusterSharesNote: " + noteProblem);
+            }
+
+            if (note != null && !WidgetRect.Of(note).Inside(panelRect))
+            {
+                problems.Add("MusterSharesNote " + WidgetRect.Of(note) + " outside panel " + panelRect);
             }
 
             ctx.Check(name, problems.Count == 0, expected,

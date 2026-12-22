@@ -416,7 +416,10 @@ size (centred, so the 5120x1440 case stays the existing one) and all new widgets
 - **Composition bars** (right column) stay as they are: target = the resolved targets' class distribution (in Shares mode
   this equals the effective percentages), current = the party; presets selector and Save button unchanged.
 - **Advanced** (Per troop) = today's table, unchanged. Both modes share the culture row and the `Cancel`/`Done` semantics
-  (Done without any edit equals Cancel).
+  (Done without any edit equals Cancel). An edit is a changed weight or count, a loaded preset or, in Shares mode with
+  non-empty weights, another culture than at opening. Switching mode alone is not an edit (adopted per standing approval):
+  opening a per-troop plan, clicking Shares (weights merely derived) and pressing Done leaves the stored plan unchanged,
+  and the same holds for the opposite direction. Browsing cultures per troop is not an edit.
 - **Switching modes converts the plan on screen, without a dialog:**
   - Shares to Per troop: the working per-troop counts become the resolved targets of the current weights (when the weights
     are non-empty), so "start from what the shares would do, then tweak".
@@ -424,7 +427,10 @@ size (centred, so the 5120x1440 case stays the existing one) and all new widgets
     non-empty); per-troop detail is lost on purpose, the switch hint says so.
   - A copy is only overwritten when the other copy changed since the last time the two were in sync (a conversion makes
     them in sync); switching there and back without an edit therefore changes nothing and cannot drift by rounding.
-  - What Done stores follows the active mode: Per troop -> `SetPlan` (Mode 0, `Shares` kept); Shares -> `SetSharesPlan`
+    The weights also overwrite the per-troop counts when the shown culture differs from the one of the last conversion,
+    unless the counts are newer than the weights. Browsing cultures and coming back changes nothing. A loaded preset is
+    the newer side.
+  - After an edit, what Done stores follows the active mode: Per troop -> `SetPlan` (Mode 0, `Shares` kept); Shares -> `SetSharesPlan`
     (Mode 1, weights, snapshot). Empty weights -> `RemovePlan` like an empty M1 plan.
 - A culture switch in Shares mode only re-resolves the preview (weights are culture independent); Advanced keeps M1's
   behaviour of one working copy across cultures.
@@ -484,7 +490,9 @@ Rig (probe build, CS suite scenarios; no battle scenario):
   targets sum to `PartySizeLimit - heroes` of the live party and equal what `ShareResolver` gives on the live tree),
   `shares.persist` (Done: `TryGetPlanData` shows Mode 1, the Shares text and a snapshot equal to the resolved targets;
   `service.TryGetPlan` returns the plan the resolver gives for the live T), `shares.mode-switch` (to Per troop copies the
-  resolved counts, back to Shares changes nothing without an edit, an edited count re-derives the weights),
+  resolved counts, back to Shares changes nothing without an edit, an edited count re-derives the weights), `shares.culture-browse` and
+  `shares.switch-done` / `shares.switch-done-shares` (browsing cultures in Shares keeps the per-troop counts; switching mode
+  and Done without an edit leaves the stored plan unchanged),
   `shares.missing-class` (a culture without horse archers: effective share 0, note visible, other classes renormalised),
   `shares.preset` (save a shares preset, the file line has the `shares:` field, load it into a fresh window; a per-troop preset
   still loads as before), `shares.limit-change` (change the leader's party size limit by adding a hero or another lever the rig
@@ -536,6 +544,10 @@ Rig (probe build, CS suite scenarios; no battle scenario):
 - Behaviour: one funnel (`MusterService.TryGetPlan`) decides; Mode 0 plans execute exactly as in M2. A resolver bug is
   contained to leaders whose stored Mode is 1.
 - Files: the presets file gains one optional 4-field line type that old builds ignore and preserve.
+- Known limit of a downgrade: an older build editing a Mode-1 save writes the per-troop targets but keeps Mode=1, so the G2
+  build ignores that edit and uses the shares.
+- Known limit of a downgrade: an older build saving a preset under the name of a shares preset appends a second line with
+  that name (it does not recognise the shares line); Delete in the G2 build removes both.
 - UI: confined to the muster window prefab and VMs.
 
 #### Decision points (all adopted as recommended per standing approval)
