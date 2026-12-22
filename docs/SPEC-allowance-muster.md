@@ -125,7 +125,7 @@ then M2, then G3, then G4):
 |---|----------|
 | G1 | Archetype and development automation level become selectors in the per-leader Muster window, so a leader is set up in one place. |
 | G2 | Muster plan default = composition shares per troop class + culture; the planner picks the troop lines itself. Per-troop counts stay as "advanced". Built as its own slice on top of M1; `MusterPlanData` reserves the fields now (no later save migration). Design: section "G2 composition shares". |
-| G3 | Later slice after M1: light loadout preferences per hero on top of the archetype (shield vs two-hander, polearm yes/no, armor light/medium/heavy). Ticket T-0598. |
+| G3 | Later slice after M1: light loadout preferences per hero on top of the archetype (shield vs two-hander, polearm yes/no, armor light/medium/heavy). Ticket T-0598. Design: section "G3 loadout preferences". |
 | G4 | Later slice: main-party companions also re-equip autonomously from a per-hero allowance, same mechanism as A2 (never through the player's inventory, D17); default off per hero. Ticket T-0599. **Superseded by D19** (default on, see "D19 main-party shopping"). |
 | G5 | One-step opt-in: an "Autonomous" toggle per companion turns on allowance (sensible default amount), development Auto and self-shopping together; the global irreversible-automation switch still asks once via MCM. Built with G1. |
 | D18 | Companion hub: adopted as recommended (a), a separate slice after M2 with its own spec. |
@@ -591,6 +591,151 @@ Rig (probe build, CS suite scenarios; no battle scenario):
   `GUI/Prefabs/CompanionSuiteMuster.xml`, `ModuleData/Languages/DE/CompanionSuite_strings_de.xml`, the `shares.*`, geometry
   and DE checks in `MusterWindowScenario.cs`. Verify: unit suite (lint + keys), rig run, then the maintainer's visual check
   (G2-AC4).
+
+### G3 loadout preferences (design; adopted per standing approval, 2026-12-22, ticket T-0598)
+
+The player states once per hero what the combat role does not say. Three independent axes, each defaulting to **Auto**:
+
+| Axis | Values |
+|---|---|
+| Melee style | Auto, One-handed + shield, Two-handed |
+| Polearm | Auto, Yes, No |
+| Armor | Auto, Light, Medium, Heavy |
+
+All-Auto is exactly today's behaviour: same picks, same purchases, no extra log lines. Preferences never change the role,
+mount, harness, ranged weapon, ammunition or training. The player hero and AI lords are not affected.
+
+#### Facts
+- [V-BIN] `ItemObject.CalculateEffectiveness` computes armor effectiveness from the four armor values only, not weight.
+- [V-BIN] `ItemObject.Weight` exists. `ArmorComponent.MaterialType` is None/Cloth/Leather/Chainmail/Plate.
+- Material is a poor weight proxy (SandBoxCore/NavalDLC XML), so the armor axis uses item weight.
+- [A] A modifier does not change the item weight. [A] An older build ignores unknown saveable fields.
+
+#### Model (engine-free, `src/Core/LoadoutPreference.cs`)
+Immutable `LoadoutPreference(MeleeStyle, PolearmPreference, ArmorWeight)` with `Default`, plus the rules below. `ItemView`
+gets an optional `float Weight` (default 0), filled by `ItemViewMapper`.
+
+Armor weight bands (item weight, upper bounds inclusive):
+
+| Slot | Light | Medium | Heavy |
+|---|---|---|---|
+| Body | <= 8 | <= 18 | above |
+| Head | <= 1.5 | <= 3 | above |
+| Leg | <= 1 | <= 2 | above |
+| Gloves | <= 0.7 | <= 1.4 | above |
+| Cape | <= 2 | <= 5 | above |
+
+`ArmorDistance(pref, item)` is the number of bands between the item and the wanted band (0 to 2); 0 for Auto, mount and
+harness.
+
+#### Rules
+**Armor.** Pick by (distance ascending, then the existing `ItemRanking`). If nothing in the wanted band is usable, the
+nearest band wins, so a preference never leaves a slot empty. A closer band replaces a worn piece even with lower
+effectiveness. A farther band never replaces a worn piece.
+
+**Weapons.** A want applies only if it can be met from the usable candidates (worn pieces included); otherwise that axis
+behaves as Auto for this pass.
+
+| Want | Applies when | Effect on the kit |
+|---|---|---|
+| One-handed + shield | a usable one-hander exists | No two-handers. Primary and sidearm prefer one-handed. A shield is taken if there is one. |
+| Two-handed | a usable two-hander exists | No shield. Primary and sidearm prefer two-handed. An extra backup weapon prefers one-handed. |
+| Polearm Yes | a usable polearm exists | The kit holds at least one polearm. |
+| Polearm No | a usable non-polearm melee weapon exists | No polearm (Cavalry then leads with a one-hander). |
+
+**Slot conflicts (4 slots).** To add a wanted polearm to a full kit, remove the first of: second thrown stack, extra melee
+weapon, shield that was not explicitly asked for. Never remove the ranged weapon, its ammunition, the first thrown stack,
+the primary melee weapon, or the pieces of an explicit melee style. If nothing is removable, the polearm is dropped and
+logged. For Cavalry the lance stays primary under "Two-handed" unless polearm is No.
+
+**Equip path (`EquipApplier`).** After slot assignment, a worn weapon that violates an applied want and is not in the kit
+goes back to the source roster. This runs only if the kit really contains the wanted thing, and stays inventory-neutral.
+
+**Market path (`ShoppingPlanner`).**
+- Armor, slot filled: an offer qualifies if its distance is smaller than the worn one (no improvement margin), or equal and
+  it passes `BeatsWorn`. A larger distance never qualifies.
+- Armor, empty slot: any affordable offer qualifies, and the selector takes the closest band.
+- `SameRank` also compares the weight band.
+- Weapons: count the unmet applied wants for the worn set and for the target set. Fewer: accept without the margin. More:
+  reject. Equal: today's rule.
+- A violating weapon is offered only to a hero wearing no melee weapon.
+- Replaced pieces are sold and credited as today, forged pieces are kept (T-0687). A preference change can therefore sell
+  worn gear at the next town.
+
+**Locks** win over preferences: a locked inventory item is never taken, a locked worn item keeps its slot even if it
+violates a want. In the market path a locked worn weapon still blocks all weapon purchases and a locked armor piece blocks
+its category.
+
+**Role and mount.** Preferences persist across role changes and are re-evaluated against the current role. The role-mount
+move (T-0705) is unchanged.
+
+**Timing.** Changing a preference moves no item. It acts at the next pass (Equip now, daily pass, inventory open, town
+visit). It does not switch automation on and does not count as "touched" for the auto defaults. All paths use the hero's
+stored preference.
+
+#### UI (hero detail, view C, `HeroDetailVM` and `CompanionSuiteRoster.xml`)
+One row of three cycle buttons directly under the equipment buttons, in the 405 px column (about 129 x 44, 4 px gaps,
+vanilla `ButtonBrush2`), two text lines each (axis, value), `IsSelected` when not Auto, each with a tooltip (what it does,
+applies at the next equip or town visit, may sell the replaced piece). A click cycles the values in table order. Hidden for
+the player and while Develop is armed. No new window or menu entry; the window stays 1200x860 without new stretch or Cover
+sprites. Strings `CMS_Loadout_*`, English plus German.
+
+#### Persistence
+`CompanionProfile.Loadout` is stored in three new fields on `CompanionProfileData`: `SaveableField(10) MeleeStyle`,
+`(11) Polearm`, `(12) ArmorWeight` (int, 0 = Auto). Unknown values read as Auto. No new saveable type, `SyncData` key or
+migration; `CurrentVersion` stays 1. `Rehydrate` and `FromDomain` must carry the value, or a later `SetProfile` erases it.
+
+#### Proof log
+On click: `loadout <hero>: <axis> old -> new`. Per pass, only for a non-default preference: `loadout <hero>: melee=...,
+polearm=..., armor=...`, plus one deduplicated reason line per unmet or dropped want (no usable two-hander; no light body
+armor, using medium; polearm dropped: no free slot; shield locked). `equip` and `shopping` change lines name the preference
+when it decided the pick; each unequipped violating item gets its own `equip` line.
+
+#### Decisions (all adopted per standing approval)
+| # | Question | Options | Adopted |
+|---|---|---|---|
+| D-G3-1 | How preferences act | score multiplier; hard filter; match first then effectiveness with fallback; infer from worn gear | match first, then effectiveness, with fallback (a multiplier guarantees nothing, a filter can disarm) |
+| D-G3-2 | Armor weight criterion | weight; material; tier | weight with fixed per-slot bands |
+| D-G3-3 | No-downgrade versus preference | keep strict; preference gain overrides | gain overrides, in one direction only, so it cannot oscillate |
+| D-G3-4 | "Light" may take a much weaker piece | obey; effectiveness floor | obey |
+| D-G3-5 | Unobtainable want | leave slot empty; fall back | fall back |
+| D-G3-6 | Where to set it | hero detail; muster window too | hero detail only |
+| D-G3-7 | Player hero | include; exclude | exclude |
+| D-G3-8 | Storage | three int fields; packed int; string key | three fields |
+
+#### Tests (xUnit)
+Default preference gives identical results (existing tests unchanged); every band boundary; closer band beats higher
+effectiveness, nearest-band fallback, skill gate; each want for all seven roles with fallbacks, eviction order, never more
+than 4, ranged weapon and ammunition never evicted; planner switch without margin, never farther, no second purchase when
+replanned with the result worn, unaffordable match, violating offer not bought, locks; unequip rule; persistence round-trip,
+old and unknown values read Auto, preference survives an unrelated profile write; key and prefab tests cover the strings.
+
+#### Rig checks
+Set the three axes by clicking in view C (labels, stored values); Equip now with a prepared inventory (worn slots, shield
+back in the inventory, item counts conserved); town visit for a main-party companion and a leader (purchase follows the
+preference, second visit buys nothing); save and reload if the harness can; screenshot EN and DE (row inside the window, no
+clipped text, column bottom inside the 860 px window with the shopping row visible).
+
+#### Acceptance (G3)
+- [ ] G3-AC1 All-Auto yields the same picks and purchases as before; old saves load as all-Auto.
+- [ ] G3-AC2 "Two-handed" with a usable two-hander: it is worn and no unlocked shield. "One-handed + shield": no unlocked
+  two-hander.
+- [ ] G3-AC3 Polearm Yes gives a polearm when one is usable and a slot can be freed; No removes unlocked polearms when
+  another melee weapon exists.
+- [ ] G3-AC4 The armor preference selects the closest available band and never moves away from it.
+- [ ] G3-AC5 No preference leaves a slot empty that Auto would fill, or disarms a hero.
+- [ ] G3-AC6 Auto-equip and all shopping paths honour it; repeated passes change nothing.
+- [ ] G3-AC7 Locks, role mount, ranged weapon and ammunition behave as before.
+- [ ] G3-AC8 Settable in view C, persisted, EN and DE, fits at 5120x1440.
+- [ ] G3-AC9 Every change and every unmet want has a proof log line.
+
+#### Build slices
+- **G3a logic:** `src/Core/LoadoutPreference.cs`, `CompanionProfile.cs`, `src/Persistence/CompanionProfileData.cs`,
+  `src/Equip/ItemView.cs`, `ArmorSelector.cs`, `WeaponSelector.cs` and their interfaces, `src/Shopping/ShoppingRequest.cs`,
+  `ShoppingPlanner.cs`; tests.
+- **G3b integration:** `ItemViewMapper.cs` (weight in both `ToView` variants), `EquipApplier.cs` (preference a required
+  argument of `EquipHero`; unequip step; logs), `AutoEquipService.cs`, `AwayEquipService.cs`, `LeaderShoppingService.cs`.
+- **G3c UI and proof:** `HeroDetailVM.cs`, `CompanionSuiteRoster.xml`, DE strings, rig scenario, README, status here.
 
 ## Ansatz + Architektur
 
