@@ -2375,7 +2375,9 @@ namespace CompanionManagementSuite.Scenarios
         /// <summary>
         /// geometry.*: the visible controls column of the hero detail view (the ListPanel with MarginLeft 270 under "HeroDetail")
         /// must end above RosterCloseFooter. Walks only visible widgets (IsVisible chain); a ScrollablePanel counts with its own
-        /// bounds (its content may scroll). Text widgets without text are ignored. Returns null when it fits, else the problem
+        /// bounds (its content may scroll; <see cref="CheckDetailReachable"/> covers what is inside). That includes the column's
+        /// own scroll area "DetailControlsScroll" when there is one, which must then really clip its content. Text widgets
+        /// without text are ignored. Returns null when it fits, else the problem
         /// (offending widget Id/type/text start and the two y values).
         /// </summary>
         internal static string DetailContentFitsAboveFooter(Widget root)
@@ -2401,7 +2403,17 @@ namespace CompanionManagementSuite.Scenarios
             float maxBottom = float.MinValue;
             Widget maxWidget = null;
             var stack = new Stack<Widget>();
-            stack.Push(column);
+            var columnScroll = detail.FindChild("DetailControlsScroll", true) as ScrollablePanel;
+            if (columnScroll != null)
+            {
+                Widget clip = columnScroll.ClipRect;
+                if (clip == null || !clip.ClipContents || !IsInside(clip, columnScroll))
+                {
+                    problems.Add("DetailControlsScroll does not clip its content to its own bounds");
+                }
+            }
+
+            stack.Push(columnScroll ?? column);
             while (stack.Count > 0)
             {
                 Widget w = stack.Pop();
@@ -2520,6 +2532,81 @@ namespace CompanionManagementSuite.Scenarios
             return problems.Count == 0 ? null : string.Join("; ", problems.ToArray());
         }
 
+        /// <summary>
+        /// geometry.*: every visible text and button of the controls column can be brought into view. With the column's scroll
+        /// area each one is scrolled to and must then lie inside its clip rectangle; without one it must lie above
+        /// RosterCloseFooter as it is. A nested ScrollablePanel counts with its own bounds. Scrolls back to the top at the end.
+        /// </summary>
+        internal static IEnumerable<ScenarioStep> CheckDetailReachable(IScenarioContext ctx, string name, Widget root)
+        {
+            const string Expected = "every visible text/button of the detail controls column can be brought fully into view";
+            Widget detail = FindVisible(root, "HeroDetail");
+            Widget column = detail == null ? null : detail.FindChild("DetailControls", true);
+            Widget footer = root == null ? null : root.FindChild("RosterCloseFooter", true);
+            if (column == null || footer == null)
+            {
+                ctx.Check(name, false, Expected, "controls column " + (column != null) + ", footer " + (footer != null));
+                yield break;
+            }
+
+            var scroll = detail.FindChild("DetailControlsScroll", true) as ScrollablePanel;
+            var controls = new List<Widget>();
+            var stack = new Stack<Widget>();
+            stack.Push(column);
+            while (stack.Count > 0)
+            {
+                Widget w = stack.Pop();
+                if (!w.IsVisible)
+                {
+                    continue;
+                }
+
+                var text = w as TextWidget;
+                if ((text != null && !string.IsNullOrEmpty(text.Text)) || w is ButtonWidget || w is ScrollablePanel)
+                {
+                    controls.Add(w);
+                }
+
+                if (w is ScrollablePanel)
+                {
+                    continue;
+                }
+
+                // Pushed in reverse so the controls are visited top to bottom.
+                for (int i = w.ChildCount - 1; i >= 0; i--)
+                {
+                    stack.Push(w.GetChild(i));
+                }
+            }
+
+            var problems = new List<string>();
+            foreach (Widget control in controls)
+            {
+                if (scroll != null && !IsInside(control, scroll.ClipRect))
+                {
+                    scroll.ScrollToChild(control);
+                    yield return ScenarioStep.Ticks(8);
+                }
+
+                bool reached = scroll != null
+                    ? IsInside(control, scroll.ClipRect)
+                    : control.GlobalPosition.Y + control.Size.Y <= footer.GlobalPosition.Y + 0.5f;
+                if (!reached)
+                {
+                    problems.Add(DescribeWidget(control) + " " + DescribeBounds(control));
+                }
+            }
+
+            if (scroll != null)
+            {
+                scroll.VerticalScrollbar.ValueFloat = scroll.VerticalScrollbar.MinValue;
+                yield return ScenarioStep.Ticks(3);
+            }
+
+            ctx.Check(name, controls.Count > 0 && problems.Count == 0, Expected,
+                problems.Count == 0 ? controls.Count + " controls, scroll area " + (scroll != null) : "out of reach: " + string.Join("; ", problems.ToArray()));
+        }
+
         private static bool IsInside(Widget inner, Widget outer)
         {
             return inner.GlobalPosition.X >= outer.GlobalPosition.X - 0.5f
@@ -2543,7 +2630,8 @@ namespace CompanionManagementSuite.Scenarios
             Widget detail = FindVisible(root, "HeroDetail");
             Widget skills = detail == null ? null : FindVisible(detail, "DetailSkills");
             Widget left = detail == null ? null : FindVisible(detail, "DetailLeftColumn");
-            Widget middle = detail == null ? null : FindVisible(detail, "DetailControls");
+            // The middle column is what is on screen: its scroll area, whose content may be taller.
+            Widget middle = detail == null ? null : FindVisible(detail, "DetailControlsArea") ?? FindVisible(detail, "DetailControls");
             Widget window = root == null ? null : root.FindChild("RosterContainer", true);
             Widget footer = root == null ? null : root.FindChild("RosterCloseFooter", true);
             bool panel = skills != null && skills.Size.X > 0f && skills.Size.Y > 0f && left != null && middle != null;

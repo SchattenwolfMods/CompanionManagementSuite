@@ -17,6 +17,7 @@ using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
 using TaleWorlds.Engine.GauntletUI;
 using TaleWorlds.GauntletUI.BaseTypes;
@@ -447,6 +448,13 @@ namespace CompanionManagementSuite.Scenarios
                     }
                 }
 
+                // ---- The tallest state of the controls column: the hero away from the party as governor.
+                accountTouched = true;
+                foreach (ScenarioStep step in AwayTallDetail(ctx, o, vm, hero))
+                {
+                    yield return step;
+                }
+
                 vm.ExecuteBack();
                 yield return ScenarioStep.Ticks(3);
                 o.Vm.ExecuteClose();
@@ -528,6 +536,118 @@ namespace CompanionManagementSuite.Scenarios
             {
                 bool gone = hero.Clan != Clan.PlayerClan && !behavior.ManagedHeroes().Contains(hero);
                 ctx.Check("cleanup.companion-removed", gone, "the hired companion is no longer in the clan or managed", gone ? "ok" : "still there");
+            }
+        }
+
+        /// <summary>
+        /// The controls column at its tallest: the hero governs a town of the player (not in the party, so the reason lines
+        /// under equipment and party job show), pool off with a large saved amount (shopping row and note), development
+        /// automation on Auto (note), then the same with the development confirmation armed. Town, governor, party and pool
+        /// percent are put back; the caller restores the allowance account.
+        /// </summary>
+        private static IEnumerable<ScenarioStep> AwayTallDetail(IScenarioContext ctx, RosterWindowScenario.Opened o, HeroDetailVM vm, Hero hero)
+        {
+            AllowanceService service = SuiteServices.AllowanceService;
+            Settlement town = Settlement.All.Where(t => t.IsTown && !t.IsUnderSiege && t.OwnerClan != Clan.PlayerClan)
+                .OrderBy(t => t.StringId, StringComparer.Ordinal).FirstOrDefault();
+            ctx.Check("de.away.setup", service != null && town != null, "the allowance service and a town to hand over exist",
+                "service " + (service != null) + ", town " + (town == null ? "none" : town.StringId));
+            if (service == null || town == null)
+            {
+                yield break;
+            }
+
+            Hero previousOwner = town.OwnerClan.Leader;
+            int poolFound = service.EquipPoolPercent;
+            try
+            {
+                ChangeOwnerOfSettlementAction.ApplyByDefault(Hero.MainHero, town);
+                TeleportHeroAction.ApplyImmediateTeleportToSettlement(hero, town);
+                ChangeGovernorAction.Apply(town.Town, hero);
+                service.EquipPoolPercent = 0;
+                service.Save(hero, new AllowanceAccount(AllowanceAccount.MaxPercent, false, 999999, false));
+                vm.Load(hero);
+                yield return ScenarioStep.Ticks(3);
+
+                // Off, Suggest, Auto: Auto shows its note while irreversible automation is off.
+                for (int i = 0; i < 3 && !vm.HasAutoNote; i++)
+                {
+                    vm.ExecuteCycleDevelopment();
+                    yield return ScenarioStep.Ticks(1);
+                }
+
+                yield return ScenarioStep.Ticks(5);
+                bool tall = hero.PartyBelongedTo == null && vm.HasEquipNote && vm.ShowPartyReason && vm.ShowShoppingRow && vm.ShowShoppingNote;
+                ctx.Check("de.away.arranged", tall, "away from the party with the equip reason, party reason, shopping row and shopping note",
+                    "party " + (hero.PartyBelongedTo == null ? "none" : "some") + ", equip note " + vm.HasEquipNote + ", party reason " + vm.ShowPartyReason
+                    + ", shopping row " + vm.ShowShoppingRow + ", shopping note " + vm.ShowShoppingNote);
+                ctx.Log("de.away: development automation note shown " + vm.HasAutoNote);
+
+                RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-away", o.Root, "hero away from the party");
+                foreach (ScenarioStep step in ctx.Screenshot("roster-detail-de-away"))
+                {
+                    yield return step;
+                }
+
+                foreach (ScenarioStep step in RosterWindowScenario.CheckDetailReachable(ctx, "de.geometry.detail-away-reachable", o.Root))
+                {
+                    yield return step;
+                }
+
+                // The lowest button takes a real click once it is scrolled into view.
+                ButtonWidget party = o.Root.FindChild("DetailPartyAutoButton", true) as ButtonWidget;
+                var scroll = o.Root.FindChild("DetailControlsScroll", true) as ScrollablePanel;
+                if (party != null && scroll != null)
+                {
+                    scroll.ScrollToChild(party);
+                    yield return ScenarioStep.Ticks(8);
+                }
+
+                // Never click a button that is not in view: under the footer the press would land on Close and end the window.
+                Widget footer = o.Root.FindChild("RosterCloseFooter", true);
+                bool inView = party != null && footer != null && (scroll != null || party.GlobalPosition.Y + party.Size.Y <= footer.GlobalPosition.Y);
+                string partyBefore = vm.PartyAutoText;
+                UiClickResult click = inView ? UiClick.Click(party) : null;
+                yield return ScenarioStep.Ticks(3);
+                ctx.Check("de.away.lowest-button-click", click != null && click.HitTarget && click.Clicked && vm.PartyAutoText != partyBefore,
+                    "a real click hits the party-role button and changes its text", click == null ? "button missing or not in view"
+                    : click.Describe() + "; '" + partyBefore + "' -> '" + vm.PartyAutoText + "'");
+                foreach (ScenarioStep step in ctx.Screenshot("roster-detail-de-away-bottom"))
+                {
+                    yield return step;
+                }
+
+                if (!vm.DevelopEnabled)
+                {
+                    ctx.Log("de.geometry.detail-away-armed skipped: no pending development");
+                    yield break;
+                }
+
+                vm.ExecuteDevelop();
+                yield return ScenarioStep.Ticks(5);
+                ctx.Check("de.away.armed", vm.IsArmed, "the development confirmation is armed", "armed " + vm.IsArmed);
+                RosterWindowScenario.CheckDetailGeometry(ctx, "de.geometry.detail-away-armed", o.Root, "hero away, development armed");
+                foreach (ScenarioStep step in RosterWindowScenario.CheckDetailReachable(ctx, "de.geometry.detail-away-armed-reachable", o.Root))
+                {
+                    yield return step;
+                }
+
+                vm.ExecuteDevelopCancel();
+                yield return ScenarioStep.Ticks(3);
+            }
+            finally
+            {
+                service.EquipPoolPercent = poolFound;
+                if (hero.GovernorOf != null)
+                {
+                    ChangeGovernorAction.RemoveGovernorOf(hero);
+                }
+
+                ChangeOwnerOfSettlementAction.ApplyByDefault(previousOwner, town);
+                if (hero.PartyBelongedTo != MobileParty.MainParty)
+                {
+                    AddHeroToPartyAction.Apply(hero, MobileParty.MainParty, false);
+                }
             }
         }
 
