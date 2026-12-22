@@ -333,16 +333,17 @@ namespace CompanionSuite.Integration
                         int purseBefore = Hero.MainHero.Gold;
                         string detail;
                         var receipt = new StepReceipt();
+                        string decidedBy = purchase.ByPreference ? preference.Describe() : null;
                         StopKind stop = ExecuteStep(
                             leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots, receipt,
-                            purchase.ByPreference ? ", preference " + preference.Describe() : string.Empty, out detail);
+                            decidedBy != null ? ", preference " + decidedBy : string.Empty, out detail);
                         // Only a step that ended with a bought item in a slot is a purchase; a rolled-back step (the spread loss is on
                         // the rollback warning) writes no line. The price is what the share really paid, so price - resale = balance change.
                         if (poolFunded && receipt.MarketBuy && PoolPurchaseLine.IsPurchase(receipt.NewItems.Count))
                         {
                             receipt.Paid = PoolPurchaseLine.PriceFor(purseBefore - Hero.MainHero.Gold, receipt.Received);
                             LogPoolStep(leader, settlement, mode, purchase, receipt, account.Balance - spentSoFar,
-                                account.Balance - (playerStart - Hero.MainHero.Gold), purseBefore);
+                                account.Balance - (playerStart - Hero.MainHero.Gold), purseBefore, decidedBy);
                         }
 
                         if (stop != StopKind.None)
@@ -1061,7 +1062,8 @@ namespace CompanionSuite.Integration
 
         /// <summary>One <c>[pool]</c> proof line for a purchase step of a pool-funded hero; logging never throws into the purchase flow.</summary>
         private static void LogPoolStep(
-            Hero hero, Settlement settlement, ShopMode mode, Purchase purchase, StepReceipt receipt, int shareBefore, int shareAfter, int purseBefore)
+            Hero hero, Settlement settlement, ShopMode mode, Purchase purchase, StepReceipt receipt, int shareBefore, int shareAfter, int purseBefore,
+            string decidedBy)
         {
             try
             {
@@ -1080,6 +1082,7 @@ namespace CompanionSuite.Integration
                     ShareAfter = Math.Max(0, shareAfter),
                     PurseBefore = purseBefore,
                     PurseAfter = Hero.MainHero.Gold,
+                    Preference = decidedBy,
                 }));
             }
             catch (Exception ex)

@@ -61,6 +61,16 @@ namespace CompanionSuite.Tests
         }
 
         [Fact]
+        public void Format_PreferenceDecidedPick_IsNamedAtTheEnd()
+        {
+            PoolPurchase p = Sample(PoolPath.MainParty);
+            Assert.DoesNotContain("preference", PoolPurchaseLine.Format(p));
+
+            p.Preference = "melee=Auto, polearm=Auto, armor=Light";
+            Assert.EndsWith(" | preference melee=Auto, polearm=Auto, armor=Light", PoolPurchaseLine.Format(p));
+        }
+
+        [Fact]
         public void Format_EmptySlot_ShowsEmpty()
         {
             PoolPurchase p = Sample(PoolPath.Governor);

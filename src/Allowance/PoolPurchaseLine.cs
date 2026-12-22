@@ -27,6 +27,8 @@ namespace CompanionSuite.Allowance
         public int ShareAfter;
         public int PurseBefore;
         public int PurseAfter;
+        /// <summary>The loadout preference that decided the pick (G3), else null.</summary>
+        public string Preference;
     }
 
     /// <summary>Formats the one proof-log line per purchase step of the pool (T-0707 section 5). Engine-free.</summary>
@@ -68,7 +70,7 @@ namespace CompanionSuite.Allowance
 
         /// <summary>
         /// <c>[pool] hero | path P in town, step S, slot old -> new | price p, resale r, net n | share balance b0 -> b1, purse g0 -> g1</c>.
-        /// Net = price - resale.
+        /// Net = price - resale. A pick decided by a loadout preference appends <c>| preference ...</c>.
         /// </summary>
         public static string Format(PoolPurchase p)
         {
@@ -79,7 +81,8 @@ namespace CompanionSuite.Allowance
                 + (string.IsNullOrEmpty(p.OldItem) ? "(empty)" : p.OldItem) + " -> " + p.NewItem
                 + " | price " + p.Price.ToString(c) + ", resale " + p.Resale.ToString(c) + ", net " + net.ToString(c)
                 + " | share balance " + p.ShareBefore.ToString(c) + " -> " + p.ShareAfter.ToString(c)
-                + ", purse " + p.PurseBefore.ToString(c) + " -> " + p.PurseAfter.ToString(c);
+                + ", purse " + p.PurseBefore.ToString(c) + " -> " + p.PurseAfter.ToString(c)
+                + (string.IsNullOrEmpty(p.Preference) ? string.Empty : " | preference " + p.Preference);
         }
     }
 }
