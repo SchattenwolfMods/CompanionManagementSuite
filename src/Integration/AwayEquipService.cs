@@ -175,8 +175,10 @@ namespace CompanionSuite.Integration
                 return 0;
             }
 
-            // Quiet when there is nothing to take: no per-hero log block for a roster without usable gear.
-            if (!HasTakeableGear(party.ItemRoster, locked))
+            // Quiet when there is nothing to take: no per-hero log block for a roster without usable gear. A weapon
+            // preference still runs, because it can put a worn weapon back without taking anything (G3).
+            if (profile.Loadout.Melee == MeleeStyle.Auto && profile.Loadout.Polearm == PolearmPreference.Auto
+                && !HasTakeableGear(party.ItemRoster, locked))
             {
                 return 0;
             }
@@ -190,7 +192,7 @@ namespace CompanionSuite.Integration
             List<EquipmentElement> craftedBefore = WornCrafted(hero);
             try
             {
-                return _applier.EquipHero(hero, archetype, tag, party.ItemRoster, locked);
+                return _applier.EquipHero(hero, archetype, profile.Loadout, tag, party.ItemRoster, locked);
             }
             finally
             {

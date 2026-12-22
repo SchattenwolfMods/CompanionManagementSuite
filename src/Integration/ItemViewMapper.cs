@@ -56,7 +56,8 @@ namespace CompanionSuite.Integration
                 item.Effectiveness,
                 (int)item.Tier,
                 SkillIdOf(item),
-                item.Difficulty);
+                item.Difficulty,
+                item.Weight);
         }
 
         /// <summary>
@@ -98,7 +99,8 @@ namespace CompanionSuite.Integration
                 (float)(view.Effectiveness * factor),
                 view.Tier,
                 view.RequiredSkillId,
-                view.Difficulty);
+                view.Difficulty,
+                view.Weight);
         }
 
         private static double FactorOf(EquipmentElement element)

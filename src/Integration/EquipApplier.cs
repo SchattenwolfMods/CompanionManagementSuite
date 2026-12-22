@@ -34,7 +34,8 @@ namespace CompanionSuite.Integration
         }
 
         /// <summary>
-        /// Equip one hero from an item roster according to its archetype: the main party inventory by
+        /// Equip one hero from an item roster according to its archetype and loadout preference (G3; ignored on the
+        /// player's armor-only path): the main party inventory by
         /// default, or <paramref name="source"/> - the roster of the clan party the hero belongs to - for
         /// the away pass. Displaced items go back into that same roster. <paramref name="lockedIds"/> lets a
         /// caller that equips many heroes build the lock set once.
@@ -47,7 +48,7 @@ namespace CompanionSuite.Integration
         /// <see cref="PlayerArmorSettings.Enabled"/> is off.
         /// </para>
         /// </summary>
-        public int EquipHero(Hero hero, CombatArchetype archetype, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null, PlayerArmorLocks playerArmor = null)
+        public int EquipHero(Hero hero, CombatArchetype archetype, LoadoutPreference preference, string trigger = "manual", ItemRoster source = null, HashSet<string> lockedIds = null, PlayerArmorLocks playerArmor = null)
         {
             if (playerArmor != null && !PlayerArmorSettings.Enabled)
             {
@@ -69,6 +70,9 @@ namespace CompanionSuite.Integration
                     roster == null ? "no party inventory" : "archetype undefined");
                 return 0;
             }
+
+            // The player's armor-only path never follows a loadout preference.
+            preference = playerArmor != null || preference == null ? LoadoutPreference.Default : preference;
 
             SuiteLog.Section("Equip " + hero.Name + " as " + archetype);
             SuiteLog.Trace("inventory rows: " + roster.Count);
@@ -158,7 +162,7 @@ namespace CompanionSuite.Integration
 
             int changed = 0;
 
-            IReadOnlyDictionary<EquipSlot, ItemView> armor = _armorSelector.SelectArmor(archetype, candidates, stats);
+            IReadOnlyDictionary<EquipSlot, ItemView> armor = _armorSelector.SelectArmor(archetype, candidates, stats, preference);
             SuiteLog.Trace("armor picks: " + armor.Count);
             if (playerArmor != null)
             {
@@ -166,6 +170,11 @@ namespace CompanionSuite.Integration
                 SuiteLog.EndSection(armorChanged + " armor slot(s) changed for " + hero.Name);
                 return armorChanged;
             }
+
+            // What all-Auto would pick: a change line names the preference only when it decided the pick.
+            IReadOnlyDictionary<EquipSlot, ItemView> plainArmor = preference.Armor == ArmorWeight.Auto
+                ? null
+                : _armorSelector.SelectArmor(archetype, candidates, stats);
 
             foreach (KeyValuePair<EquipSlot, ItemView> pick in armor)
             {
@@ -176,13 +185,21 @@ namespace CompanionSuite.Integration
                     continue;
                 }
 
-                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, SlotNames.Armor(pick.Key), hero, archetype, trigger, locked))
+                ItemView plain;
+                bool byPreference = plainArmor != null
+                    && (!plainArmor.TryGetValue(pick.Key, out plain) || plain.ItemId != pick.Value.ItemId);
+                if (TrySwapSlot(equipment, index, pick.Value, elementsById, roster, SlotNames.Armor(pick.Key), hero, archetype, trigger, locked,
+                    decidedBy: byPreference ? preference : null))
                 {
                     changed++;
                 }
             }
 
-            IReadOnlyList<ItemView> weapons = _weaponSelector.SelectWeapons(archetype, candidates, stats);
+            WeaponKit kit = _weaponSelector.SelectKit(archetype, candidates, stats, preference);
+            IReadOnlyList<ItemView> weapons = kit.Weapons;
+            IReadOnlyList<ItemView> plainWeapons = preference.Melee == MeleeStyle.Auto && preference.Polearm == PolearmPreference.Auto
+                ? null
+                : _weaponSelector.SelectWeapons(archetype, candidates, stats);
             SuiteLog.Trace("weapon picks: " + weapons.Count);
 
             // Kit items the hero already wears keep their slot; the rest fills empty slots first. A kit item lands in
@@ -205,10 +222,20 @@ namespace CompanionSuite.Integration
                 }
 
                 var index = (EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot);
-                if (TrySwapSlot(equipment, index, weaponPlan[slot], elementsById, roster, SlotNames.Weapon(slot), hero, archetype, trigger, locked))
+                bool byPreference = plainWeapons != null && plainWeapons.All(w => w.ItemId != weaponPlan[slot].ItemId);
+                if (TrySwapSlot(equipment, index, weaponPlan[slot], elementsById, roster, SlotNames.Weapon(slot), hero, archetype, trigger, locked,
+                    decidedBy: byPreference ? preference : null))
                 {
                     changed++;
                 }
+            }
+
+            if (!preference.IsDefault)
+            {
+                var notes = new List<string>(kit.Notes);
+                changed += UnequipViolating(equipment, kit, roster, locked, hero, archetype, trigger, preference, notes);
+                AddArmorNotes(equipment, preference, armor, locked, notes);
+                LogLoadout(hero.Name.ToString(), preference, notes);
             }
 
             LogEmptySlots(hero, equipment, archetype, armor, weaponPlan, weapons.Count);
@@ -220,6 +247,107 @@ namespace CompanionSuite.Integration
 
             SuiteLog.EndSection(changed + " slot(s) changed for " + hero.Name);
             return changed;
+        }
+
+        /// <summary>
+        /// Proof log of a hero's non-default loadout preference: the axes, then one line per distinct unmet or dropped
+        /// want. The reason lines are deduped like slot skips and survive a quiet pass that changes nothing.
+        /// </summary>
+        internal static void LogLoadout(string who, LoadoutPreference preference, IEnumerable<string> reasons)
+        {
+            SuiteLog.Line("loadout " + who + ": " + preference.Describe());
+            foreach (string reason in reasons.Distinct())
+            {
+                SuiteLog.SkipReason("loadout", who + " " + reason, "preference not met");
+            }
+        }
+
+        /// <summary>
+        /// After slot assignment (G3): worn weapons that violate an applied want go back to the roster they came from.
+        /// Adds the reasons for those that stay to <paramref name="notes"/>; returns the changed slots.
+        /// </summary>
+        private static int UnequipViolating(
+            Equipment equipment,
+            WeaponKit kit,
+            ItemRoster roster,
+            HashSet<string> locked,
+            Hero hero,
+            CombatArchetype archetype,
+            string trigger,
+            LoadoutPreference preference,
+            List<string> notes)
+        {
+            var worn = new ItemView[MaxWeaponSlots];
+            var slotLocked = new bool[MaxWeaponSlots];
+            for (int slot = 0; slot < MaxWeaponSlots; slot++)
+            {
+                ItemObject item = equipment.GetEquipmentFromSlot((EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot)).Item;
+                if (item != null)
+                {
+                    worn[slot] = ItemViewMapper.ToView(item);
+                    slotLocked[slot] = locked.Contains(item.StringId);
+                }
+            }
+
+            UnequipDecision decision = kit.Unequip(worn, slotLocked);
+            foreach (int slot in decision.Slots)
+            {
+                var index = (EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot);
+                EquipmentElement current = equipment.GetEquipmentFromSlot(index);
+                int before = CountOf(roster, current);
+
+                // Clear the slot before the roster gets the item, so a fault cannot duplicate it.
+                equipment.AddEquipmentToSlotWithoutAgent(index, EquipmentElement.Invalid);
+                roster.AddToCounts(current, 1);
+                worn[slot] = null;
+
+                int after = CountOf(roster, current);
+                SuiteLog.Decision("equip", hero.Name.ToString(),
+                    trigger + ", " + archetype + ", preference " + preference.Describe(),
+                    "unequip " + SlotNames.Weapon(slot),
+                    Describe(current),
+                    "(empty)");
+                SuiteLog.Count("equip", ProofOutcome.Changed);
+                SuiteLog.Trace("    inventory: " + current.Item.StringId + " " + before + " -> " + after);
+                if (after != before + 1)
+                {
+                    SuiteLog.Warn("    unequipped item count changed by " + (after - before) + ", expected +1 - possible item loss");
+                    SuiteLog.Count("equip", ProofOutcome.Failed);
+                }
+            }
+
+            notes.AddRange(decision.Notes);
+            if (decision.Notes.Count == 0 && kit.UnmetWants(worn) > 0)
+            {
+                notes.Add("weapon wish not met (locked slot or item not available)");
+            }
+
+            return decision.Slots.Count;
+        }
+
+        /// <summary>Armor reasons: a pick outside the wanted band, or a locked worn piece that is farther off than the pick.</summary>
+        private static void AddArmorNotes(
+            Equipment equipment,
+            LoadoutPreference preference,
+            IReadOnlyDictionary<EquipSlot, ItemView> armor,
+            HashSet<string> locked,
+            List<string> notes)
+        {
+            var open = new Dictionary<EquipSlot, ItemView>();
+            foreach (KeyValuePair<EquipSlot, ItemView> pick in armor)
+            {
+                ItemObject worn = equipment.GetEquipmentFromSlot(ItemViewMapper.ToEquipmentIndex(pick.Key)).Item;
+                if (worn == null || !locked.Contains(worn.StringId))
+                {
+                    open[pick.Key] = pick.Value;
+                }
+                else if (preference.ArmorDistance(ItemViewMapper.ToView(worn)) > 0)
+                {
+                    notes.Add(pick.Key.ToString().ToLowerInvariant() + " armor locked");
+                }
+            }
+
+            notes.AddRange(preference.ArmorNotes(open));
         }
 
         /// <summary>One reason line per slot that is still empty after the pass (proof log only; mount slots only for mounted roles).</summary>
@@ -351,7 +479,8 @@ namespace CompanionSuite.Integration
             CombatArchetype archetype,
             string trigger,
             HashSet<string> locked,
-            string decisionInputs = null)
+            string decisionInputs = null,
+            LoadoutPreference decidedBy = null)
         {
             if (!elementsById.TryGetValue(chosen.ItemId, out EquipmentElement element) || element.Item == null)
             {
@@ -414,7 +543,7 @@ namespace CompanionSuite.Integration
 
             SuiteLog.Decision("equip", hero.Name.ToString(),
                 decisionInputs ?? trigger + ", " + archetype + ", eff " + chosen.Effectiveness.ToString("0.#", CultureInfo.InvariantCulture)
-                    + ", tier " + chosen.Tier,
+                    + ", tier " + chosen.Tier + (decidedBy != null ? ", preference " + decidedBy.Describe() : string.Empty),
                 "swap " + slotLabel,
                 current.Item != null ? Describe(current) : "(empty)",
                 Describe(element));

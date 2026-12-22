@@ -249,6 +249,7 @@ namespace CompanionSuite.Integration
                     MarketSnapshot snapshot = _gateway.Read(settlement, leader, mode == ShopMode.MainParty);
                     SuiteLog.Trace("offers: " + snapshot.Offers.Count + " (town gold " + snapshot.TownGold + ")");
                     offerCount = snapshot.Offers.Count;
+                    LoadoutPreference preference = _profiles.GetProfile(leader).Loadout;
                     var request = new ShoppingRequest(
                         archetype,
                         new HeroStatsAdapter(leader),
@@ -257,9 +258,15 @@ namespace CompanionSuite.Integration
                         snapshot.Offers,
                         Math.Max(0, budget),
                         Settings,
-                        snapshot.TownGold);
+                        snapshot.TownGold,
+                        preference);
                     ShoppingPlan plan = _planner.Plan(request);
                     lastPlan = plan;
+                    if (!preference.IsDefault)
+                    {
+                        LogLoadout(leader, preference, plan);
+                    }
+
                     SuiteLog.Trace("planned steps: " + plan.Purchases.Count + " (net " + plan.TotalNetCost + ")");
 
                     foreach (Purchase purchase in plan.Purchases)
@@ -267,7 +274,8 @@ namespace CompanionSuite.Integration
                         int spentSoFar = playerStart - Hero.MainHero.Gold;
                         string detail;
                         StopKind stop = ExecuteStep(
-                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots, out detail);
+                            leader, settlement, snapshot, purchase, budget - spentSoFar, reserve, mode, result, inFlight, emptiedSlots,
+                            purchase.ByPreference ? ", preference " + preference.Describe() : string.Empty, out detail);
                         if (stop != StopKind.None)
                         {
                             result.StopReason = detail;
@@ -388,6 +396,27 @@ namespace CompanionSuite.Integration
             }
 
             return result;
+        }
+
+        /// <summary>The visit's loadout lines; names a locked worn weapon, which blocks every weapon purchase (G3).</summary>
+        private static void LogLoadout(Hero leader, LoadoutPreference preference, ShoppingPlan plan)
+        {
+            var reasons = new List<string>(plan.LoadoutNotes);
+            if (preference.Melee != MeleeStyle.Auto || preference.Polearm != PolearmPreference.Auto)
+            {
+                HashSet<string> locked = InventoryLocks.Ids();
+                for (int slot = 0; slot < LeaderEquipApplier.MaxWeaponSlots; slot++)
+                {
+                    ItemObject item = leader.BattleEquipment
+                        .GetEquipmentFromSlot((EquipmentIndex)((int)EquipmentIndex.Weapon0 + slot)).Item;
+                    if (item != null && locked.Contains(item.StringId))
+                    {
+                        reasons.Add("worn weapon locked, no weapon purchase");
+                    }
+                }
+            }
+
+            EquipApplier.LogLoadout(leader.Name.ToString(), preference, reasons);
         }
 
         /// <summary>
@@ -704,6 +733,7 @@ namespace CompanionSuite.Integration
             ShoppingResult result,
             List<EquipmentElement> inFlight,
             List<KeyValuePair<EquipmentIndex, EquipmentElement>> emptiedSlots,
+            string preferenceNote,
             out string detail)
         {
             detail = null;
@@ -832,7 +862,7 @@ namespace CompanionSuite.Integration
                 bool fromMarket = purchase.Acquired[i].Source == OfferSource.TownMarket;
                 string modeLabel = mode == ShopMode.MainParty ? "main party, " : mode == ShopMode.Governor ? "governor, " : "party leader, ";
                 SuiteLog.Decision("equip", leader.Name.ToString(),
-                    modeLabel + (fromMarket ? "bought" : "loot") + " in " + settlement.Name + " (" + purchase.Step + "), paid " + paidByIndex[i] + " gold",
+                    modeLabel + (fromMarket ? "bought" : "loot") + " in " + settlement.Name + " (" + purchase.Step + "), paid " + paidByIndex[i] + " gold" + preferenceNote,
                     "swap " + ItemViewMapper.SlotName(targets[i]),
                     displaced.IsEmpty ? "(empty)" : MarketGateway.Describe(displaced),
                     MarketGateway.Describe(acquired[i]));

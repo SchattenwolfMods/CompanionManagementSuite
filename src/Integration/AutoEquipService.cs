@@ -330,7 +330,7 @@ namespace CompanionSuite.Integration
             PlayerArmorLocks locks = _behavior.PlayerArmor;
             bool inventory = trigger == "inventory";
             string before = inventory ? locks.Serialize() : null;
-            int changed = _applier.EquipHero(player, CombatArchetype.Infantry, trigger, null, null, locks);
+            int changed = _applier.EquipHero(player, CombatArchetype.Infantry, LoadoutPreference.Default, trigger, null, null, locks);
             if (inventory && changed > 0)
             {
                 _playerArmorRollback.Capture(before);
@@ -481,7 +481,7 @@ namespace CompanionSuite.Integration
             SuiteLog.Trace(hero.Name + ": archetype " + archetype + " from " + source
                 + ", equip automation " + profile.EquipAutomation);
 
-            return _applier.EquipHero(hero, archetype, trigger, null, lockedIds);
+            return _applier.EquipHero(hero, archetype, profile.Loadout, trigger, null, lockedIds);
         }
 
         /// <summary>
