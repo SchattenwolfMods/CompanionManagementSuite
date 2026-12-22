@@ -171,6 +171,8 @@
     <string id="CMS_Allowance_HintPurse" text="Das reservierte Gold bleibt in deiner Kasse. Geld verlässt deine Kasse erst, wenn der Anführer etwas kauft; das Freigeben der Reservierung bewegt kein Gold." />
     <string id="CMS_Allowance_PercentOfIncome" text="{PERCENT} % des Einkommens ≈ {AMOUNT} pro Woche" />
     <string id="CMS_Allowance_PercentNoSurplus" text="{PERCENT} % des Einkommens (kein Überschuss)" />
+    <string id="CMS_Allowance_PanelAmount" text="{PERCENT} % ≈ {AMOUNT} pro Woche" />
+    <string id="CMS_Allowance_PanelNoSurplus" text="{PERCENT} % (kein Überschuss)" />
     <string id="CMS_Allowance_Reserved" text="Reserviert: {BALANCE} (noch in deiner Kasse)" />
     <string id="CMS_Allowance_ReleaseButton" text="Rücklage auflösen" />
     <string id="CMS_Allowance_HintRelease" text="Setzt die Reservierung von {AMOUNT} auf 0 zurück. Es bewegt sich kein Gold: Es hat deine Kasse nie verlassen." />

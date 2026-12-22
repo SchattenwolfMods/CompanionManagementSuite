@@ -18,6 +18,9 @@ namespace CompanionManagementSuite.Scenarios
         internal const string PanelId = "CmsAllowancePanel";
         internal const string WageParentId = "PartiesWageCapParent";
 
+        // Height in UI units above which a one-line text has wrapped (one line is about 27).
+        private const float OneLineHeight = 40f;
+
         // Tolerance of the rect and column comparisons, in pixels.
         private const float Tolerance = 2f;
 
@@ -27,7 +30,8 @@ namespace CompanionManagementSuite.Scenarios
         /// <summary>
         /// Checks (ids are <paramref name="prefix"/> + name): every widget of the block lies fully inside the screen and above the
         /// vanilla bottom band of the Clan screen content frame (MarginBottom 75 at 1080p in vanilla ClanScreen.xml; scaled with the
-        /// screen height), no row sticks out of the right pane, the slider
+        /// screen height), no row sticks out of the fixed 408 column, no two controls or texts intersect, no text has wrapped or
+        /// leaves its column (button captions are NOT measured: they stretch to the button, so their glyph width is unknown here), the slider
         /// has the left edge and width of the vanilla wage slider, the slider position matches the displayed weekly amount and
         /// the thumb sits where the position says, and the autonomous label has the expected text.
         /// </summary>
@@ -45,7 +49,16 @@ namespace CompanionManagementSuite.Scenarios
             float screenH = root.SuggestedHeight;
             float scale = root.Context.Scale;
             float bottomLimit = screenH - 75f * scale;
-            float rightLimit = panel.GlobalPosition.X + panel.Size.X;
+            // The fixed column, not the panel: the panel grows with its widest row, so it can never report an over-wide one.
+            Widget column = panel.FindChild("CmsColumn", true);
+            if (column == null)
+            {
+                ctx.Check(prefix + "column-found", false, "CmsColumn in the panel", "missing");
+                return;
+            }
+
+            float leftLimit = column.GlobalPosition.X;
+            float rightLimit = leftLimit + column.SuggestedWidth * scale;
             var named = new List<KeyValuePair<string, Widget>>
             {
                 Pair("header", panel.FindChild("CmsAllowanceTitle", true)),
@@ -61,6 +74,7 @@ namespace CompanionManagementSuite.Scenarios
                 Pair("autonomous-off-text", panel.FindChild("CmsAutonomousGlobalOffText", true)),
                 Pair("shops-row", panel.FindChild("CmsShopsLabel", true)?.ParentWidget),
                 Pair("send-button", panel.FindChild("CmsSendToMarketButton", true)),
+                Pair("muster-button", panel.FindChild("CmsMusterButton", true)),
             };
 
             // The reservation rows are hidden while the treasury option is on; every other widget must be visible.
@@ -89,9 +103,9 @@ namespace CompanionManagementSuite.Scenarios
                 float top = w.GlobalPosition.Y;
                 float right = left + w.Size.X;
                 float bottom = top + w.Size.Y;
-                if (left < -0.5f || top < -0.5f || right > screenW + 0.5f || right > rightLimit + 1f || bottom > bottomLimit + 0.5f)
+                if (left < -0.5f || left < leftLimit - 1f || top < -0.5f || right > screenW + 0.5f || right > rightLimit + 1f || bottom > bottomLimit + 0.5f)
                 {
-                    problems.Add(entry.Key + " rect " + Rect(w) + " outside 0,0.." + System.Math.Min(screenW, rightLimit).ToString("0") + "," + bottomLimit.ToString("0"));
+                    problems.Add(entry.Key + " rect " + Rect(w) + " outside " + leftLimit.ToString("0") + ",0.." + System.Math.Min(screenW, rightLimit).ToString("0") + "," + bottomLimit.ToString("0"));
                 }
             }
 
@@ -99,6 +113,8 @@ namespace CompanionManagementSuite.Scenarios
                 "every widget of the block is visible and lies inside the " + screenW.ToString("0") + "x" + screenH.ToString("0")
                 + " screen, above the vanilla bottom band (bottom <= " + bottomLimit.ToString("0") + ")",
                 problems.Count == 0 ? "ok" : string.Join("; ", problems));
+
+            CheckNoCollision(ctx, prefix, panel, scale);
 
             // The reservation tooltip overlay covers its whole row (fixed height, not inflated), so hovering the text shows it.
             Widget balanceRow = panel.FindChild("CmsBalanceRow", true);
@@ -185,8 +201,83 @@ namespace CompanionManagementSuite.Scenarios
         }
 
         /// <summary>
-        /// Checks the amount and reservation lines against the expected English or German wording (T-0682): "P % of income
-        /// (about-equal sign) A per week" or "P % of income (no surplus)", and "Reserved: B (still in your purse)". "~" is accepted in place of
+        /// Visible controls and texts of the panel must not intersect each other, the one-line texts must not have wrapped, and
+        /// the amount text must end inside its own column (the treasury checkbox and its label stand to the right of it).
+        /// </summary>
+        private static void CheckNoCollision(IScenarioContext ctx, string prefix, Widget panel, float scale)
+        {
+            Widget autonomousLabel = panel.FindChild("CmsAutonomousLabel", true);
+            Widget shopsLabel = panel.FindChild("CmsShopsLabel", true);
+            Widget amountText = panel.FindChild("CmsAmountText", true);
+            var texts = new List<KeyValuePair<string, Widget>>
+            {
+                Pair("title", panel.FindChild("CmsAllowanceTitle", true)),
+                Pair("autonomous-label", autonomousLabel),
+                Pair("amount-text", amountText),
+                Pair("treasury-label", panel.FindChild("CmsTreasuryLabel", true)),
+                Pair("balance-text", panel.FindChild("CmsBalanceText", true)),
+                Pair("shops-label", shopsLabel),
+            };
+            var controls = new List<KeyValuePair<string, Widget>>
+            {
+                Pair("autonomous-checkbox", autonomousLabel?.ParentWidget.GetChild(0)),
+                Pair("slider", panel.FindChild("CmsAllowanceSlider", true)),
+                Pair("treasury-checkbox", panel.FindChild("CmsTreasuryBox", true)),
+                Pair("release-button", panel.FindChild("CmsReleaseButton", true)),
+                Pair("send-button", panel.FindChild("CmsSendToMarketButton", true)),
+                Pair("shops-checkbox", shopsLabel?.ParentWidget.GetChild(0)),
+                Pair("muster-button", panel.FindChild("CmsMusterButton", true)),
+            };
+
+            var problems = new List<string>();
+            List<KeyValuePair<string, Widget>> shown = texts.Concat(controls)
+                .Where(e => e.Value != null && e.Value.IsRecursivelyVisible())
+                .ToList();
+            for (int i = 0; i < shown.Count; i++)
+            {
+                for (int j = i + 1; j < shown.Count; j++)
+                {
+                    if (Intersect(shown[i].Value, shown[j].Value))
+                    {
+                        problems.Add(shown[i].Key + " " + Rect(shown[i].Value) + " intersects " + shown[j].Key + " " + Rect(shown[j].Value));
+                    }
+                }
+            }
+
+            foreach (KeyValuePair<string, Widget> text in texts)
+            {
+                if (text.Value != null && text.Value.IsRecursivelyVisible() && text.Value.Size.Y > OneLineHeight * scale)
+                {
+                    problems.Add(text.Key + " wrapped " + Rect(text.Value));
+                }
+            }
+
+            Widget amountColumn = panel.FindChild("CmsAmountColumn", true);
+            if (amountText == null || amountColumn == null
+                || amountText.GlobalPosition.X + amountText.Size.X > amountColumn.GlobalPosition.X + amountColumn.SuggestedWidth * scale + Tolerance)
+            {
+                problems.Add("amount-text " + (amountText == null ? "missing" : Rect(amountText)) + " leaves its column "
+                    + (amountColumn == null ? "missing" : Rect(amountColumn)));
+            }
+
+            ctx.Check(prefix + "no-collision", problems.Count == 0,
+                "no two controls or texts of the panel intersect, each text is one line and the amount text ends inside its column",
+                problems.Count == 0 ? "ok" : string.Join("; ", problems));
+        }
+
+        // Shared edges do not count: the rects must overlap by more than the tolerance on both axes.
+        private static bool Intersect(Widget a, Widget b)
+        {
+            float x = System.Math.Min(a.GlobalPosition.X + a.Size.X, b.GlobalPosition.X + b.Size.X)
+                - System.Math.Max(a.GlobalPosition.X, b.GlobalPosition.X);
+            float y = System.Math.Min(a.GlobalPosition.Y + a.Size.Y, b.GlobalPosition.Y + b.Size.Y)
+                - System.Math.Max(a.GlobalPosition.Y, b.GlobalPosition.Y);
+            return x > Tolerance && y > Tolerance;
+        }
+
+        /// <summary>
+        /// Checks the amount and reservation lines against the expected English or German wording (T-0682): "P %
+        /// (about-equal sign) A per week" or "P % (no surplus)", and "Reserved: B (still in your purse)". "~" is accepted in place of
         /// the about-equal sign (the string tables may switch to it if the font lacks the glyph).
         /// </summary>
         internal static void CheckTexts(IScenarioContext ctx, string prefix, Widget root, bool german, int percent, int weeklyBasis, int balance)
@@ -212,13 +303,13 @@ namespace CompanionManagementSuite.Scenarios
         {
             if (weeklyBasis <= 0)
             {
-                return german ? percent + " % des Einkommens (kein \u00dcberschuss)" : percent + " % of income (no surplus)";
+                return german ? percent + " % (kein \u00dcberschuss)" : percent + " % (no surplus)";
             }
 
             int amount = AllowanceIncome.AmountFor(percent, weeklyBasis);
             return german
-                ? percent + " % des Einkommens \u2248 " + amount + " pro Woche"
-                : percent + " % of income \u2248 " + amount + " per week";
+                ? percent + " % \u2248 " + amount + " pro Woche"
+                : percent + " % \u2248 " + amount + " per week";
         }
 
         private static KeyValuePair<string, Widget> Pair(string name, Widget widget)

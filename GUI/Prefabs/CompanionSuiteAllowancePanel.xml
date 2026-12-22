@@ -11,7 +11,7 @@
 -->
 <Widget Id="CmsAllowancePanel" WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" IsVisible="@CmsPanelVisible">
   <Children>
-    <ListPanel WidthSizePolicy="Fixed" SuggestedWidth="408" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" StackLayout.LayoutMethod="VerticalTopToBottom">
+    <ListPanel Id="CmsColumn" WidthSizePolicy="Fixed" SuggestedWidth="408" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" StackLayout.LayoutMethod="VerticalTopToBottom">
       <Children>
 
         <!--Separator-->
@@ -48,7 +48,7 @@
             <!--Amount + slider (338 column) and the treasury checkbox with its label above it, like the wage row-->
             <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" MarginTop="2">
               <Children>
-                <ListPanel WidthSizePolicy="Fixed" SuggestedWidth="338" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" StackLayout.LayoutMethod="VerticalTopToBottom">
+                <ListPanel Id="CmsAmountColumn" WidthSizePolicy="Fixed" SuggestedWidth="338" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" StackLayout.LayoutMethod="VerticalTopToBottom">
                   <Children>
 
                     <!--Weekly amount with coin icon (dimmed while the treasury option is on)-->

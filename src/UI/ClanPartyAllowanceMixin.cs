@@ -248,11 +248,26 @@ namespace CompanionSuite.UI
         [DataSourceProperty]
         public string CmsAllowanceTitleText => new TextObject("{=CMS_Allowance_Title}Shopping allowance").ToString();
 
-        /// <summary>"10 % of income = 420 per week", or "(no surplus)" while the clan's weekly net income is 0 or less.</summary>
+        /// <summary>
+        /// "10 % = 420 per week", or "(no surplus)" while the clan's weekly net income is 0 or less. Shorter than the Muster
+        /// window's line: it shares its row with the treasury checkbox label (AllowancePanelWidthTests).
+        /// </summary>
         [DataSourceProperty]
-        public string CmsAllowanceAmountText => AmountText(Read().Percent, SuiteServices.AllowanceService?.WeeklyIncomeBasis ?? 0);
+        public string CmsAllowanceAmountText => PanelAmountText(Read().Percent, SuiteServices.AllowanceService?.WeeklyIncomeBasis ?? 0);
 
-        /// <summary>The amount line of the Clan panel and the Muster window.</summary>
+        private static string PanelAmountText(int percent, int weeklyBasis)
+        {
+            return weeklyBasis > 0
+                ? new TextObject("{=CMS_Allowance_PanelAmount}{PERCENT} % \u2248 {AMOUNT} per week")
+                    .SetTextVariable("PERCENT", percent)
+                    .SetTextVariable("AMOUNT", AllowanceIncome.AmountFor(percent, weeklyBasis))
+                    .ToString()
+                : new TextObject("{=CMS_Allowance_PanelNoSurplus}{PERCENT} % (no surplus)")
+                    .SetTextVariable("PERCENT", percent)
+                    .ToString();
+        }
+
+        /// <summary>The amount line of the Muster window.</summary>
         internal static string AmountText(int percent, int weeklyBasis)
         {
             return weeklyBasis > 0

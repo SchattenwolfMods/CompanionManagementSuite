@@ -430,6 +430,8 @@ one line per real event, no repeats, no debug noise.
   order, and one block with all MCM values (written once, when MCM first applies). No user name or path.
 - **Decision line.** `tag who: decision [inputs] (before -> after)`, e.g. `equip Lyn: swap Weapon0 [Bow, eff 31, tier 4] (Old Bow -> Steel Bow)`.
   Tags: `equip`, `develop`, `party-role`, `governor`, `build`, `allowance`, `shopping`, `trip`, `muster`, `setup`, `clan-party`, `profiles`.
+- **Pool purchase line.** `[pool] hero | path P in town, step S, slot old -> new | price p, resale r, net n | share balance b0 -> b1,
+  purse g0 -> g1`. When a loadout preference decided the pick, the line ends with a `| preference ...` suffix.
 - **Skip line.** `skip feature who: reason`. Written only when the reason for that (feature, hero) differs from the last one written
   (a return to an earlier reason is news again); the state resets when a campaign is initialised. A steady state therefore shows
   up only as `skipped=` counts. Reasons must be stable text (no counters or names that change daily) so they dedupe.
