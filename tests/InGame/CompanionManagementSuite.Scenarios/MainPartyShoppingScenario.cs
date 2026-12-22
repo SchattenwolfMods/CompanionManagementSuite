@@ -444,10 +444,15 @@ namespace CompanionManagementSuite.Scenarios
                     && ItemAt(b, EquipmentIndex.Body) == BetterBodyId;
                 ctx.Check("visit.no-collateral", collateral, "A's legs, B's head and body (already best) stay as they were",
                     "A leg " + ItemAt(a, EquipmentIndex.Leg) + ", B head " + ItemAt(b, EquipmentIndex.Head) + ", B body " + ItemAt(b, EquipmentIndex.Body));
-                ctx.Check("visit.replaced-in-town", Same(after.Town, Exp(poorHead, poorLeg)),
-                    "town gear stock == the two replaced pieces " + poorHead.StringId + ", " + poorLeg.StringId + " (bought ones left)", Describe(after.Town));
-                ctx.Check("d17.main-roster", Same(after.Inv, Exp(shirt, bestLeg)),
-                    "party inventory gear == the old piece the inventory step handed back + the locked piece; no bought item in it (full gear snapshot)",
+                // A replaced piece worth more than its replacement is kept in the party inventory, any other one is sold.
+                var soldToTown = new List<ItemObject>();
+                var inInventory = new List<ItemObject> { shirt, bestLeg };
+                (new EquipmentElement(poorHead).ItemValue > new EquipmentElement(seedHead).ItemValue ? inInventory : soldToTown).Add(poorHead);
+                (new EquipmentElement(poorLeg).ItemValue > new EquipmentElement(seedLeg).ItemValue ? inInventory : soldToTown).Add(poorLeg);
+                ctx.Check("visit.replaced-in-town", Same(after.Town, Exp(soldToTown.ToArray())),
+                    "town gear stock == the replaced pieces not worth more than their replacement (bought ones left)", Describe(after.Town));
+                ctx.Check("d17.main-roster", Same(after.Inv, Exp(inInventory.ToArray())),
+                    "party inventory gear == the old piece the inventory step handed back + the locked piece + replaced pieces worth more; no bought item in it (full gear snapshot)",
                     Describe(after.Inv));
 
                 int playerDelta = before.Gold - after.Gold;
