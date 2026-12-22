@@ -31,8 +31,9 @@ namespace CompanionManagementSuite.Scenarios
     /// TroopList child per row), by the layout geometry (muster.geometry.*: every content element inside the popup
     /// content, no overlaps, also with every optional row shown) and by driving the VM the way the bound commands do. Nothing is saved
     /// to disk except the presets file, which is backed up first and put back in the finally.
+    /// The composition shares checks (shares.*) are in MusterWindowScenario.Shares.cs.
     /// </summary>
-    public sealed class MusterWindowScenario : IScenario
+    public sealed partial class MusterWindowScenario : IScenario
     {
         private const int ScreenWaitTicks = 60;
         private const int CloseWaitTicks = 20;
@@ -53,7 +54,9 @@ namespace CompanionManagementSuite.Scenarios
             new[] { "autonomous-toggle", "MusterAutonomousToggle" },
             new[] { "global-switch-hint", "MusterGlobalSwitchHint" },
             new[] { "troop-culture-row", "MusterCultureRow" },
+            new[] { "mode-switch", "MusterModeSwitch" },
             new[] { "troop-table", "TroopScroll" },
+            new[] { "shares-panel", "MusterSharesPanel" },
             new[] { "composition-header", "MusterCompositionHeader" },
             new[] { "composition-legend", "MusterCompositionLegend" },
             new[] { "composition-bars", "MusterCompositionBars" },
@@ -219,6 +222,8 @@ namespace CompanionManagementSuite.Scenarios
                     "no allowance account created by opening the window; HasNoAllowance true",
                     accountAfter ? "account created" : "HasNoAllowance " + win.Vm.HasNoAllowance);
 
+                // A leader without a plan opens in Shares; the M1 checks below are about the per-troop table.
+                win.Vm.IsAdvancedMode = true;
                 string startCulture = win.Vm.CurrentCultureId;
                 int expectedRows = TroopLines.Collect(service.Tree, startCulture).Count;
                 ctx.Check("open.rows", win.Vm.Rows.Count == expectedRows && expectedRows > 0 && win.Vm.HasRows && !win.Vm.HasNoRows
@@ -248,14 +253,10 @@ namespace CompanionManagementSuite.Scenarios
                 // T-0685: every content element lies inside the popup content and no two overlap, first as the leader
                 // sees it, then with every optional row shown (the tallest layout the body has to hold).
                 yield return ScenarioStep.Ticks(GeometrySettleTicks);
-                CheckGeometry(ctx, win.Root);
+                CheckGeometry(ctx, win.Root, string.Empty);
                 CheckRowGeometry(ctx, win.Root, false);
-                CheckRightColumnFit(ctx, win.Root);
-                foreach (ScenarioStep step in ctx.Screenshot("muster-window"))
-                {
-                    yield return step;
-                }
-                foreach (ScenarioStep step in CheckGeometryAllRowsShown(ctx, win.Root))
+                CheckRightColumnFit(ctx, win.Root, string.Empty);
+                foreach (ScenarioStep step in CheckGeometryAllRowsShown(ctx, win.Root, string.Empty))
                 {
                     yield return step;
                 }
@@ -330,6 +331,7 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
+                win.Vm.IsAdvancedMode = true;
                 win.Vm.Rows[0].SetTarget(5);
                 win.Vm.Rows[1].SetTarget(12);
                 MusterPlan expected = win.Vm.BuildPlan();
@@ -532,7 +534,7 @@ namespace CompanionManagementSuite.Scenarios
                     yield break;
                 }
 
-                bool listed = win.Vm.HasPresets && win.Vm.PresetNameText == new MusterPreset(PresetName, presetPlan).Name;
+                bool listed = win.Vm.HasPresets && win.Vm.PresetNameText.StartsWith(new MusterPreset(PresetName, presetPlan).Name + " (", StringComparison.Ordinal);
                 bool wasEmpty = win.Vm.BuildPlan().IsEmpty;
                 win.Vm.ExecuteLoadPreset();
                 bool loaded = listed && wasEmpty && SamePlan(presetPlan, win.Vm.BuildPlan()) && win.Vm.CanSavePreset;
@@ -543,7 +545,7 @@ namespace CompanionManagementSuite.Scenarios
                 string cultureBeforeGhost = win.Vm.CurrentCultureId;
                 string planBeforeGhost = Describe(win.Vm.BuildPlan());
                 win.Vm.ExecuteNextPreset();
-                bool ghostSelected = win.Vm.PresetNameText == ghostName;
+                bool ghostSelected = win.Vm.PresetNameText.StartsWith(ghostName + " (", StringComparison.Ordinal);
                 win.Vm.ExecuteLoadPreset();
                 ctx.Check("presets.unknown-culture-keeps-culture",
                     ghostSelected && win.Vm.CurrentCultureId == cultureBeforeGhost && Describe(win.Vm.BuildPlan()) == planBeforeGhost,
@@ -559,6 +561,11 @@ namespace CompanionManagementSuite.Scenarios
 
                 win.Vm.ExecuteCancel();
                 foreach (ScenarioStep step in WaitClosed(r => { }))
+                {
+                    yield return step;
+                }
+
+                foreach (ScenarioStep step in CheckShares(ctx, service, behavior, leader, companion, presetsPath))
                 {
                     yield return step;
                 }
@@ -639,13 +646,13 @@ namespace CompanionManagementSuite.Scenarios
         /// Reports muster.geometry.frame-on-screen and one muster.geometry.&lt;element&gt; per entry of
         /// <see cref="GeometryElements"/>: visible, with a size, inside MusterContent and overlapping no other element.
         /// </summary>
-        private static void CheckGeometry(IScenarioContext ctx, Widget root)
+        private static void CheckGeometry(IScenarioContext ctx, Widget root, string suffix)
         {
             WidgetRect screen = WidgetRect.Of(root);
             Widget frame = root.FindChild("MusterFrame", true);
             Widget close = root.FindChild("MusterCloseButton", true);
             bool frameOk = frame != null && close != null && WidgetRect.Of(frame).Inside(screen) && WidgetRect.Of(close).Inside(screen);
-            ctx.Check("muster.geometry.frame-on-screen", frameOk,
+            ctx.Check("muster.geometry.frame-on-screen" + suffix, frameOk,
                 "popup frame (MusterFrame) and corner close button lie inside the screen " + screen,
                 frame == null || close == null
                     ? "MusterFrame found " + (frame != null) + ", MusterCloseButton found " + (close != null)
@@ -655,7 +662,7 @@ namespace CompanionManagementSuite.Scenarios
             Widget body = root.FindChild("MusterBody", true);
             if (content == null || body == null)
             {
-                ctx.Check("muster.geometry.content", false, "MusterContent and MusterBody exist",
+                ctx.Check("muster.geometry.content" + suffix, false, "MusterContent and MusterBody exist",
                     "MusterContent found " + (content != null) + ", MusterBody found " + (body != null));
                 return;
             }
@@ -665,7 +672,7 @@ namespace CompanionManagementSuite.Scenarios
             Dictionary<string, WidgetRect> shown = CollectShown(root);
             foreach (string[] element in GeometryElements)
             {
-                string name = "muster.geometry." + element[0];
+                string name = "muster.geometry." + element[0] + suffix;
                 WidgetRect area = AreaOf(element[0], bodyArea, contentArea);
                 string expected = element[1] + " has a size, lies inside " + AreaName(element[0]) + " " + area + " (tolerance " + GeometryTolerance + " px) and overlaps no other content element";
                 Widget widget = root.FindChild(element[1], true);
@@ -685,9 +692,19 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             string overflow = AllowanceOverflow(root);
-            ctx.Check("muster.geometry.allowance-content", overflow == null,
+            ctx.Check("muster.geometry.allowance-content" + suffix, overflow == null,
                 "the allowance content (MusterAllowanceContent) ends inside the fixed allowance block (tolerance " + GeometryTolerance + " px)",
                 overflow ?? "ok or block hidden in this state");
+
+            // The mode switch sits inside the culture row, so it is checked against the picker next to it.
+            Widget picker = root.FindChild("MusterCulturePicker", true);
+            Widget modes = root.FindChild("MusterModeSwitch", true);
+            Widget cultureRow = root.FindChild("MusterCultureRow", true);
+            bool apart = picker != null && modes != null && cultureRow != null
+                && !WidgetRect.Of(picker).Overlaps(WidgetRect.Of(modes)) && WidgetRect.Of(modes).Inside(WidgetRect.Of(cultureRow));
+            ctx.Check("muster.geometry.mode-switch-row" + suffix, apart,
+                "MusterModeSwitch lies inside MusterCultureRow and does not overlap the culture picker",
+                picker == null || modes == null ? "widget missing" : "picker " + WidgetRect.Of(picker) + ", switch " + WidgetRect.Of(modes));
         }
 
         /// <summary>
@@ -915,14 +932,14 @@ namespace CompanionManagementSuite.Scenarios
         /// Reports muster.geometry.right-column-fit (measured text, so EN and DE): the composition legend (both entries on one line,
         /// end inside the column), the presets selector and every composition row (bars and percent texts) lie inside MusterRightColumn.
         /// </summary>
-        private static void CheckRightColumnFit(IScenarioContext ctx, Widget root)
+        private static void CheckRightColumnFit(IScenarioContext ctx, Widget root, string suffix)
         {
             const string expected = "composition legend (both entries on one line), presets selector and composition rows (bars and percent texts) lie inside MusterRightColumn (tolerance 1 px)";
             Widget column = root.FindChild("MusterRightColumn", true);
             var problems = new List<string>();
             if (column == null)
             {
-                ctx.Check("muster.geometry.right-column-fit", false, expected, "MusterRightColumn missing");
+                ctx.Check("muster.geometry.right-column-fit" + suffix, false, expected, "MusterRightColumn missing");
                 return;
             }
 
@@ -958,7 +975,7 @@ namespace CompanionManagementSuite.Scenarios
                 }
             }
 
-            ctx.Check("muster.geometry.right-column-fit", problems.Count == 0, expected,
+            ctx.Check("muster.geometry.right-column-fit" + suffix, problems.Count == 0, expected,
                 problems.Count == 0 ? "ok, column " + area : string.Join("; ", problems.Take(6).ToArray()));
         }
 
@@ -1096,7 +1113,7 @@ namespace CompanionManagementSuite.Scenarios
         /// Reports muster.geometry.all-rows-shown: with every optional row made visible (the tallest body the popup
         /// has to hold), all content elements still fit MusterContent without overlap. Restores the hidden rows.
         /// </summary>
-        private static IEnumerable<ScenarioStep> CheckGeometryAllRowsShown(IScenarioContext ctx, Widget root)
+        private static IEnumerable<ScenarioStep> CheckGeometryAllRowsShown(IScenarioContext ctx, Widget root, string suffix)
         {
             var forced = new List<Widget>();
             var problems = new List<string>();
@@ -1142,6 +1159,13 @@ namespace CompanionManagementSuite.Scenarios
                 {
                     if (!shown.ContainsKey(element[0]))
                     {
+                        // Table and shares panel share one slot: exactly one of them is shown.
+                        if ((element[0] == "troop-table" && shown.ContainsKey("shares-panel"))
+                            || (element[0] == "shares-panel" && shown.ContainsKey("troop-table")))
+                        {
+                            continue;
+                        }
+
                         problems.Add(element[0] + " (" + element[1] + ") not visible");
                         continue;
                     }
@@ -1153,7 +1177,7 @@ namespace CompanionManagementSuite.Scenarios
                     }
                 }
 
-                ctx.Check("muster.geometry.all-rows-shown", problems.Count == 0,
+                ctx.Check("muster.geometry.all-rows-shown" + suffix, problems.Count == 0,
                     "with allowance block, setup row, Autonomous toggle and global-switch hint all shown (forced here: "
                     + (forced.Count == 0 ? "none" : string.Join(", ", forced.Select(w => w.Id).ToArray()))
                     + "), every content element has a size, lies inside MusterBody (title and footer: MusterContent) and overlaps no other, and the allowance content stays inside its block",
@@ -1238,7 +1262,9 @@ namespace CompanionManagementSuite.Scenarios
 
             foreach (KeyValuePair<string, WidgetRect> other in shown)
             {
-                if (other.Key != name && rect.Overlaps(other.Value))
+                bool nested = (name == "mode-switch" && other.Key == "troop-culture-row")
+                    || (name == "troop-culture-row" && other.Key == "mode-switch");
+                if (other.Key != name && !nested && rect.Overlaps(other.Value))
                 {
                     problems.Add(rect + " overlaps " + other.Key + " " + other.Value);
                 }

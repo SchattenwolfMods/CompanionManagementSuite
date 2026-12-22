@@ -143,6 +143,7 @@
     <Compile Include="MarketShoppingScenario.cs" />
     <Compile Include="ShoppingTripScenario.cs" />
     <Compile Include="MusterWindowScenario.cs" />
+    <Compile Include="MusterWindowScenario.Shares.cs" />
     <Compile Include="AutonomousSetupScenario.cs" />
     <Compile Include="RosterWindowScenario.cs" />
     <Compile Include="RosterPauseScenario.cs" />
