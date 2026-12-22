@@ -198,11 +198,6 @@ namespace CompanionManagementSuite.Scenarios
 
                 CheckTileSizesShrink(ctx, tileWidths);
 
-                foreach (ScenarioStep step in CheckPoolRowUltrawide(ctx))
-                {
-                    yield return step;
-                }
-
                 // ---- detail-c.*: view C of the party leader (hired[0]): the tile click shows it inside the window in place of the
                 // grid, the subtitle is hidden, the screenshot is the proof; Back returns to the grid. No per-element clicks here.
                 foreach (ScenarioStep step in CheckHeroDetailView(ctx, leader))
@@ -324,6 +319,17 @@ namespace CompanionManagementSuite.Scenarios
                 ctx.Check("toggle.third-reopens", third != null && !ReferenceEquals(third, first),
                     "third Open() opens a fresh roster (no stale screen)",
                     third == null ? "not open" : (ReferenceEquals(third, first) ? "same stale instance" : "new instance"));
+
+                // Last: a display that cannot be restored ends the run with an error, which must not cut off the
+                // checks above. Open() toggles, so the toggle.* window is closed first.
+                string toggleCloseError = CompanionFixture.CloseRosterWindows();
+                ctx.Check("pool-32x9.toggle-window-closed", toggleCloseError == null, "the window left by toggle.* closes",
+                    toggleCloseError ?? "ok");
+                yield return ScenarioStep.Ticks(2);
+                foreach (ScenarioStep step in CheckPoolRowUltrawide(ctx))
+                {
+                    yield return step;
+                }
             }
             finally
             {
@@ -694,9 +700,11 @@ namespace CompanionManagementSuite.Scenarios
             Widget label = o.Root.FindChild("PoolPercentLabel", true);
             SliderWidget slider = o.Root.FindChild("PoolSlider", true) as SliderWidget;
             Widget clip = o.Root.FindChild("ClipRect", true);
-            if (title == null || sliderBox == null || value == null || live == null || label == null || slider == null || clip == null)
+            // The window frame, not the UI root: Root.Size is the render size times the UI scale, not the screen size.
+            Widget window = o.Root.FindChild("RosterContainer", true);
+            if (title == null || sliderBox == null || value == null || live == null || label == null || slider == null || clip == null || window == null)
             {
-                ctx.Check(tag + ".pool.widgets", false, "all pool row widgets and ClipRect exist", "a widget is missing");
+                ctx.Check(tag + ".pool.widgets", false, "all pool row widgets, ClipRect and RosterContainer exist", "a widget is missing");
                 yield break;
             }
 
@@ -710,10 +718,11 @@ namespace CompanionManagementSuite.Scenarios
                 && IsInside(slider, sliderBox),
                 "title, slider, value and live line are side by side and the slider stays inside its box",
                 "title x " + title.GlobalPosition.X + ", slider x " + sliderBox.GlobalPosition.X + ", value x " + value.GlobalPosition.X + ", live x " + live.GlobalPosition.X);
-            ctx.Check(tag + ".pool.above-grid", IsInside(row, o.Root) && label.GlobalPosition.Y + label.Size.Y <= row.GlobalPosition.Y + row.Size.Y + 0.5f
+            ctx.Check(tag + ".pool.above-grid", IsInside(row, window) && label.GlobalPosition.Y + label.Size.Y <= row.GlobalPosition.Y + row.Size.Y + 0.5f
                 && row.GlobalPosition.Y + row.Size.Y <= clip.GlobalPosition.Y + 0.5f,
                 "the row is inside the window and ends above the grid",
-                "row bottom " + (row.GlobalPosition.Y + row.Size.Y) + ", grid top " + clip.GlobalPosition.Y);
+                "row " + row.GlobalPosition.X + "," + row.GlobalPosition.Y + " size " + row.Size + ", window " + window.GlobalPosition.X + ","
+                + window.GlobalPosition.Y + " size " + window.Size + ", grid top " + clip.GlobalPosition.Y);
 
             if (!moveSlider)
             {
@@ -2529,9 +2538,12 @@ namespace CompanionManagementSuite.Scenarios
             }
 
             var problems = new List<string>();
-            if (!IsInside(frame, root))
+            // The screen is the render size (the root's suggested size); root.Size is that value times the UI scale.
+            if (frame.GlobalPosition.X < -0.5f || frame.GlobalPosition.Y < -0.5f
+                || frame.GlobalPosition.X + frame.Size.X > root.SuggestedWidth + 0.5f
+                || frame.GlobalPosition.Y + frame.Size.Y > root.SuggestedHeight + 0.5f)
             {
-                problems.Add("frame " + DescribeBounds(frame) + " leaves the screen " + DescribeBounds(root));
+                problems.Add("frame " + DescribeBounds(frame) + " leaves the screen " + root.SuggestedWidth + "x" + root.SuggestedHeight);
             }
 
             int seen = 0;

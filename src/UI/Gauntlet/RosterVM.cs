@@ -396,13 +396,13 @@ namespace CompanionSuite.UI.Gauntlet
         }
 
         /// <summary>
-        /// Top margin of the empty text: one tile row (the player tile is the only tile then) plus a small gap, so
-        /// the text sits below the grid at every tile size.
+        /// Top margin of the empty text: the grid's own top offset (the pool row), one tile row (the player tile is
+        /// the only tile then) and a small gap, so the text sits below the grid at every tile size.
         /// </summary>
         [DataSourceProperty]
         public int EmptyTextTop
         {
-            get { return Layout.CellHeight + 12; }
+            get { return GridTop + Layout.CellHeight + 12; }
         }
 
         /// <summary>The tile grid: it has tiles (the player's own counts) and no detail view is covering the grid area.</summary>
@@ -671,6 +671,7 @@ namespace CompanionSuite.UI.Gauntlet
 
             OnPropertyChanged("ShowPool");
             OnPropertyChanged("GridTop");
+            OnPropertyChanged("EmptyTextTop");
             OnPropertyChangedWithValue(_poolPercent, "PoolPercent");
             OnPropertyChangedWithValue(_poolValueText, "PoolValueText");
             OnPropertyChangedWithValue(_poolLineText, "PoolLineText");

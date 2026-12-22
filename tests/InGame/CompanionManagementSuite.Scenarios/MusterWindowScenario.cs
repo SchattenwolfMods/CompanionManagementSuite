@@ -648,7 +648,8 @@ namespace CompanionManagementSuite.Scenarios
         /// </summary>
         private static void CheckGeometry(IScenarioContext ctx, Widget root, string suffix)
         {
-            WidgetRect screen = WidgetRect.Of(root);
+            // The screen is the render size (the root's suggested size); root.Size is that value times the UI scale.
+            var screen = new WidgetRect { Right = root.SuggestedWidth, Bottom = root.SuggestedHeight };
             Widget frame = root.FindChild("MusterFrame", true);
             Widget close = root.FindChild("MusterCloseButton", true);
             bool frameOk = frame != null && close != null && WidgetRect.Of(frame).Inside(screen) && WidgetRect.Of(close).Inside(screen);

@@ -439,7 +439,7 @@
                       </Children>
                     </Widget>
 
-                    <!--Empty state: no companion in the clan yet; the top margin follows the height of the single tile row-->
+                    <!--Empty state: no companion in the clan yet; the top margin follows the grid's top offset (pool row) and the height of the single tile row-->
                     <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="@EmptyTextTop" Brush="Popup.Description.Text" Brush.TextHorizontalAlignment="Center" IsVisible="@ShowEmpty" Text="@EmptyText" />
 
                     <!--Tile grid: the player first, then the companions; columns follow the width, tiles scale with the count,

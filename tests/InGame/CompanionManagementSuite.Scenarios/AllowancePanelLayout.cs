@@ -40,9 +40,10 @@ namespace CompanionManagementSuite.Scenarios
                 return;
             }
 
-            float screenW = root.Size.X;
-            float screenH = root.Size.Y;
-            float scale = screenH / 1080f;
+            // The screen is the render size (the root's suggested size); root.Size is that value times the UI scale.
+            float screenW = root.SuggestedWidth;
+            float screenH = root.SuggestedHeight;
+            float scale = root.Context.Scale;
             float bottomLimit = screenH - 75f * scale;
             float rightLimit = panel.GlobalPosition.X + panel.Size.X;
             var named = new List<KeyValuePair<string, Widget>>
