@@ -719,17 +719,17 @@ preference, second visit buys nothing); save and reload if the harness can; scre
 clipped text, column bottom inside the 860 px window with the shopping row visible).
 
 #### Acceptance (G3)
-- [ ] G3-AC1 All-Auto yields the same picks and purchases as before; old saves load as all-Auto.
-- [ ] G3-AC2 "Two-handed" with a usable two-hander: it is worn and no unlocked shield. "One-handed + shield": no unlocked
+- [x] G3-AC1 All-Auto yields the same picks and purchases as before; old saves load as all-Auto.
+- [x] G3-AC2 "Two-handed" with a usable two-hander: it is worn and no unlocked shield. "One-handed + shield": no unlocked
   two-hander.
-- [ ] G3-AC3 Polearm Yes gives a polearm when one is usable and a slot can be freed; No removes unlocked polearms when
+- [x] G3-AC3 Polearm Yes gives a polearm when one is usable and a slot can be freed; No removes unlocked polearms when
   another melee weapon exists.
-- [ ] G3-AC4 The armor preference selects the closest available band and never moves away from it.
-- [ ] G3-AC5 No preference leaves a slot empty that Auto would fill, or disarms a hero.
-- [ ] G3-AC6 Auto-equip and all shopping paths honour it; repeated passes change nothing.
-- [ ] G3-AC7 Locks, role mount, ranged weapon and ammunition behave as before.
+- [x] G3-AC4 The armor preference selects the closest available band and never moves away from it.
+- [x] G3-AC5 No preference leaves a slot empty that Auto would fill, or disarms a hero.
+- [x] G3-AC6 Auto-equip and all shopping paths honour it; repeated passes change nothing.
+- [x] G3-AC7 Locks, role mount, ranged weapon and ammunition behave as before.
 - [ ] G3-AC8 Settable in view C, persisted, EN and DE, fits at 5120x1440.
-- [ ] G3-AC9 Every change and every unmet want has a proof log line.
+- [x] G3-AC9 Every change and every unmet want has a proof log line.
 
 #### Build slices
 - **G3a logic:** `src/Core/LoadoutPreference.cs`, `CompanionProfile.cs`, `src/Persistence/CompanionProfileData.cs`,
@@ -739,9 +739,12 @@ clipped text, column bottom inside the 860 px window with the shopping row visib
   argument of `EquipHero`; unequip step; logs), `AutoEquipService.cs`, `AwayEquipService.cs`, `LeaderShoppingService.cs`.
 - **G3c UI and proof:** `HeroDetailVM.cs`, `CompanionSuiteRoster.xml`, DE strings, rig scenario, README, status here.
 
-Status: G3a, G3b and G3c are implemented; unit tests and probe builds pass. The rig checks (extensions of the roster-window,
-German detail, equip-now, away-equip and main-party shopping scenarios) have not run yet, so no acceptance box is ticked.
-The leader's market purchase and save/reload have no rig check.
+Status (2026-12-22): G3a, G3b and G3c are done; 1224 unit tests pass. In the rig every one of the 20 CS scenarios passed
+with the final product code, split over two runs: run 20261222-075049-402b passed 19 (muster-upgrade failed on a tied
+test setup, fixed afterwards) and run 20261222-075955-3498 passed muster-upgrade (its geometry checks failed because the
+rig display had changed to a 1707x480 screen). AC3, AC5 and AC7 rest on unit tests; the rig only clicks through the
+polearm choice. Not run: a rig check of the leader's market purchase, a save and reload, and the visual check at
+5120x1440 (AC8, open).
 
 ## Ansatz + Architektur
 
